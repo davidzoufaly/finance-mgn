@@ -9,7 +9,7 @@ import type {
   Transaction,
   TransactionInput,
 } from '../../shared/types.ts';
-import { applyTxAdd, applyTxDelete, applyTxEdit } from './optimistic.ts';
+import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic.ts';
 import { useYear } from './year.ts';
 
 const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
@@ -65,6 +65,7 @@ const useOptimistic = () => {
   const year = useYear();
   const key = ['state', year];
   return {
+    current: (id: number) => qc.getQueryData<FinanceState>(key)?.transactions.find((t) => t.id === id),
     invalidate: () => qc.invalidateQueries({ queryKey: ['state'] }),
     apply: async (change: (s: FinanceState) => FinanceState) => {
       await qc.cancelQueries({ queryKey: key });
@@ -76,14 +77,24 @@ const useOptimistic = () => {
 };
 
 export const useUpdateTransaction = () => {
-  const { apply, invalidate } = useOptimistic();
+  const { apply, invalidate, current } = useOptimistic();
+  /** Reverts only the fields that edit (prev -> next) changed, on top of the current value. */
+  const undo = (prev: Transaction, next: Transaction): void => {
+    const cur = current(next.id);
+    if (cur) update(revertFields(cur, prev, next), cur);
+    else update(prev, next);
+  };
   const update = (next: Transaction, prev: Transaction): void => {
+    if (next.id < 0) {
+      toast('Ještě se ukládá…');
+      return;
+    }
     void (async () => {
       const rollback = await apply((s) => applyTxEdit(s, next));
       try {
         const { id, ...body } = next;
         await call('PUT', `/transactions/${id}`, body);
-        toast('Uloženo', { action: { label: 'Zpět', onClick: () => update(prev, next) }, duration: UNDO_MS });
+        toast('Uloženo', { action: { label: 'Zpět', onClick: () => undo(prev, next) }, duration: UNDO_MS });
       } catch (err) {
         rollback();
         toast.error((err as Error).message);
@@ -97,6 +108,10 @@ export const useUpdateTransaction = () => {
 export const useRemoveTransaction = () => {
   const { apply, invalidate } = useOptimistic();
   const remove = (tx: Transaction): void => {
+    if (tx.id < 0) {
+      toast('Ještě se ukládá…');
+      return;
+    }
     void (async () => {
       const rollback = await apply((s) => applyTxDelete(s, tx.id));
       try {

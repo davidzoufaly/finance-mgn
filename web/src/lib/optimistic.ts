@@ -14,3 +14,12 @@ export function applyTxDelete(state: FinanceState, id: number): FinanceState {
 export function applyTxAdd(state: FinanceState, tx: Transaction): FinanceState {
   return inYear(state, tx) ? { ...state, transactions: [...state.transactions, tx] } : state;
 }
+
+/** Undo of one edit (prev -> next): fields it changed go back to `prev`, everything else keeps `current`. */
+export function revertFields(current: Transaction, prev: Transaction, next: Transaction): Transaction {
+  const out = { ...current };
+  for (const k of Object.keys(prev) as (keyof Transaction)[]) {
+    if (next[k] !== prev[k]) (out as Record<string, unknown>)[k] = prev[k];
+  }
+  return out;
+}

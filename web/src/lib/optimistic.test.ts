@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FinanceState, Transaction } from '../../shared/types';
-import { applyTxAdd, applyTxDelete, applyTxEdit } from './optimistic';
+import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
@@ -31,5 +31,23 @@ describe('optimistic', () => {
     applyTxEdit(s, t); applyTxDelete(s, 1); applyTxAdd(s, tx({ id: -1 }));
     expect(s).toEqual(state());
     expect(t).toEqual(tx({ id: 2, amount: 5 }));
+  });
+});
+
+describe('revertFields', () => {
+  const prev = tx({ id: 1, description: 'a' });
+  it('preserves later edits to other fields', () => {
+    const next = { ...prev, description: 'b' };
+    const current = { ...next, amount: 999, date: '2026-02-02' };
+    expect(revertFields(current, prev, next)).toEqual({ ...current, description: 'a' });
+  });
+  it('reverts only the changed field', () => {
+    const next = { ...prev, amount: 5 };
+    expect(revertFields(next, prev, next)).toEqual(prev);
+  });
+  it('reverts all fields of a multi-field edit', () => {
+    const next = { ...prev, amount: 5, note: 'n', categoryId: 'B' };
+    const current = { ...next, description: 'later' };
+    expect(revertFields(current, prev, next)).toEqual({ ...prev, description: 'later' });
   });
 });
