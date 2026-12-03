@@ -88,9 +88,11 @@ export function SpendingView({ kind }: { kind: Kind }) {
     });
   }, [cat, uncat, state.transactions, kind, period, catById]);
 
-  const compare = spending.compare;
-  const good = kind === 'expense' ? compare < 0 : compare > 0;
-  const bad = kind === 'expense' ? compare > 0 : compare < 0;
+  // The month in progress is only partly booked: show its compare neutrally ("zatím …"), and "—" while still empty.
+  const inProgress = year === thisYear && period.kind === 'month' && month === closed + 1;
+  const compare = inProgress && spending.total === 0 ? Number.NaN : spending.compare;
+  const good = !inProgress && (kind === 'expense' ? compare < 0 : compare > 0);
+  const bad = !inProgress && (kind === 'expense' ? compare > 0 : compare < 0);
   const heroLabel = period.kind === 'month' ? `${MONTHS[month - 1]} ${year}` : `Rok ${year}`;
 
   const pickedLine = cat && cat !== UNCATEGORIZED ? findLine(spending.lines, cat) : undefined;
@@ -165,7 +167,9 @@ export function SpendingView({ kind }: { kind: Kind }) {
                 Number.isNaN(compare) ? 'text-muted-foreground' : good ? 'text-green' : bad ? 'text-red' : 'text-muted-foreground',
               )}
             >
-              {Number.isNaN(compare) ? '—' : `${signed(fpct(compare), compare)} ${spending.compareLabel}`}
+              {Number.isNaN(compare)
+                ? '—'
+                : `${inProgress ? 'zatím ' : ''}${signed(fpct(compare), compare)} ${spending.compareLabel}`}
             </p>
           </section>
 
