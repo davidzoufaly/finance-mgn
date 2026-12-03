@@ -19,16 +19,16 @@ export interface Bar {
   value: number;
 }
 
-/** Chart in a bordered box, like a chart dropped on the sheet. */
+/** Chart on a Wallet card, with an optional title and legend. */
 export function ChartBox({ title, legend, children }: { title?: string; legend?: string[]; children: ReactNode }) {
   return (
-    <div className="chart min-w-0 border border-rule bg-paper p-2">
+    <div className="chart min-w-0 rounded-[18px] bg-card p-4">
       {(title || legend) && (
-        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px]">
-          {title && <span className="font-bold text-ink-2">{title}</span>}
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+          {title && <span className="font-medium text-muted-foreground">{title}</span>}
           {legend?.map((s, i) => (
-            <span key={s} className="inline-flex items-center gap-1 text-ink-3">
-              <span className="size-2" style={{ background: `var(--ts-chart-${i + 1})` }} />
+            <span key={s} className="inline-flex items-center gap-1.5 text-muted-foreground">
+              <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${i + 1})` }} />
               {s}
             </span>
           ))}
@@ -47,7 +47,7 @@ export function HBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]
   const definition = useMemo(() => {
     const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
     return defineChart({
-      marks: [barX(data, { x: 'value', y: 'label', key: 'label', fill: 'var(--ts-chart-1)' })],
+      marks: [barX(data, { x: 'value', y: 'label', key: 'label', fill: 'var(--ts-chart-1)', radius: 4 })],
       scales: {
         y: { scale: () => scaleBand().padding(0.25) },
         x: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
@@ -63,7 +63,7 @@ export function VBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]
   const definition = useMemo(() => {
     const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
     return defineChart({
-      marks: [barY(data, { x: 'label', y: 'value', key: 'label', fill: 'var(--ts-chart-1)' })],
+      marks: [barY(data, { x: 'label', y: 'value', key: 'label', fill: 'var(--ts-chart-1)', radius: 4 })],
       scales: {
         x: { scale: () => scaleBand().padding(0.3) },
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
@@ -97,7 +97,7 @@ export function GroupedBars({
             y: 'value',
             color: 'series',
             key: (d) => `${d.x}|${d.series}`,
-            ...(stacked ? {} : { layout: group({ padding: 0.1 }) }),
+            ...(stacked ? {} : { layout: group({ padding: 0.1 }), radius: 3 }),
           }),
         ],
         color: { domain: series },

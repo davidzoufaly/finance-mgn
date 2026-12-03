@@ -34,8 +34,7 @@ export function SectionTitle({ children, aside }: { children: ReactNode; aside?:
 
 export type Tone = 'good' | 'bad' | 'neutral';
 
-const toneText: Record<Tone, string> = { good: 'text-moss', bad: 'text-clay', neutral: 'text-ink' };
-const toneCell: Record<Tone, string> = { good: 'bg-moss-soft', bad: 'bg-clay-soft', neutral: '' };
+const toneText: Record<Tone, string> = { good: 'text-green', bad: 'text-red', neutral: 'text-foreground' };
 
 /** For spending, >100 % is bad; for income/growth, >100 % is good. */
 export const ratioTone = (r: number, higherIsBetter: boolean): Tone => {
@@ -57,41 +56,51 @@ export interface Kpi {
   tone?: Tone;
 }
 
-/** One sheet "block": a row of bold header cells over a row of values. */
-export function KpiStrip({ cells, cols }: { cells: (Kpi | null)[]; cols?: number }) {
+/**
+ * A group of KPI tiles (Wallet cards). `cols` is kept for API compatibility; tiles now
+ * wrap to fit and spacer cells (`null`) are dropped.
+ */
+export function KpiStrip({ cells }: { cells: (Kpi | null)[]; cols?: number }) {
   return (
-    <div
-      className="grid border-t border-l border-rule"
-      style={{ gridTemplateColumns: `repeat(${cols ?? cells.length}, minmax(4.75rem, 1fr))` }}
-    >
-      {cells.map((c, i) =>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+      {cells.map((c) =>
         c ? (
-          <div key={c.label} className="flex flex-col border-r border-b border-rule">
-            <div className="flex min-h-[3.2em] items-end bg-paper-2 px-1 py-0.5 text-[10px] leading-tight font-bold text-ink-2">
-              {c.label}
-            </div>
-            <div className={`flex flex-1 flex-col justify-end px-1 py-0.5 text-xs tabular-nums ${toneCell[c.tone ?? 'neutral']}`}>
-              <span className="truncate" title={typeof c.value === 'string' ? c.value : undefined}>
+          <div key={c.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-[14px] bg-card px-3 py-2.5">
+            <div className="text-[11px] leading-tight text-muted-foreground">{c.label}</div>
+            <div className="min-w-0">
+              <div
+                className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+                title={typeof c.value === 'string' ? c.value : undefined}
+              >
                 {c.value}
-              </span>
-              {c.sub && <span className="truncate text-[10px] text-ink-3">{c.sub}</span>}
+              </div>
+              {c.sub && <div className="truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</div>}
             </div>
           </div>
-        ) : (
-          // biome-ignore lint: spacer cell
-          <div key={`gap-${i}`} className="border-r border-b border-rule" />
-        ),
+        ) : null,
       )}
     </div>
   );
 }
 
-export function Stat({ label, value, sub, tone = 'neutral' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone; big?: boolean }) {
+export function Stat({
+  label,
+  value,
+  sub,
+  tone = 'neutral',
+  big,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: Tone;
+  big?: boolean;
+}) {
   return (
     <div className="min-w-0">
-      <div className="eyebrow truncate">{label}</div>
-      <div className={`text-base font-medium tabular-nums ${toneText[tone]}`}>{value}</div>
-      {sub && <div className="text-[10px] text-ink-3">{sub}</div>}
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={`${big ? 'text-xl' : 'text-[17px]'} font-semibold tabular-nums ${toneText[tone]}`}>{value}</div>
+      {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
     </div>
   );
 }

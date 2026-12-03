@@ -1,33 +1,33 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { type ReactNode, useMemo } from 'react';
 import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow, VBars } from '../components/charts';
+import { Section } from '../components/shell/Section';
+import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/ui';
 import { useFinance } from '../lib/api';
-import { type CategoryPick, type FlowKpis, MONTHS, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals } from '../lib/calc';
-import { fk, fpct } from '../lib/format';
+import {
+  type CategoryPick,
+  closedMonths,
+  type FlowKpis,
+  MONTHS,
+  MONTHS_SHORT,
+  overview,
+  quarterSnapshot,
+  snapshotTotals,
+} from '../lib/calc';
+import { fczk, fk, fpct, signed } from '../lib/format';
+import { cn } from '../lib/utils';
 import { useToday, useYear } from '../lib/year';
 
 export const Route = createFileRoute('/')({ component: OverviewPage });
 
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
 const pctAxis = (v: number) => fpct(v).replace(',0', '');
+/** overview numbers are in thousands of CZK; the hero, key cards and section headers show whole CZK */
+const czk = (k: number) => fczk(k * 1000);
 
-/** Left / right halves of the sheet: columns B–M and O–AA. */
-function Halves({ left, right }: { left: ReactNode; right: ReactNode }) {
-  return (
-    <div className="grid gap-4 2xl:grid-cols-[minmax(0,12fr)_minmax(0,13fr)]">
-      <div className="min-w-0 space-y-2 overflow-x-auto">{left}</div>
-      <div className="min-w-0 space-y-2 overflow-x-auto">{right}</div>
-    </div>
-  );
-}
-
-function ChartRow({ cols, children }: { cols: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: cols }}>
-      {children}
-    </div>
-  );
+function ChartGrid({ children }: { children: ReactNode }) {
+  return <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
 }
 
 const flowCells = (name: string, k: FlowKpis, higherIsBetter: boolean): Kpi[] => [
@@ -63,6 +63,30 @@ const pickCell = (label: string, p: CategoryPick | undefined, fmt: (n: number) =
 });
 
 const signTone = (n: number): Tone => (!Number.isFinite(n) ? 'neutral' : n >= 0 ? 'good' : 'bad');
+const toneClass: Record<Tone, string> = { good: 'text-green', bad: 'text-red', neutral: 'text-muted-foreground' };
+
+/** One of the up-front key cards. */
+function KeyCard({ label, value, sub, badge, tone }: { label: string; value: ReactNode; sub?: ReactNode; badge?: ReactNode; tone: Tone }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-xs text-muted-foreground">{label}</span>
+        {badge !== undefined && <span className={cn('shrink-0 text-xs font-semibold tabular-nums', toneClass[tone])}>{badge}</span>}
+      </div>
+      <div className="truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums">{value}</div>
+      {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
+    </div>
+  );
+}
+
+function SavedRatioRow({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground tabular-nums">
+      <span className="font-medium">Poměr ušetřeno:</span>
+      {children}
+    </div>
+  );
+}
 
 function OverviewPage() {
   const year = useYear();
@@ -82,6 +106,19 @@ function OverviewPage() {
         { x: q, series: 'Výdaje', value: o.expenses.quarters[i] ?? 0 },
         { x: q, series: 'Příjmy', value: o.incomes.quarters[i] ?? 0 },
       ]),
+    [o],
+  );
+
+  // up-front chart: příjmy vs. výdaje by month
+  const monthVs = useMemo<SeriesRow[]>(
+    () =>
+      o.monthly.flatMap((m, i) => {
+        const x = MONTHS_SHORT[i] ?? m.month;
+        return [
+          { x, series: 'Výdaje', value: m.expenses },
+          { x, series: 'Příjmy', value: m.incomes },
+        ];
+      }),
     [o],
   );
 
@@ -131,199 +168,228 @@ function OverviewPage() {
 
   const savedRatioRow = o.monthly.filter((m) => m.expenses !== 0 || m.incomes !== 0);
 
+  // key card "Ušetřeno": the last closed month (the month in progress is only partly booked)
+  const closed = closedMonths(year, now);
+  const savedMonth = closed > 0 ? o.monthly[closed - 1] : undefined;
+  const savedMonthName = closed > 0 ? MONTHS[closed - 1] : undefined;
+  const savedTone = savedMonth ? ratioTone(savedMonth.savedRatio / s.goal, true) : 'neutral';
+
+  const growthTone = ratioTone(g.ytdVsPlanYtd, true);
+
   return (
-    <div className="space-y-5">
-      {/* rows 2–14 */}
-      <Halves
-        left={
-          <>
-            <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
-            <ChartRow cols="5fr 3fr 4fr">
-              <ChartBox>
-                <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" />
-              </ChartBox>
-              <ChartBox>
-                <VBars rows={exp.plan} label="Výdaje plán vs YTD" />
-              </ChartBox>
-              <ChartBox>
-                <VBars rows={exp.ratios} label="Výdaje vůči plánu" format={pctAxis} />
-              </ChartBox>
-            </ChartRow>
-          </>
-        }
-        right={
-          <>
-            <KpiStrip
-              cells={[
-                { label: 'Růst plán', value: fk(g.plan) },
-                { label: 'Růst YTD', value: fk(g.ytd) },
-                { label: 'Růst YTD %', value: fpct(g.ytdPct) },
-                { label: 'Růst AVG M', value: fk(g.avgM) },
-                { label: 'Růst AVG Q', value: fk(g.avgQ) },
-                ...g.quarters.map((v, i) => ({ label: `Růst ${Q[i]}`, value: fk(v) })),
-                { label: 'Růst YTD / Plán', value: fpct(g.ytdVsPlan), tone: ratioTone(g.ytdVsPlan, true) },
-                { label: 'Růst YTD - plán', value: fk(g.overPlan), tone: signTone(g.overPlan) },
-                { label: 'Růst YTD/Plán YTD', value: fpct(g.ytdVsPlanYtd), tone: ratioTone(g.ytdVsPlanYtd, true) },
-                { label: 'Růst Y/Y', value: fpct(g.yoy) },
-              ]}
-            />
-            <ChartRow cols="5fr 3fr">
-              <ChartBox>
-                <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" />
-              </ChartBox>
-              <ChartBox>
-                <VBars
-                  rows={[
-                    { label: 'Růst plán', value: g.plan },
-                    { label: 'Růst YTD', value: g.ytd },
-                  ]}
-                  label="Růst plán vs YTD"
-                />
-              </ChartBox>
-            </ChartRow>
-          </>
-        }
-      />
+    <div>
+      <PageHeader title="Přehled" />
 
-      {/* rows 16–28 */}
-      <Halves
-        left={
-          <>
-            <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
-            <ChartRow cols="5fr 3fr 4fr">
-              <ChartBox>
-                <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" />
-              </ChartBox>
-              <ChartBox>
-                <VBars rows={inc.plan} label="Příjmy plán vs YTD" />
-              </ChartBox>
-              <ChartBox title="Příjmy vs. Výdaje" legend={['Výdaje', 'Příjmy']}>
-                <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" height={132} />
-              </ChartBox>
-            </ChartRow>
-          </>
-        }
-        right={
-          <>
-            <KpiStrip
-              cells={[
-                { label: 'Investice Plán', value: fk(inv.plan) },
-                { label: 'Investice YTD', value: fk(inv.ytd) },
-                { label: 'Investice AVG M', value: fk(inv.avgM) },
-                { label: 'Investice AVG Q', value: fk(inv.avgQ) },
-                ...inv.quarters.map((v, i) => ({ label: `Investice ${Q[i]}`, value: fk(v) })),
-                { label: 'Investice YTD/Plán', value: fpct(inv.ytdVsPlan) },
-                { label: 'Investice YTD/Plán YTD', value: fpct(inv.ytdVsPlanYtd), tone: ratioTone(inv.ytdVsPlanYtd, true) },
-                null,
-                null,
-                null,
-              ]}
-            />
-            <ChartRow cols="5fr 3fr">
-              <ChartBox>
-                <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" />
-              </ChartBox>
-              <div />
-            </ChartRow>
-          </>
-        }
-      />
+      {/* hero: net worth and its growth vs. the growth goal */}
+      <section aria-label="Čisté jmění" className="mb-6 text-center">
+        <p className="text-[13px] text-muted-foreground">Čisté jmění</p>
+        <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{czk(o.netWorth.netWorth)}</p>
+        <p className={cn('text-[13px] tabular-nums', toneClass[growthTone])}>
+          {Number.isFinite(g.ytd) ? `Růst letos ${signed(czk(g.ytd), g.ytd)}` : 'Růst letos —'}
+          {' · '}
+          {fpct(g.ytdVsPlanYtd)} plánu YTD
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">cíl růstu {czk(g.plan)} za rok</p>
+      </section>
 
-      {/* rows 30–56 */}
-      <Halves
-        left={
-          <>
-            <KpiStrip
-              cols={12}
-              cells={[
-                { label: 'Poměr utraceno QTD', value: fpct(s.spentRatioQtd) },
-                { label: 'Poměr ušetřeno QTD', value: fpct(s.savedRatioQtd) },
-                { label: 'Ušetřeno QTD', value: fk(s.savedQtd) },
-                { label: 'Poměr utraceno YTD', value: fpct(s.spentRatioYtd) },
-                { label: 'Cíl ušetřit', value: fpct(s.goal) },
-                { label: 'Poměr ušetřeno YTD', value: fpct(s.savedRatioYtd) },
-                { label: 'Ušetřeno YTD', value: fk(s.savedYtd) },
-                { label: 'Ušetřeno AVG M', value: fk(s.savedAvgM) },
-                { label: 'Trend šetření QTD vs YTD', value: fpct(s.trend), tone: signTone(s.trend) },
-                { label: 'Cíl ušetřeno / Poměr ušetřeno YTD', value: fpct(s.goalGap), tone: signTone(s.goalGap) },
-                null,
-                null,
-              ]}
-            />
-            <ChartBox legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
+      {/* key cards */}
+      <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <KeyCard
+          label="Výdaje YTD"
+          value={czk(o.expenses.ytd)}
+          sub={`plán YTD ${czk(o.expenses.planYtd)}`}
+          badge={fpct(o.expenses.ytdVsPlanYtd)}
+          tone={ratioTone(o.expenses.ytdVsPlanYtd, false)}
+        />
+        <KeyCard
+          label="Příjmy YTD"
+          value={czk(o.incomes.ytd)}
+          sub={`plán YTD ${czk(o.incomes.planYtd)}`}
+          badge={fpct(o.incomes.ytdVsPlanYtd)}
+          tone={ratioTone(o.incomes.ytdVsPlanYtd, true)}
+        />
+        <KeyCard
+          label={savedMonthName ? `Ušetřeno ${savedMonthName.toLowerCase()}` : 'Ušetřeno za měsíc'}
+          value={savedMonth ? czk(savedMonth.saved) : '—'}
+          sub={`cíl ${fpct(s.goal)} příjmů · YTD ${fpct(s.savedRatioYtd)}`}
+          badge={savedMonth ? fpct(savedMonth.savedRatio) : undefined}
+          tone={savedTone}
+        />
+        <KeyCard
+          label="Kategorie nad plánem YTD"
+          value={Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—'}
+          sub={b.topOverYtdAbs ? `nejvíc ${b.topOverYtdAbs.row.category.name} +${czk(b.topOverYtdAbs.value)}` : 'žádná nad plánem'}
+          tone={!Number.isFinite(b.overCountYtd) ? 'neutral' : b.overCountYtd > 0 ? 'bad' : 'good'}
+          badge={Number.isFinite(b.overCountQtd) ? `QTD ${b.overCountQtd}` : undefined}
+        />
+      </div>
+
+      <div className="mb-6">
+        <ChartBox title="Příjmy vs. výdaje po měsících" legend={['Výdaje', 'Příjmy']}>
+          <GroupedBars rows={monthVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po měsících" height={200} />
+        </ChartBox>
+      </div>
+
+      <div className="space-y-2.5">
+        <Section id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
+          <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
+          <ChartGrid>
+            <ChartBox title="Po čtvrtletích">
+              <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" />
+            </ChartBox>
+            <ChartBox title="Plán vs YTD">
+              <VBars rows={exp.plan} label="Výdaje plán vs YTD" />
+            </ChartBox>
+            <ChartBox title="Vůči plánu">
+              <VBars rows={exp.ratios} label="Výdaje vůči plánu" format={pctAxis} />
+            </ChartBox>
+          </ChartGrid>
+        </Section>
+
+        <Section id="prehled-prijmy" title="Příjmy" summary={czk(o.incomes.ytd)}>
+          <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
+          <ChartGrid>
+            <ChartBox title="Po čtvrtletích">
+              <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" />
+            </ChartBox>
+            <ChartBox title="Plán vs YTD">
+              <VBars rows={inc.plan} label="Příjmy plán vs YTD" />
+            </ChartBox>
+            <ChartBox title="Příjmy vs. výdaje po čtvrtletích" legend={['Výdaje', 'Příjmy']}>
+              <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" />
+            </ChartBox>
+          </ChartGrid>
+        </Section>
+
+        <Section id="prehled-uspory" title="Úspory" summary={czk(s.savedYtd)}>
+          <KpiStrip
+            cells={[
+              { label: 'Poměr utraceno QTD', value: fpct(s.spentRatioQtd) },
+              { label: 'Poměr ušetřeno QTD', value: fpct(s.savedRatioQtd) },
+              { label: 'Ušetřeno QTD', value: fk(s.savedQtd) },
+              { label: 'Poměr utraceno YTD', value: fpct(s.spentRatioYtd) },
+              { label: 'Cíl ušetřit', value: fpct(s.goal) },
+              { label: 'Poměr ušetřeno YTD', value: fpct(s.savedRatioYtd) },
+              { label: 'Ušetřeno YTD', value: fk(s.savedYtd) },
+              { label: 'Ušetřeno AVG M', value: fk(s.savedAvgM) },
+              { label: 'Trend šetření QTD vs YTD', value: fpct(s.trend), tone: signTone(s.trend) },
+              { label: 'Cíl ušetřeno / Poměr ušetřeno YTD', value: fpct(s.goalGap), tone: signTone(s.goalGap) },
+            ]}
+          />
+          <div className="grid gap-2.5 xl:grid-cols-2">
+            <ChartBox title="Po měsících" legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
               <Lines rows={monthly} series={['Výdaje', 'Příjmy', 'Ušetřeno']} label="Výdaje, příjmy a úspory po měsících" />
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-ink-3">
-                <span className="font-bold">Poměr ušetřeno:</span>
+              <SavedRatioRow>
                 {savedRatioRow.map((m) => (
-                  <span key={m.month} className={m.savedRatio >= s.goal ? 'text-moss' : 'text-clay'}>
+                  <span key={m.month} className={m.savedRatio >= s.goal ? 'text-green' : 'text-red'}>
                     {MONTHS_SHORT[MONTHS.indexOf(m.month as (typeof MONTHS)[number])]} {fpct(m.savedRatio)}
                   </span>
                 ))}
-              </div>
+              </SavedRatioRow>
             </ChartBox>
-          </>
-        }
-        right={
-          <>
-            <KpiStrip
-              cols={7}
-              cells={[
-                { label: 'Počet kat. přes budget YTD', value: Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—' },
-                { label: 'Počet kat. přes budget QTD', value: Number.isFinite(b.overCountQtd) ? b.overCountQtd : '—' },
-                pickCell('Top kat. přes budget QTD ABS', b.topOverQtdAbs, fk),
-                pickCell('Top kat. přes budget QTD REL', b.topOverQtdRel, fpct),
-                pickCell('Top kat. přes budget YTD ABS', b.topOverYtdAbs, fk),
-                pickCell('Top kat. přes budget YTD REL', b.topOverYtdRel, fpct),
-                pickCell('Top kat. pod budget YTD ABS', b.topUnderYtdAbs, fk),
-              ]}
-            />
-            <ChartBox legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
+            <ChartBox title="Po čtvrtletích" legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
               <Lines rows={quarterly} series={['Výdaje', 'Příjmy', 'Ušetřeno']} label="Výdaje, příjmy a úspory po čtvrtletích" />
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[10px] text-ink-3">
-                <span className="font-bold">Poměr ušetřeno:</span>
+              <SavedRatioRow>
                 {Q.map((q, i) => {
                   const e = o.expenses.quarters[i] ?? 0;
                   const n = o.incomes.quarters[i] ?? 0;
                   if (!e && !n) return null;
                   const r = 1 - e / n;
                   return (
-                    <span key={q} className={r >= s.goal ? 'text-moss' : 'text-clay'}>
+                    <span key={q} className={r >= s.goal ? 'text-green' : 'text-red'}>
                       {q} {fpct(r)}
                     </span>
                   );
                 })}
-              </div>
+              </SavedRatioRow>
             </ChartBox>
-          </>
-        }
-      />
+          </div>
+        </Section>
 
-      {/* rows 57+ */}
-      <Halves
-        left={
-          <>
-            <div className="max-w-[28rem]">
-              <KpiStrip
-                cells={[
-                  { label: 'Aktiva Celkem', value: fk(o.netWorth.assets) },
-                  { label: 'Likvidní Aktiva', value: fk(o.netWorth.liquid) },
-                  { label: 'Pasiva Celkem', value: fk(o.netWorth.property) },
-                  { label: 'Net Worth', value: fk(o.netWorth.netWorth) },
+        <Section id="prehled-investice" title="Investice" summary={czk(inv.ytd)}>
+          <KpiStrip
+            cells={[
+              { label: 'Investice Plán', value: fk(inv.plan) },
+              { label: 'Investice YTD', value: fk(inv.ytd) },
+              { label: 'Investice AVG M', value: fk(inv.avgM) },
+              { label: 'Investice AVG Q', value: fk(inv.avgQ) },
+              ...inv.quarters.map((v, i) => ({ label: `Investice ${Q[i]}`, value: fk(v) })),
+              { label: 'Investice YTD/Plán', value: fpct(inv.ytdVsPlan) },
+              { label: 'Investice YTD/Plán YTD', value: fpct(inv.ytdVsPlanYtd), tone: ratioTone(inv.ytdVsPlanYtd, true) },
+            ]}
+          />
+          <ChartGrid>
+            <ChartBox title="Po čtvrtletích">
+              <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" />
+            </ChartBox>
+          </ChartGrid>
+        </Section>
+
+        <Section id="prehled-majetek" title="Majetek" summary={czk(o.netWorth.netWorth)}>
+          <KpiStrip
+            cells={[
+              { label: 'Aktiva Celkem', value: fk(o.netWorth.assets) },
+              { label: 'Likvidní Aktiva', value: fk(o.netWorth.liquid) },
+              { label: 'Pasiva Celkem', value: fk(o.netWorth.property) },
+              { label: 'Net Worth', value: fk(o.netWorth.netWorth) },
+            ]}
+          />
+          <KpiStrip
+            cells={[
+              { label: 'Růst plán', value: fk(g.plan) },
+              { label: 'Růst YTD', value: fk(g.ytd) },
+              { label: 'Růst YTD %', value: fpct(g.ytdPct) },
+              { label: 'Růst AVG M', value: fk(g.avgM) },
+              { label: 'Růst AVG Q', value: fk(g.avgQ) },
+              ...g.quarters.map((v, i) => ({ label: `Růst ${Q[i]}`, value: fk(v) })),
+              { label: 'Růst YTD / Plán', value: fpct(g.ytdVsPlan), tone: ratioTone(g.ytdVsPlan, true) },
+              { label: 'Růst YTD - plán', value: fk(g.overPlan), tone: signTone(g.overPlan) },
+              { label: 'Růst YTD/Plán YTD', value: fpct(g.ytdVsPlanYtd), tone: ratioTone(g.ytdVsPlanYtd, true) },
+              { label: 'Růst Y/Y', value: fpct(g.yoy) },
+            ]}
+          />
+          <ChartGrid>
+            <ChartBox title="Růst po čtvrtletích">
+              <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" />
+            </ChartBox>
+            <ChartBox title="Růst plán vs YTD">
+              <VBars
+                rows={[
+                  { label: 'Růst plán', value: g.plan },
+                  { label: 'Růst YTD', value: g.ytd },
                 ]}
+                label="Růst plán vs YTD"
               />
-            </div>
-            <ChartRow cols="2fr 5fr">
-              <ChartBox legend={types.filter((t) => t.value > 0).map((t) => t.type)}>
-                <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
-              </ChartBox>
-              <ChartBox legend={typeNames}>
-                <GroupedBars rows={typeBars} series={typeNames} label="Aktiva podle typu po čtvrtletích" height={200} stacked />
-              </ChartBox>
-            </ChartRow>
-          </>
-        }
-        right={<div />}
-      />
+            </ChartBox>
+            <ChartBox title="Aktiva podle typu" legend={types.filter((t) => t.value > 0).map((t) => t.type)}>
+              <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
+            </ChartBox>
+          </ChartGrid>
+          <ChartBox title="Aktiva podle typu po čtvrtletích" legend={typeNames}>
+            <GroupedBars rows={typeBars} series={typeNames} label="Aktiva podle typu po čtvrtletích" height={220} stacked />
+          </ChartBox>
+        </Section>
+
+        <Section
+          id="prehled-rozpocet"
+          title="Rozpočet"
+          summary={Number.isFinite(b.overCountYtd) ? `${b.overCountYtd} nad plánem` : '—'}
+        >
+          <KpiStrip
+            cells={[
+              { label: 'Počet kat. přes budget YTD', value: Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—' },
+              { label: 'Počet kat. přes budget QTD', value: Number.isFinite(b.overCountQtd) ? b.overCountQtd : '—' },
+              pickCell('Top kat. přes budget QTD ABS', b.topOverQtdAbs, fk),
+              pickCell('Top kat. přes budget QTD REL', b.topOverQtdRel, fpct),
+              pickCell('Top kat. přes budget YTD ABS', b.topOverYtdAbs, fk),
+              pickCell('Top kat. přes budget YTD REL', b.topOverYtdRel, fpct),
+              pickCell('Top kat. pod budget YTD ABS', b.topUnderYtdAbs, fk),
+            ]}
+          />
+        </Section>
+
+        <p className="px-1 pt-1 text-[11px] text-muted-foreground">Čísla v rozbalených sekcích jsou v tisících Kč.</p>
+      </div>
     </div>
   );
 }
