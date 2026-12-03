@@ -71,12 +71,14 @@ function TransactionsPage() {
 
   const total = rows.reduce((a, t) => a + signedAmount(t.kind, t.amount), 0);
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const pickedCategory = search.category ? catById.get(search.category) : undefined;
+  const defaultKind: TransactionKind = kind === 'all' ? (pickedCategory?.kind ?? 'expense') : kind;
   const defaults = {
-    kind: kind === 'all' ? ('expense' as const) : kind,
-    categoryId: search.category ?? null,
+    kind: defaultKind,
+    // Never pre-fill a category of another kind (e.g. stale URL).
+    categoryId: pickedCategory && pickedCategory.kind === defaultKind ? pickedCategory.id : null,
     date: year === now.getFullYear() ? today : `${year}-12-31`,
   };
-  const pickedCategory = search.category ? catById.get(search.category) : undefined;
   const filtered = Boolean(search.category || search.month || search.q || kind !== 'all');
 
   const emptyState = (
