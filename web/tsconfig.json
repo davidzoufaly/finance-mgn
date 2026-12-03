@@ -16,7 +16,8 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src", "server", "shared", "scripts", "vite.config.ts", "vitest.config.ts"]
 }
