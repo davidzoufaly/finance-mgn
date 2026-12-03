@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import type { Transaction } from '../../shared/types';
+import { groupByDay, parseAmount, withField } from './txEdit';
+
+const tx = (o: Partial<Transaction>): Transaction => ({
+  id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
+  bank: 'KB', description: 'd', note: '', ...o,
+});
+
+describe('parseAmount', () => {
+  it.each([
+    ['1 284,50', 1284.5],
+    ['1284.5', 1284.5],
+    ['1 284 Kč', 1284],
+    ['1 284 000 CZK', 1284000],
+    ['12,5', 12.5],
+  ])('parses %j', (input, out) => expect(parseAmount(input)).toBe(out));
+  it.each(['', 'abc', '0', '-5', 'Kč', 'Infinity'])('rejects %j', (input) =>
+    expect(parseAmount(input)).toBeNull());
+});
+
+describe('groupByDay', () => {
+  it('sums signed totals per day, date desc, items id desc', () => {
+    const g = groupByDay([
+      tx({ id: 1, date: '2026-01-01', amount: 100 }),
+      tx({ id: 2, date: '2026-01-02', kind: 'income', amount: 500 }),
+      tx({ id: 3, date: '2026-01-02', kind: 'investment', amount: 50 }),
+      tx({ id: 4, date: '2026-01-02', amount: 30 }),
+    ]);
+    expect(g.map((d) => d.date)).toEqual(['2026-01-02', '2026-01-01']);
+    expect(g[0]?.total).toBe(420);
+    expect(g[0]?.items.map((t) => t.id)).toEqual([4, 3, 2]);
+    expect(g[1]?.total).toBe(-100);
+  });
+});
+
+describe('withField', () => {
+  it('validates date', () => {
+    expect(withField(tx({}), 'date', '2026-02-03')).toMatchObject({ ok: true });
+    expect(withField(tx({}), 'date', '3.2.2026')).toEqual({ ok: false, error: 'Neplatné datum.' });
+  });
+  it('validates amount', () => {
+    const r = withField(tx({}), 'amount', '1 284,50');
+    expect(r).toMatchObject({ ok: true, tx: { amount: 1284.5 } });
+    expect(withField(tx({}), 'amount', 'x')).toEqual({ ok: false, error: 'Neplatná částka.' });
+  });
+  it('empty categoryId becomes null', () => {
+    expect(withField(tx({}), 'categoryId', '')).toMatchObject({ ok: true, tx: { categoryId: null } });
+  });
+  it('trims text fields and does not mutate', () => {
+    const t = tx({});
+    const r = withField(t, 'note', '  hi  ');
+    expect(r).toMatchObject({ ok: true, tx: { note: 'hi' } });
+    expect(t.note).toBe('');
+  });
+});

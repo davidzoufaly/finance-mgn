@@ -1,0 +1,54 @@
+import type { Transaction } from '../../shared/types';
+
+export function parseAmount(input: string): number | null {
+  const s = input
+    .replace(/[\s  ]/g, '')
+    .replace(/(kč|czk)$/i, '')
+    .replace(',', '.');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+export function groupByDay(
+  txs: Transaction[],
+): { date: string; total: number; items: Transaction[] }[] {
+  const byDate = new Map<string, Transaction[]>();
+  for (const t of txs) {
+    const list = byDate.get(t.date);
+    if (list) list.push(t);
+    else byDate.set(t.date, [t]);
+  }
+  return [...byDate.entries()]
+    .toSorted(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, list]) => {
+      const items = list.toSorted((a, b) => b.id - a.id);
+      const total = items.reduce((s, t) => s + (t.kind === 'income' ? t.amount : -t.amount), 0);
+      return { date, total, items };
+    });
+}
+
+export type TxField = 'date' | 'description' | 'amount' | 'bank' | 'categoryId' | 'note';
+
+export function withField(
+  t: Transaction,
+  field: TxField,
+  raw: string,
+): { ok: true; tx: Transaction } | { ok: false; error: string } {
+  switch (field) {
+    case 'date':
+      return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw))
+        ? { ok: true, tx: { ...t, date: raw } }
+        : { ok: false, error: 'Neplatné datum.' };
+    case 'amount': {
+      const amount = parseAmount(raw);
+      return amount === null
+        ? { ok: false, error: 'Neplatná částka.' }
+        : { ok: true, tx: { ...t, amount } };
+    }
+    case 'categoryId':
+      return { ok: true, tx: { ...t, categoryId: raw === '' ? null : raw } };
+    default:
+      return { ok: true, tx: { ...t, [field]: raw.trim() } };
+  }
+}
