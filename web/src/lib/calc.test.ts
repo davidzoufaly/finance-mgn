@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
+import { budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals } from './calc';
+
+const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
+  id,
+  date,
+  label: '',
+  items: [
+    { section: 'asset', name: 'Broker', type: 'akcie', value: assets * 0.6 },
+    { section: 'asset', name: 'Flat', type: 'nemovitost', value: assets * 0.4 },
+    { section: 'property', name: 'Car', type: 'movitý', value: property },
+  ],
+});
+
+const state: FinanceState = {
+  year: 2026,
+  years: [2026],
+  categories: [
+    { id: 'A', kind: 'expense', parentId: null, name: 'Travel', sort: 0 },
+    { id: 'A1', kind: 'expense', parentId: 'A', name: 'Bali', sort: 1 },
+    { id: 'A2', kind: 'expense', parentId: 'A', name: 'Fest', sort: 2 },
+    { id: 'H', kind: 'expense', parentId: null, name: 'Land', sort: 3 },
+    { id: 'H1', kind: 'expense', parentId: 'H', name: 'Fees', sort: 4 },
+    { id: 'INC_1', kind: 'income', parentId: null, name: 'Salary', sort: 0 },
+  ],
+  plans: [
+    { year: 2026, categoryId: 'A1', realistic: 120, negative: 140, positive: 100 },
+    { year: 2026, categoryId: 'A2', realistic: 12, negative: 12, positive: 12 },
+    { year: 2026, categoryId: 'H1', realistic: 24, negative: 24, positive: 24 },
+    { year: 2026, categoryId: 'INC_1', realistic: 1200, negative: 1200, positive: 1200 },
+  ],
+  transactions: [
+    { id: 1, kind: 'expense', categoryId: 'A1', amount: 30_000, date: '2026-01-10', bank: '', description: '', note: '' },
+    { id: 2, kind: 'expense', categoryId: 'A2', amount: 6_000, date: '2026-04-02', bank: '', description: '', note: '' },
+    { id: 3, kind: 'income', categoryId: 'INC_1', amount: 100_000, date: '2026-01-10', bank: '', description: '', note: '' },
+    { id: 4, kind: 'income', categoryId: 'INC_1', amount: 100_000, date: '2026-04-10', bank: '', description: '', note: '' },
+    { id: 5, kind: 'investment', categoryId: null, amount: 9_000, date: '2026-02-20', bank: '', description: '', note: '' },
+  ],
+  snapshots: [snap(1, '2025-10-01', 900), snap(2, '2026-01-01', 1000, 50), snap(3, '2026-04-06', 1100, 50), snap(4, '2026-07-01', 1150, 40)],
+  settings: DEFAULT_SETTINGS,
+};
+
+// 15 July 2026: 6 closed months, Q3 in progress with 0 closed months
+const july = new Date(2026, 6, 15);
+// 20 May 2026: 4 closed months, Q2 with 1 closed month
+const may = new Date(2026, 4, 20);
+
+describe('time', () => {
+  it('counts closed months like the sheet', () => {
+    expect(closedMonths(2026, july)).toBe(6);
+    expect(closedMonths(2025, july)).toBe(12);
+    expect(closedMonths(2027, july)).toBe(0);
+  });
+  it('maps snapshots to the quarter they close', () => {
+    expect(snapshotPeriod({ date: '2026-01-01' })).toEqual({ year: 2025, quarter: 4 });
+    expect(snapshotPeriod({ date: '2026-04-06' })).toEqual({ year: 2026, quarter: 1 });
+    expect(snapshotPeriod({ date: '2026-07-01' })).toEqual({ year: 2026, quarter: 2 });
+  });
+  it('diffs dates like DATEDIF', () => {
+    expect(dateDiff(new Date(2026, 11, 3), new Date(2030, 2, 1))).toEqual({ years: 3, months: 2, days: 26 });
+  });
+});
+
+describe('plan vs reality', () => {
+  const t = planVsReality(state, 'expense', july);
+  it('rolls children into parents', () => {
+    const a = t.rows.find((r) => r.category.id === 'A');
+    expect(a?.plan.realistic).toBe(132);
+    expect(a?.quarters).toEqual([30, 6, 0, 0]);
+    expect(a?.ytd).toBe(36);
+  });
+  it('computes p/r per quarter and YTD', () => {
+    const a1 = t.rows.find((r) => r.category.id === 'A1');
+    expect(a1?.quarterPR[0]).toBeCloseTo(1); // 30 / (120/4)
+    expect(a1?.ytdPR).toBeCloseTo(0.5); // 30 / (120/12*6)
+  });
+  it('totals top level rows', () => {
+    expect(t.total.plan.realistic).toBe(156);
+    expect(t.total.ytd).toBe(36);
+  });
+});
+
+describe('snapshots & growth', () => {
+  it('splits liquidity and property', () => {
+    const s = snapshotTotals(state.snapshots[3]);
+    expect(s.assets).toBeCloseTo(1150);
+    expect(s.liquid).toBeCloseTo(690);
+    expect(s.netWorth).toBeCloseTo(1190);
+  });
+  it('measures growth from the start-of-year snapshot', () => {
+    const g = growth(state.snapshots, 2026, DEFAULT_SETTINGS);
+    expect(g.start).toBeCloseTo(1000);
+    expect(g.plan).toBeCloseTo(250);
+    expect(g.ytd).toBeCloseTo(150);
+    expect(g.quarters.slice(0, 2).map((x) => Math.round(x))).toEqual([100, 50]);
+    expect(g.quartersDone).toBe(2);
+    expect(g.ytdVsPlanYtd).toBeCloseTo(150 / 125);
+  });
+});
+
+describe('budget', () => {
+  it('follows the budgeting tab formulas', () => {
+    const exp = planVsReality(state, 'expense', july);
+    const inc = planVsReality(state, 'income', july);
+    const b = budget(exp, inc, state.snapshots, 2026, DEFAULT_SETTINGS, july);
+    expect(b.totalIncomeM).toBe(100);
+    expect(b.totalExpenseM).toBe(13);
+    expect(b.landM).toBe(2);
+    expect(b.saveGoalWithLand).toBeCloseTo((100 * 0.5 - 2) / 100);
+    expect(b.cutExpensesBy).toBeCloseTo(100 * 0.5 - (87 + 2));
+    expect(b.yearlyGrowthGoal).toBeCloseTo(250);
+  });
+});
+
+describe('overview', () => {
+  it('computes savings and QTD ratios mid-quarter', () => {
+    const o = overview(state, may);
+    expect(o.expenses.ytd).toBe(36);
+    expect(o.incomes.ytd).toBe(200);
+    expect(o.savings.savedYtd).toBe(164);
+    expect(o.savings.spentRatioQtd).toBeCloseTo(6 / 100);
+    expect(o.investments.ytd).toBe(9);
+    expect(o.budget.topOverYtdRel?.row.category.id).toBe('A2'); // 6 / (12/12*4) = 150 %
+  });
+  it('returns NaN for QTD on the first month of a quarter', () => {
+    expect(Number.isNaN(overview(state, july).savings.spentRatioQtd)).toBe(true);
+  });
+});

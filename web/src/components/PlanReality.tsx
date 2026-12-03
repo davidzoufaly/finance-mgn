@@ -1,0 +1,328 @@
+import { Link } from '@tanstack/react-router';
+import { Fragment, useMemo, useState } from 'react';
+import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
+import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan } from '../lib/api';
+import { closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
+import { fk, fpct } from '../lib/format';
+import { useToday, useYear } from '../lib/year';
+import { EditableNumber, Empty, PageHeader, Pct, Stat } from './ui';
+
+type View = 'quarters' | 'months';
+const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
+
+function prCell(r: number, higherIsBetter: boolean) {
+  if (!Number.isFinite(r)) return '';
+  const over = r > 1;
+  if (higherIsBetter) return over ? 'bg-moss-soft' : '';
+  return over ? 'bg-clay-soft' : '';
+}
+
+export function PlanReality({ kind, title }: { kind: CategoryKind; title: string }) {
+  const year = useYear();
+  const state = useFinance(year);
+  const now = useToday();
+  const table = useMemo(() => planVsReality(state, kind, now), [state, kind, now]);
+  const [view, setView] = useState<View>('quarters');
+  const savePlan = useSavePlan();
+  const copyPlans = useCopyPlans();
+  const higherIsBetter = kind === 'income';
+  const isExpense = kind === 'expense';
+  const closed = closedMonths(year, now);
+  const hasPlans = state.plans.some((p) => state.categories.find((c) => c.id === p.categoryId)?.kind === kind);
+
+  const save = (row: PRRow, patch: Partial<Plan>) => {
+    const next = { ...row.plan, ...patch, year };
+    // income has one plan value; expense "realistic" defaults to the middle of neg/pos
+    if (!isExpense) next.negative = next.positive = next.realistic;
+    savePlan.mutate(next);
+  };
+
+  const t = table.total;
+  const planCols = isExpense ? 4 : 2;
+
+  return (
+    <div>
+      <PageHeader title={title}>
+        <div className="inline-flex border border-rule text-xs" role="tablist">
+          {(['quarters', 'months'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`px-2 py-0.5 ${view === v ? 'bg-c1 text-paper' : 'text-ink-2 hover:text-ink'}`}
+            >
+              {v === 'quarters' ? 'Čtvrtletí' : 'Měsíce'}
+            </button>
+          ))}
+        </div>
+      </PageHeader>
+
+      <div className="mb-4 grid grid-cols-2 gap-6 sm:grid-cols-4">
+        <Stat label="Plán rok" value={fk(t.plan.realistic)} sub={`${fk(t.monthlyPlan)} / měsíc`} big />
+        <Stat label="Skutečnost YTD" value={fk(t.ytd)} sub={`${closed} uzavřených měsíců`} big />
+        <Stat
+          label="YTD / plán YTD"
+          value={fpct(t.ytdPR)}
+          tone={Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'good' : 'bad') : 'neutral'}
+          big
+        />
+        <Stat label="Zbývá z plánu" value={fk(t.plan.realistic - t.ytd)} big />
+      </div>
+
+      {!hasPlans && (
+        <div className="mb-6 flex items-center justify-between gap-4 rounded-none bg-paper-2 px-4 py-3 text-sm">
+          <span>Pro rok {year} zatím není plán. Klikni na číslo v tabulce, nebo převezmi loňský.</span>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => copyPlans.mutate({ from: year - 1, to: year })}
+            disabled={copyPlans.isPending}
+          >
+            Převzít plán {year - 1}
+          </button>
+        </div>
+      )}
+
+      {table.rows.length === 0 ? (
+        <Empty title="Žádné kategorie">Přidej první kategorii níže, nebo spusť import ze sheetu.</Empty>
+      ) : (
+        <div className="overflow-x-auto rounded-none border border-rule">
+          <table className="w-full border-collapse text-sm">
+            <thead className="bg-paper-2 text-left">
+              <tr className="text-ink-3">
+                <th className="sticky left-0 z-10 bg-paper-2 px-2 py-1 font-medium" colSpan={2}>
+                  Kategorie
+                </th>
+                <th className="num px-2 py-1 font-medium" colSpan={planCols}>
+                  Plán (tis.)
+                </th>
+                {Q.map((q, qi) => (
+                  <th key={q} className="border-l border-rule px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
+                    {q}
+                    {view === 'months' && <span className="ml-1 font-normal">· {MONTHS_SHORT.slice(qi * 3, qi * 3 + 3).join(' ')}</span>}
+                  </th>
+                ))}
+                <th className="border-l border-rule px-2 py-1 text-center font-medium" colSpan={2}>
+                  YTD
+                </th>
+              </tr>
+              <tr className="eyebrow">
+                <th className="sticky left-0 z-10 bg-paper-2 px-2 pb-2" colSpan={2} />
+                <th className="num px-2 pb-2">real.</th>
+                {isExpense && (
+                  <>
+                    <th className="num px-2 pb-2">neg.</th>
+                    <th className="num px-2 pb-2">poz.</th>
+                  </>
+                )}
+                <th className="num px-2 pb-2">/měs</th>
+                {Q.map((q, qi) => (
+                  <Fragment key={q}>
+                    {view === 'months' &&
+                      MONTHS.slice(qi * 3, qi * 3 + 3).map((m, i) => (
+                        <th key={m} className={`num px-2 pb-2 ${i === 0 ? 'border-l border-rule' : ''}`}>
+                          {MONTHS_SHORT[MONTHS.indexOf(m)]}
+                        </th>
+                      ))}
+                    <th className={`num px-2 pb-2 ${view === 'quarters' ? 'border-l border-rule' : ''}`}>real.</th>
+                    <th className="num px-2 pb-2">p/r</th>
+                  </Fragment>
+                ))}
+                <th className="num border-l border-rule px-2 pb-2">real.</th>
+                <th className="num px-2 pb-2">p/r</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...table.rows, t].map((r) => {
+                const isTotal = r === t;
+                const parentish = r.isParent;
+                const rowCls = isTotal
+                  ? 'border-t-2 border-moss font-bold text-moss'
+                  : parentish
+                    ? 'border-t border-rule bg-paper-2/60 font-semibold'
+                    : 'border-t border-rule/60 hover:bg-paper-2/40';
+                const editable = !parentish && !isTotal;
+                return (
+                  <tr key={r.category.id} className={rowCls}>
+                    <td className={`sticky left-0 z-10 w-12 px-2 py-0.5 text-ink-3 ${parentish ? 'bg-paper-2' : 'bg-paper'}`}>
+                      {isTotal ? '' : r.category.id}
+                    </td>
+                    <td className={`sticky left-12 z-10 max-w-60 truncate py-0.5 pr-4 ${parentish ? 'bg-paper-2' : 'bg-paper'}`}>
+                      {isTotal ? (
+                        'Celkem'
+                      ) : (
+                        <Link
+                          to="/transakce"
+                          search={{ kind, category: r.category.id }}
+                          className={`hover:text-moss ${parentish ? '' : 'pl-3'}`}
+                        >
+                          {r.category.name}
+                        </Link>
+                      )}
+                    </td>
+                    <td className="num px-2 py-1">
+                      {editable ? (
+                        <EditableNumber
+                          label={`Plán ${r.category.name}`}
+                          value={r.plan.realistic}
+                          format={fk}
+                          onSave={(n) => save(r, { realistic: n })}
+                        />
+                      ) : (
+                        fk(r.plan.realistic)
+                      )}
+                    </td>
+                    {isExpense && (
+                      <>
+                        <td className="num px-2 py-1 text-ink-2">
+                          {editable ? (
+                            <EditableNumber
+                              label={`Negativní plán ${r.category.name}`}
+                              value={r.plan.negative}
+                              format={fk}
+                              onSave={(n) => save(r, { negative: n })}
+                            />
+                          ) : (
+                            fk(r.plan.negative)
+                          )}
+                        </td>
+                        <td className="num px-2 py-1 text-ink-2">
+                          {editable ? (
+                            <EditableNumber
+                              label={`Pozitivní plán ${r.category.name}`}
+                              value={r.plan.positive}
+                              format={fk}
+                              onSave={(n) => save(r, { positive: n })}
+                            />
+                          ) : (
+                            fk(r.plan.positive)
+                          )}
+                        </td>
+                      </>
+                    )}
+                    <td className="num px-2 py-1 text-ink-3">{fk(r.monthlyPlan)}</td>
+                    {Q.map((q, qi) => (
+                      <Fragment key={q}>
+                        {view === 'months' &&
+                          r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
+                            <td
+                              key={MONTHS[qi * 3 + i]}
+                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-rule' : ''} ${m === 0 ? 'text-ink-3/50' : 'text-ink-2'}`}
+                            >
+                              {fk(m)}
+                            </td>
+                          ))}
+                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-rule' : ''} ${r.quarters[qi] === 0 ? 'text-ink-3/50' : ''}`}>
+                          {fk(r.quarters[qi])}
+                        </td>
+                        <td className={`num px-2 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
+                          <Pct value={r.quarterPR[qi] ?? Number.NaN} />
+                        </td>
+                      </Fragment>
+                    ))}
+                    <td className="num border-l border-rule px-2 py-1">{fk(r.ytd)}</td>
+                    <td className={`num px-2 py-1 ${prCell(r.ytdPR, higherIsBetter)}`}>
+                      <Pct value={r.ytdPR} higherIsBetter={higherIsBetter} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-3 text-xs text-ink-3">
+        Čísla v tisících Kč. Plán uprav kliknutím na číslo. p/r = skutečnost / plán za období. Klik na kategorii ukáže transakce.
+      </p>
+
+      <CategoryEditor kind={kind} categories={state.categories} />
+    </div>
+  );
+}
+
+function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: Category[] }) {
+  const save = useSaveCategory();
+  const del = useDeleteCategory();
+  const mine = categories.filter((c) => c.kind === kind);
+  const parents = mine.filter((c) => c.parentId === null);
+  const [id, setId] = useState('');
+  const [name, setName] = useState('');
+  const [parentId, setParentId] = useState('');
+  const err = save.error ?? del.error;
+
+  return (
+    <details className="mt-6 group">
+      <summary className="cursor-pointer text-xs text-ink-2 hover:text-ink">Upravit kategorie</summary>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!id.trim() || !name.trim()) return;
+            save.mutate(
+              {
+                id: id.trim(),
+                kind,
+                parentId: parentId || null,
+                name: name.trim(),
+                sort: Math.max(0, ...mine.map((c) => c.sort)) + 1,
+              },
+              {
+                onSuccess: () => {
+                  setId('');
+                  setName('');
+                },
+              },
+            );
+          }}
+        >
+          <label className="flex flex-col gap-1 text-xs text-ink-3">
+            ID
+            <input className="field w-24" value={id} onChange={(e) => setId(e.target.value)} placeholder={kind === 'income' ? 'INC_9' : 'G10'} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-ink-3">
+            Název
+            <input className="field w-56" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          {kind === 'expense' && (
+            <label className="flex flex-col gap-1 text-xs text-ink-3">
+              Nadřazená
+              <select className="field" value={parentId} onChange={(e) => setParentId(e.target.value)}>
+                <option value="">— hlavní —</option>
+                {parents.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.id} · {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="submit" className="btn-primary" disabled={save.isPending}>
+            Přidat / přejmenovat
+          </button>
+          <p className="w-full text-xs text-ink-3">Stejné ID = přejmenování existující kategorie.</p>
+        </form>
+        <ul className="max-h-72 overflow-auto text-sm">
+          {mine.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 border-b border-rule/60 py-1">
+              <span className="w-14 text-ink-3">{c.id}</span>
+              <span className={`flex-1 ${c.parentId ? 'pl-3' : 'font-semibold'}`}>{c.name}</span>
+              <button
+                type="button"
+                className="text-xs text-ink-3 hover:text-clay"
+                onClick={() => {
+                  if (confirm(`Smazat kategorii ${c.id} · ${c.name}?`)) del.mutate(c.id);
+                }}
+              >
+                smazat
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {err && <p className="mt-3 text-sm text-clay">{err.message}</p>}
+    </details>
+  );
+}

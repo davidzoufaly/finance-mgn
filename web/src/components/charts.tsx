@@ -1,0 +1,169 @@
+import { barX, barY, defineChart, group, lineY } from '@tanstack/charts';
+import { pie, polar, radialArc } from '@tanstack/charts/polar';
+import { Chart } from '@tanstack/charts/react';
+import { scaleBand } from '@tanstack/charts/scales/band';
+import { scaleLinear } from '@tanstack/charts/scales/linear';
+import { scalePoint } from '@tanstack/charts/scales/point';
+import { tooltip } from '@tanstack/charts/tooltip';
+import { type ReactNode, useMemo } from 'react';
+import { fk0 } from '../lib/format';
+
+export interface SeriesRow {
+  x: string;
+  series: string;
+  value: number;
+}
+
+export interface Bar {
+  label: string;
+  value: number;
+}
+
+/** Chart in a bordered box, like a chart dropped on the sheet. */
+export function ChartBox({ title, legend, children }: { title?: string; legend?: string[]; children: ReactNode }) {
+  return (
+    <div className="chart min-w-0 border border-rule bg-paper p-2">
+      {(title || legend) && (
+        <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px]">
+          {title && <span className="font-bold text-ink-2">{title}</span>}
+          {legend?.map((s, i) => (
+            <span key={s} className="inline-flex items-center gap-1 text-ink-3">
+              <span className="size-2" style={{ background: `var(--ts-chart-${i + 1})` }} />
+              {s}
+            </span>
+          ))}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+const finite = (v: number) => (Number.isFinite(v) ? v : 0);
+type Fmt = (v: number) => string;
+
+/** Horizontal bars, one series (sheet: "Výdaje Q1..Q4"). */
+export function HBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]; label: string; height?: number; format?: Fmt }) {
+  const definition = useMemo(() => {
+    const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
+    return defineChart({
+      marks: [barX(data, { x: 'value', y: 'label', key: 'label', fill: 'var(--ts-chart-1)' })],
+      scales: {
+        y: { scale: () => scaleBand().padding(0.25) },
+        x: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+      },
+      tooltip,
+    });
+  }, [rows, format]);
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}
+
+/** Vertical bars, one series (sheet: "plán / plán YTD / YTD"). */
+export function VBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]; label: string; height?: number; format?: Fmt }) {
+  const definition = useMemo(() => {
+    const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
+    return defineChart({
+      marks: [barY(data, { x: 'label', y: 'value', key: 'label', fill: 'var(--ts-chart-1)' })],
+      scales: {
+        x: { scale: () => scaleBand().padding(0.3) },
+        y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+      },
+      tooltip,
+    });
+  }, [rows, format]);
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}
+
+/** Grouped (or stacked) vertical bars by series. Values in k. */
+export function GroupedBars({
+  rows,
+  series,
+  label,
+  height = 150,
+  stacked,
+}: {
+  rows: readonly SeriesRow[];
+  series: string[];
+  label: string;
+  height?: number;
+  stacked?: boolean;
+}) {
+  const definition = useMemo(
+    () =>
+      defineChart({
+        marks: [
+          barY(rows, {
+            x: 'x',
+            y: 'value',
+            color: 'series',
+            key: (d) => `${d.x}|${d.series}`,
+            ...(stacked ? {} : { layout: group({ padding: 0.1 }) }),
+          }),
+        ],
+        color: { domain: series },
+        scales: {
+          x: { scale: () => scaleBand().padding(0.25) },
+          y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
+        },
+        tooltip,
+      }),
+    [rows, series, stacked],
+  );
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}
+
+/** Lines over ordered categories. */
+export function Lines({
+  rows,
+  series,
+  label,
+  height = 220,
+  format = fk0,
+}: {
+  rows: readonly SeriesRow[];
+  series: string[];
+  label: string;
+  height?: number;
+  format?: Fmt;
+}) {
+  const definition = useMemo(
+    () =>
+      defineChart({
+        marks: [
+          lineY(
+            rows.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null })),
+            { x: 'x', y: 'value', z: 'series', color: 'series', key: (d) => `${d.x}|${d.series}`, points: true },
+          ),
+        ],
+        color: { domain: series },
+        scales: {
+          x: { scale: () => scalePoint().padding(0.3) },
+          y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+        },
+        tooltip,
+      }),
+    [rows, series, format],
+  );
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}
+
+/** Pie of positive parts (sheet: asset types). */
+export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string; height?: number }) {
+  const definition = useMemo(() => {
+    const data = rows.filter((r) => r.value > 0);
+    return defineChart({
+      marks: [
+        polar({
+          inset: 4,
+          radiusRatio: 0.9,
+          marks: [radialArc(pie(data, { value: 'value' }), { innerRadius: 0, color: 'label', key: 'label' })],
+          scales: { angle: null, radius: null },
+        }),
+      ],
+      scales: { x: null, y: null },
+      color: { domain: data.map((r) => r.label) },
+      tooltip,
+    });
+  }, [rows]);
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}

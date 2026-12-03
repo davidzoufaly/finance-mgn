@@ -1,0 +1,91 @@
+@import 'tailwindcss';
+
+@theme {
+  /* same family the sheet uses */
+  --font-sans: 'Roboto Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: 'Roboto Mono', ui-monospace, monospace;
+
+  /* dark, neutral, slightly cool */
+  --color-paper: oklch(0.17 0.006 260);
+  --color-paper-2: oklch(0.215 0.008 260);
+  --color-rule: oklch(0.3 0.01 260);
+  --color-ink: oklch(0.94 0.005 260);
+  --color-ink-2: oklch(0.76 0.008 260);
+  --color-ink-3: oklch(0.58 0.01 260);
+
+  /* good / bad, used like the sheet's conditional formatting */
+  --color-moss: oklch(0.8 0.14 155);
+  --color-moss-soft: oklch(0.33 0.07 155);
+  --color-clay: oklch(0.74 0.15 25);
+  --color-clay-soft: oklch(0.34 0.08 25);
+  --color-ochre: oklch(0.8 0.13 75);
+
+  /* chart series: sheet blue + orange */
+  --color-c1: oklch(0.68 0.13 262);
+  --color-c2: oklch(0.76 0.14 55);
+
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-feature-settings: 'tnum' 1;
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: var(--color-c1);
+    color: var(--color-paper);
+  }
+  :focus-visible {
+    outline: 1px solid var(--color-c1);
+    outline-offset: 1px;
+  }
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+@utility field {
+  @apply border border-rule bg-paper-2 px-2 py-1 text-xs text-ink outline-none transition-colors placeholder:text-ink-3 focus:border-c1;
+}
+@utility btn {
+  @apply inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-c1 text-paper hover:brightness-110;
+}
+@utility btn-ghost {
+  @apply btn text-ink-2 hover:bg-paper-2 hover:text-ink;
+}
+@utility eyebrow {
+  @apply text-[10px] font-medium uppercase tracking-[0.08em] text-ink-3;
+}
+
+/* TanStack Charts palette */
+.chart {
+  --ts-chart-1: var(--color-c1);
+  --ts-chart-2: var(--color-c2);
+  --ts-chart-3: var(--color-moss);
+  --ts-chart-4: var(--color-ochre);
+  --ts-chart-5: var(--color-clay);
+  --ts-chart-6: var(--color-ink-3);
+  --ts-chart-7: oklch(0.7 0.12 320);
+  --ts-chart-tooltip-background: var(--color-paper-2);
+  --ts-chart-tooltip-color: var(--color-ink);
+  --ts-chart-tooltip-border: 1px solid var(--color-rule);
+  --ts-chart-tooltip-border-radius: 0;
+  color: var(--color-ink-3);
+  font-size: 10px;
+}

@@ -1,0 +1,5 @@
+node_modules
+dist
+# real personal finance data: never commit
+data/*.db
+data/*.db-*
