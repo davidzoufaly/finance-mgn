@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { PlanReality } from '../components/PlanReality';
+import { SpendingView, validateSpendingSearch } from '../components/spending/SpendingView';
 
 export const Route = createFileRoute('/prijmy')({
-  component: () => <PlanReality kind="income" title="Příjmy · plán a realita" />,
+  validateSearch: validateSpendingSearch,
+  component: () => <SpendingView kind="income" />,
 });

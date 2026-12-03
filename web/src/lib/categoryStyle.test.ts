@@ -1,4 +1,4 @@
-import { Baby, Car, Circle, CircleHelp, Home, TrendingUp, Wallet } from 'lucide-react';
+import { Award, Baby, Bike, Car, Circle, CircleHelp, HandCoins, Home, KeyRound, Receipt, Shapes, TrendingUp, User, Wallet, Warehouse } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import type { Category } from '../../shared/types';
 import { PALETTE, categoryStyle } from './categoryStyle';
@@ -36,6 +36,32 @@ describe('categoryStyle', () => {
     expect(categoryStyle('C', cats).icon).toBe(Baby);
     expect(categoryStyle('INC_1', cats).icon).toBe(Wallet);
     expect(categoryStyle('Z', cats).icon).toBe(Circle);
+  });
+  it("matches the user's real top-level expense names", () => {
+    const real: Category[] = [
+      { id: 'B', kind: 'expense', parentId: null, name: 'Domácnost', sort: 1 },
+      { id: 'E', kind: 'expense', parentId: null, name: 'Moto', sort: 2 },
+      { id: 'F', kind: 'expense', parentId: null, name: 'Garáž', sort: 3 },
+      { id: 'G', kind: 'expense', parentId: null, name: 'Osobní výdaje', sort: 4 },
+      { id: 'I', kind: 'expense', parentId: null, name: 'Ostatní', sort: 5 },
+    ];
+    expect(categoryStyle('B', real).icon).toBe(Home);
+    expect(categoryStyle('E', real).icon).toBe(Bike);
+    expect(categoryStyle('F', real).icon).toBe(Warehouse);
+    expect(categoryStyle('G', real).icon).toBe(User);
+    expect(categoryStyle('I', real).icon).toBe(Shapes);
+  });
+  it("matches the user's real income names (with suffixes)", () => {
+    const real: Category[] = [
+      { id: 'INC_2', kind: 'income', parentId: null, name: 'Bonus GD', sort: 2 },
+      { id: 'INC_3', kind: 'income', parentId: null, name: 'Náhrady GD', sort: 3 },
+      { id: 'INC_5', kind: 'income', parentId: null, name: 'Nájem hc', sort: 5 },
+      { id: 'INC_6', kind: 'income', parentId: null, name: 'Pohledávky', sort: 6 },
+    ];
+    expect(categoryStyle('INC_2', real).icon).toBe(Award);
+    expect(categoryStyle('INC_3', real).icon).toBe(Receipt);
+    expect(categoryStyle('INC_5', real).icon).toBe(KeyRound);
+    expect(categoryStyle('INC_6', real).icon).toBe(HandCoins);
   });
   it('uncategorized and unknown are grey with help icon', () => {
     expect(categoryStyle(null, cats)).toEqual({ color: '#8e8e93', icon: CircleHelp });

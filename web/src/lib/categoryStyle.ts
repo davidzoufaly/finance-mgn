@@ -1,6 +1,7 @@
 import {
-  Baby, Car, Circle, CircleHelp, Gift, GraduationCap, HeartPulse, Home, PartyPopper,
-  Plane, Shirt, ShoppingCart, TrendingUp, Wallet,
+  Award, Baby, Bike, Car, Circle, CircleHelp, Gift, GraduationCap, HandCoins, HeartPulse, Home,
+  KeyRound, PartyPopper, PiggyBank, Plane, Receipt, Shapes, Shirt, ShoppingCart, Trees, TrendingUp,
+  User, Wallet, Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 import type { Category, TransactionKind } from '../../shared/types';
@@ -14,7 +15,7 @@ export const PALETTE = [
 export const ICONS: Record<string, LucideIcon> = {};
 
 const KEYWORDS: [string[], LucideIcon][] = [
-  [['bydlen'], Home],
+  [['bydlen', 'domacnost'], Home],
   [['jidlo', 'potravin'], ShoppingCart],
   [['doprava', 'auto'], Car],
   [['zabava'], PartyPopper],
@@ -25,6 +26,16 @@ const KEYWORDS: [string[], LucideIcon][] = [
   [['vzdelani'], GraduationCap],
   [['darky'], Gift],
   [['mzda', 'vyplata'], Wallet],
+  [['moto'], Bike],
+  [['garaz'], Warehouse],
+  [['osobni'], User],
+  [['pozemek'], Trees],
+  [['ostatni'], Shapes],
+  [['bonus'], Award],
+  [['nahrad'], Receipt],
+  [['najem'], KeyRound],
+  [['pohledav'], HandCoins],
+  [['dividend'], PiggyBank],
 ];
 
 const normalize = (s: string) =>

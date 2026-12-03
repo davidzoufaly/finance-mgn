@@ -5,6 +5,7 @@ import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePl
 import { closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
 import { fk, fpct } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
+import { Card } from '@/components/ui/card';
 import { EditableNumber, Empty, PageHeader, Pct, Stat } from './ui';
 
 type View = 'quarters' | 'months';
@@ -13,8 +14,8 @@ const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
 function prCell(r: number, higherIsBetter: boolean) {
   if (!Number.isFinite(r)) return '';
   const over = r > 1;
-  if (higherIsBetter) return over ? 'bg-moss-soft' : '';
-  return over ? 'bg-clay-soft' : '';
+  if (higherIsBetter) return over ? 'text-green' : '';
+  return over ? 'text-red' : '';
 }
 
 export function PlanReality({ kind, title }: { kind: CategoryKind; title: string }) {
@@ -43,7 +44,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
   return (
     <div>
       <PageHeader title={title}>
-        <div className="inline-flex border border-rule text-xs" role="tablist">
+        <div className="inline-flex rounded-full bg-card p-0.5 text-xs" role="tablist">
           {(['quarters', 'months'] as const).map((v) => (
             <button
               key={v}
@@ -51,7 +52,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
               role="tab"
               aria-selected={view === v}
               onClick={() => setView(v)}
-              className={`px-2 py-0.5 ${view === v ? 'bg-c1 text-paper' : 'text-ink-2 hover:text-ink'}`}
+              className={`rounded-full px-3 py-1 transition-colors duration-150 ease-out ${view === v ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
               {v === 'quarters' ? 'Čtvrtletí' : 'Měsíce'}
             </button>
@@ -72,7 +73,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
       </div>
 
       {!hasPlans && (
-        <div className="mb-6 flex items-center justify-between gap-4 rounded-none bg-paper-2 px-4 py-3 text-sm">
+        <div className="mb-6 flex items-center justify-between gap-4 rounded-[14px] bg-card px-4 py-3 text-sm">
           <span>Pro rok {year} zatím není plán. Klikni na číslo v tabulce, nebo převezmi loňský.</span>
           <button
             type="button"
@@ -88,28 +89,28 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
       {table.rows.length === 0 ? (
         <Empty title="Žádné kategorie">Přidej první kategorii níže, nebo spusť import ze sheetu.</Empty>
       ) : (
-        <div className="overflow-x-auto rounded-none border border-rule">
+        <Card className="gap-0 overflow-x-auto rounded-[18px] border-0 py-1 shadow-none">
           <table className="w-full border-collapse text-sm">
-            <thead className="bg-paper-2 text-left">
+            <thead className="text-left">
               <tr className="text-ink-3">
-                <th className="sticky left-0 z-10 bg-paper-2 px-2 py-1 font-medium" colSpan={2}>
+                <th className="sticky left-0 z-10 bg-card px-2 py-1 font-medium" colSpan={2}>
                   Kategorie
                 </th>
                 <th className="num px-2 py-1 font-medium" colSpan={planCols}>
                   Plán (tis.)
                 </th>
                 {Q.map((q, qi) => (
-                  <th key={q} className="border-l border-rule px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
+                  <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
                     {q}
                     {view === 'months' && <span className="ml-1 font-normal">· {MONTHS_SHORT.slice(qi * 3, qi * 3 + 3).join(' ')}</span>}
                   </th>
                 ))}
-                <th className="border-l border-rule px-2 py-1 text-center font-medium" colSpan={2}>
+                <th className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={2}>
                   YTD
                 </th>
               </tr>
               <tr className="eyebrow">
-                <th className="sticky left-0 z-10 bg-paper-2 px-2 pb-2" colSpan={2} />
+                <th className="sticky left-0 z-10 bg-card px-2 pb-2" colSpan={2} />
                 <th className="num px-2 pb-2">real.</th>
                 {isExpense && (
                   <>
@@ -122,15 +123,15 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                   <Fragment key={q}>
                     {view === 'months' &&
                       MONTHS.slice(qi * 3, qi * 3 + 3).map((m, i) => (
-                        <th key={m} className={`num px-2 pb-2 ${i === 0 ? 'border-l border-rule' : ''}`}>
+                        <th key={m} className={`num px-2 pb-2 ${i === 0 ? 'border-l border-separator' : ''}`}>
                           {MONTHS_SHORT[MONTHS.indexOf(m)]}
                         </th>
                       ))}
-                    <th className={`num px-2 pb-2 ${view === 'quarters' ? 'border-l border-rule' : ''}`}>real.</th>
+                    <th className={`num px-2 pb-2 ${view === 'quarters' ? 'border-l border-separator' : ''}`}>real.</th>
                     <th className="num px-2 pb-2">p/r</th>
                   </Fragment>
                 ))}
-                <th className="num border-l border-rule px-2 pb-2">real.</th>
+                <th className="num border-l border-separator px-2 pb-2">real.</th>
                 <th className="num px-2 pb-2">p/r</th>
               </tr>
             </thead>
@@ -139,24 +140,24 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 const isTotal = r === t;
                 const parentish = r.isParent;
                 const rowCls = isTotal
-                  ? 'border-t-2 border-moss font-bold text-moss'
+                  ? 'border-t-2 border-separator font-bold'
                   : parentish
-                    ? 'border-t border-rule bg-paper-2/60 font-semibold'
-                    : 'border-t border-rule/60 hover:bg-paper-2/40';
+                    ? 'border-t border-separator bg-[#242426] font-semibold'
+                    : 'border-t border-border hover:bg-raised/40';
                 const editable = !parentish && !isTotal;
                 return (
                   <tr key={r.category.id} className={rowCls}>
-                    <td className={`sticky left-0 z-10 w-12 px-2 py-0.5 text-ink-3 ${parentish ? 'bg-paper-2' : 'bg-paper'}`}>
+                    <td className={`sticky left-0 z-10 w-12 px-2 py-0.5 text-ink-3 ${parentish ? 'bg-[#242426]' : 'bg-card'}`}>
                       {isTotal ? '' : r.category.id}
                     </td>
-                    <td className={`sticky left-12 z-10 max-w-60 truncate py-0.5 pr-4 ${parentish ? 'bg-paper-2' : 'bg-paper'}`}>
+                    <td className={`sticky left-12 z-10 max-w-60 truncate py-0.5 pr-4 ${parentish ? 'bg-[#242426]' : 'bg-card'}`}>
                       {isTotal ? (
                         'Celkem'
                       ) : (
                         <Link
                           to="/transakce"
                           search={{ kind, category: r.category.id }}
-                          className={`hover:text-moss ${parentish ? '' : 'pl-3'}`}
+                          className={`hover:text-blue ${parentish ? '' : 'pl-3'}`}
                         >
                           {r.category.name}
                         </Link>
@@ -209,20 +210,20 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                           r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
                             <td
                               key={MONTHS[qi * 3 + i]}
-                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-rule' : ''} ${m === 0 ? 'text-ink-3/50' : 'text-ink-2'}`}
+                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-ink-3/50' : 'text-ink-2'}`}
                             >
                               {fk(m)}
                             </td>
                           ))}
-                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-rule' : ''} ${r.quarters[qi] === 0 ? 'text-ink-3/50' : ''}`}>
+                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-ink-3/50' : ''}`}>
                           {fk(r.quarters[qi])}
                         </td>
                         <td className={`num px-2 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
-                          <Pct value={r.quarterPR[qi] ?? Number.NaN} />
+                          {fpct(r.quarterPR[qi] ?? Number.NaN)}
                         </td>
                       </Fragment>
                     ))}
-                    <td className="num border-l border-rule px-2 py-1">{fk(r.ytd)}</td>
+                    <td className="num border-l border-separator px-2 py-1">{fk(r.ytd)}</td>
                     <td className={`num px-2 py-1 ${prCell(r.ytdPR, higherIsBetter)}`}>
                       <Pct value={r.ytdPR} higherIsBetter={higherIsBetter} />
                     </td>
@@ -231,7 +232,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
               })}
             </tbody>
           </table>
-        </div>
+        </Card>
       )}
       <p className="mt-3 text-xs text-ink-3">
         Čísla v tisících Kč. Plán uprav kliknutím na číslo. p/r = skutečnost / plán za období. Klik na kategorii ukáže transakce.
@@ -306,12 +307,12 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
         </form>
         <ul className="max-h-72 overflow-auto text-sm">
           {mine.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 border-b border-rule/60 py-1">
+            <li key={c.id} className="flex items-center gap-3 border-b border-separator/60 py-1">
               <span className="w-14 text-ink-3">{c.id}</span>
               <span className={`flex-1 ${c.parentId ? 'pl-3' : 'font-semibold'}`}>{c.name}</span>
               <button
                 type="button"
-                className="text-xs text-ink-3 hover:text-clay"
+                className="text-xs text-ink-3 hover:text-red"
                 onClick={() => {
                   if (confirm(`Smazat kategorii ${c.id} · ${c.name}?`)) del.mutate(c.id);
                 }}
@@ -322,7 +323,7 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
           ))}
         </ul>
       </div>
-      {err && <p className="mt-3 text-sm text-clay">{err.message}</p>}
+      {err && <p className="mt-3 text-sm text-red">{err.message}</p>}
     </details>
   );
 }
