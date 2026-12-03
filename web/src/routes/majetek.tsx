@@ -11,6 +11,7 @@ import { Empty, Panel, Stat, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
 import { snapshotPeriod, snapshotTotals } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
+import { parseNumber } from '../lib/txEdit';
 import { useToday, useYear } from '../lib/year';
 
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
@@ -22,15 +23,27 @@ const periodLabel = (s: Pick<Snapshot, 'date'>) => {
   return `${p.year}-Q${p.quarter}`;
 };
 
+/** Value kept as typed (Czech comma, empty while editing); parsed only on save. */
+type DraftItem = Omit<SnapshotItem, 'value'> & { value: string };
+type Draft = Omit<SnapshotInput, 'items'> & { id?: number; items: DraftItem[] };
+
+/** The value as the user types it back: Czech comma. */
+const draftValue = (n: number) => String(n).replace('.', ',');
+
 function Editor({ initial, onDone }: { initial: SnapshotInput & { id?: number }; onDone: () => void }) {
-  const [s, setS] = useState(initial);
+  const [s, setS] = useState<Draft>(() => ({
+    ...initial,
+    items: initial.items.map((it) => ({ ...it, value: draftValue(it.value) })),
+  }));
+  const [invalid, setInvalid] = useState(false);
   const save = useSaveSnapshot();
-  const setItem = (idx: number, patch: Partial<SnapshotItem>) =>
+  const setItem = (idx: number, patch: Partial<DraftItem>) =>
     setS((p) => ({ ...p, items: p.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }));
   const add = (section: SnapshotSection) =>
-    setS((p) => ({ ...p, items: [...p.items, { section, name: '', type: section === 'asset' ? 'cash' : 'movitý', value: 0 }] }));
+    setS((p) => ({ ...p, items: [...p.items, { section, name: '', type: section === 'asset' ? 'cash' : 'movitý', value: '' }] }));
   const remove = (idx: number) => setS((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }));
-  const t = snapshotTotals({ id: 0, ...s });
+  const parsed = s.items.map((it) => parseNumber(it.value));
+  const t = snapshotTotals({ id: 0, ...s, items: s.items.map((it, i) => ({ ...it, value: parsed[i] ?? 0 })) });
 
   const section = (sec: SnapshotSection, title: string) => (
     <Panel
@@ -57,11 +70,11 @@ function Editor({ initial, onDone }: { initial: SnapshotInput & { id?: number };
               )}
               <Input
                 aria-label="Hodnota v tisících"
-                type="number"
-                step="0.1"
+                inputMode="decimal"
                 className="num w-28"
                 value={it.value}
-                onChange={(e) => setItem(i, { value: Number(e.target.value) })}
+                aria-invalid={invalid && parsed[i] === null}
+                onChange={(e) => setItem(i, { value: e.target.value })}
               />
               <Button
                 type="button"
@@ -85,7 +98,17 @@ function Editor({ initial, onDone }: { initial: SnapshotInput & { id?: number };
       className="space-y-2.5"
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate(s, { onSuccess: onDone });
+        const items: SnapshotItem[] = [];
+        for (const [i, it] of s.items.entries()) {
+          const value = parsed[i];
+          if (value === null || value === undefined) {
+            setInvalid(true);
+            return;
+          }
+          items.push({ ...it, value });
+        }
+        setInvalid(false);
+        save.mutate({ ...s, items }, { onSuccess: onDone });
       }}
     >
       <div className="flex flex-wrap items-end gap-4 rounded-[18px] bg-card p-4">
@@ -115,6 +138,7 @@ function Editor({ initial, onDone }: { initial: SnapshotInput & { id?: number };
           Zrušit
         </Button>
       </div>
+      {invalid && parsed.includes(null) && <p className="text-sm text-red">Neplatná hodnota – zadej číslo (např. 1,5).</p>}
       {save.error && <p className="text-sm text-red">{save.error.message}</p>}
     </form>
   );

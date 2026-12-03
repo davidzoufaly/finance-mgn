@@ -21,6 +21,8 @@ import { useToday, useYear } from '../lib/year';
 
 export const Route = createFileRoute('/')({ component: OverviewPage });
 
+/** Unit of the tiles and charts inside sections (the hero, cards and section summaries are in Kč). */
+const UNIT = 'v tis. Kč';
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
 const pctAxis = (v: number) => fpct(v).replace(',0', '');
 /** overview numbers are in thousands of CZK; the hero, key cards and section headers show whole CZK */
@@ -231,7 +233,7 @@ function OverviewPage() {
       </div>
 
       <div className="space-y-2.5">
-        <Section id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
+        <Section note={UNIT} id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
           <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
           <ChartGrid>
             <ChartBox title="Po čtvrtletích">
@@ -246,7 +248,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section id="prehled-prijmy" title="Příjmy" summary={czk(o.incomes.ytd)}>
+        <Section note={UNIT} id="prehled-prijmy" title="Příjmy" summary={czk(o.incomes.ytd)}>
           <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
           <ChartGrid>
             <ChartBox title="Po čtvrtletích">
@@ -261,7 +263,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section id="prehled-uspory" title="Úspory" summary={czk(s.savedYtd)}>
+        <Section note={UNIT} id="prehled-uspory" title="Úspory" summary={czk(s.savedYtd)}>
           <KpiStrip
             cells={[
               { label: 'Poměr utraceno QTD', value: fpct(s.spentRatioQtd) },
@@ -306,7 +308,7 @@ function OverviewPage() {
           </div>
         </Section>
 
-        <Section id="prehled-investice" title="Investice" summary={czk(inv.ytd)}>
+        <Section note={UNIT} id="prehled-investice" title="Investice" summary={czk(inv.ytd)}>
           <KpiStrip
             cells={[
               { label: 'Investice Plán', value: fk(inv.plan) },
@@ -325,7 +327,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section id="prehled-majetek" title="Majetek" summary={czk(o.netWorth.netWorth)}>
+        <Section note={UNIT} id="prehled-majetek" title="Majetek" summary={czk(o.netWorth.netWorth)}>
           <KpiStrip
             cells={[
               { label: 'Aktiva Celkem', value: fk(o.netWorth.assets) },
@@ -371,6 +373,7 @@ function OverviewPage() {
         </Section>
 
         <Section
+          note={UNIT}
           id="prehled-rozpocet"
           title="Rozpočet"
           summary={Number.isFinite(b.overCountYtd) ? `${b.overCountYtd} nad plánem` : '—'}
@@ -388,7 +391,6 @@ function OverviewPage() {
           />
         </Section>
 
-        <p className="px-1 pt-1 text-[11px] text-muted-foreground">Čísla v rozbalených sekcích jsou v tisících Kč.</p>
       </div>
     </div>
   );

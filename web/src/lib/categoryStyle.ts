@@ -11,9 +11,6 @@ export const PALETTE = [
   '#ff375f', '#ffd60a', '#5e5ce6', '#ac8e68', '#66d4cf',
 ] as const;
 
-/** Explicit overrides keyed by top-level category id; keyword match covers the rest. */
-export const ICONS: Record<string, LucideIcon> = {};
-
 const KEYWORDS: [string[], LucideIcon][] = [
   [['bydlen', 'domacnost'], Home],
   [['jidlo', 'potravin'], ShoppingCart],
@@ -55,7 +52,6 @@ export function categoryStyle(
     .toSorted((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
   const idx = Math.max(0, parents.findIndex((c) => c.id === top.id));
   const name = normalize(top.name);
-  const icon =
-    ICONS[top.id] ?? KEYWORDS.find(([keys]) => keys.some((k) => name.includes(k)))?.[1] ?? Circle;
+  const icon = KEYWORDS.find(([keys]) => keys.some((k) => name.includes(k)))?.[1] ?? Circle;
   return { color: PALETTE[idx % PALETTE.length] ?? PALETTE[0], icon };
 }

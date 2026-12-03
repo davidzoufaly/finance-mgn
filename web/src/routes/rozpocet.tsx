@@ -48,7 +48,6 @@ const pctEdit = (value: number, onSave: (n: number) => void, label: string) => (
   <EditableNumber
     label={label}
     value={value * 100}
-    step={0.5}
     format={(n) => `${n.toFixed(1).replace('.', ',')} %`}
     onSave={(n) => onSave(n / 100)}
     className="text-foreground"
@@ -80,8 +79,6 @@ function BudgetPage() {
         <Tile label="Ušetřím / měsíc" value={fk(b.avgSavedM)} sub={fpct(b.avgSavedPct)} tone="good" />
         <Tile label="Volné na investice" value={fk(b.freeMonthly)} sub="disponibilní − výdaje" />
       </div>
-
-      {saveSettings.error && <p className="mb-3 rounded-[14px] bg-red/12 px-4 py-2.5 text-sm text-red">{saveSettings.error.message}</p>}
 
       <div className="grid items-start gap-2.5 lg:grid-cols-2">
         <Panel title="Cíle" aside="klikni na podtržené číslo pro změnu">
@@ -132,7 +129,7 @@ function BudgetPage() {
         <Panel title="Důchod a rezervy">
           <Row
             label="Cíl v investicích"
-            value={<EditableNumber label="Cíl do důchodu" value={s.retirementTarget} step={500} format={fk0} onSave={(n) => set({ retirementTarget: n })} />}
+            value={<EditableNumber label="Cíl do důchodu" value={s.retirementTarget} format={fk0} onSave={(n) => set({ retirementTarget: n })} />}
             extra={`4 % = ${fk0(b.retirementWithdrawal)} / rok`}
           />
           <Row label="Potřeba podle výdajů (25×)" value={fk0(b.retirementNeedByExpenses)} />
@@ -142,7 +139,7 @@ function BudgetPage() {
           <Row
             label="Potřebná rezerva na účtě"
             value={fk(b.reserve)}
-            extra={<EditableNumber label="Měsíců rezervy" value={s.reserveMonths} step={1} format={(n) => `${n} měs.`} onSave={(n) => set({ reserveMonths: n })} className="text-foreground" />}
+            extra={<EditableNumber label="Měsíců rezervy" value={s.reserveMonths} format={(n) => `${n} měs.`} onSave={(n) => set({ reserveMonths: n })} className="text-foreground" />}
           />
           {b.assetTargets.map((t) => (
             <Row

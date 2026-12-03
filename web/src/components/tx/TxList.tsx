@@ -107,7 +107,7 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
     if (e.key === 'Enter') {
       e.preventDefault();
       actions.start(id, 'description');
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    } else if (e.key === 'Delete' || (e.key === 'Backspace' && (e.metaKey || e.ctrlKey))) {
       e.preventDefault();
       const tx = byId.get(id);
       if (tx) actions.remove(tx);

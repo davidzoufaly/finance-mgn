@@ -64,11 +64,8 @@ export interface Kpi {
   tone?: Tone;
 }
 
-/**
- * A group of KPI tiles (Wallet cards). `cols` is kept for API compatibility; tiles now
- * wrap to fit and spacer cells (`null`) are dropped.
- */
-export function KpiStrip({ cells }: { cells: (Kpi | null)[]; cols?: number }) {
+/** A group of KPI tiles (Wallet cards). Tiles wrap to fit; spacer cells (`null`) are dropped. */
+export function KpiStrip({ cells }: { cells: (Kpi | null)[] }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
       {cells.map((c) =>
@@ -129,7 +126,7 @@ const draftOf = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', 
 
 /**
  * Number that turns into an input on click (same look and keys as InlineField): Enter/blur save,
- * Esc cancels. Accepts Czech decimals (`1,5`), 0 and negatives. `step` is kept for API compatibility.
+ * Esc cancels. Accepts Czech decimals (`1,5`), 0 and negatives.
  */
 export function EditableNumber({
   value,
@@ -141,7 +138,6 @@ export function EditableNumber({
   value: number;
   onSave: (n: number) => void;
   format: (n: number) => string;
-  step?: number;
   className?: string;
   label: string;
 }) {

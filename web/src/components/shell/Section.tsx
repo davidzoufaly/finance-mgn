@@ -26,12 +26,15 @@ export function Section({
   id,
   title,
   summary,
+  note,
   defaultOpen = false,
   children,
 }: {
   id: string;
   title: string;
   summary?: ReactNode;
+  /** Small muted line at the top of the expanded content, e.g. the unit of its numbers. */
+  note?: ReactNode;
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
@@ -56,7 +59,10 @@ export function Section({
             )}
           </CollapsibleTrigger>
         </h2>
-        <CollapsibleContent className="space-y-2.5 pt-2.5">{children}</CollapsibleContent>
+        <CollapsibleContent className="space-y-2.5 pt-2.5">
+          {note !== undefined && <p className="px-1 text-right text-[11px] text-muted-foreground">{note}</p>}
+          {children}
+        </CollapsibleContent>
       </section>
     </Collapsible>
   );

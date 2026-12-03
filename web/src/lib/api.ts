@@ -30,7 +30,11 @@ export const useFinance = (year: number) => useSuspenseQuery(stateQuery(year)).d
 
 const useMut = <V>(fn: (v: V) => Promise<unknown>) => {
   const qc = useQueryClient();
-  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['state'] }) });
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['state'] }),
+    onError: (e) => toast.error(e.message),
+  });
 };
 
 export const useSavePlan = () =>
@@ -130,7 +134,14 @@ export const useAddTransaction = () => {
   const add = async (input: TransactionInput): Promise<void> => {
     const rollback = await apply((s) => applyTxAdd(s, { ...input, id: -Date.now() }));
     try {
-      await call('POST', '/transactions', input);
+      const { id } = await call<{ id: number }>('POST', '/transactions', input);
+      toast('Přidáno', {
+        action: {
+          label: 'Zpět',
+          onClick: () => void call('DELETE', `/transactions/${id}`).then(invalidate, (e: Error) => toast.error(e.message)),
+        },
+        duration: UNDO_MS,
+      });
     } catch (err) {
       rollback();
       toast.error((err as Error).message);

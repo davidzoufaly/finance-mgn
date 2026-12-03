@@ -3,10 +3,11 @@ import type { Transaction } from '../../shared/types';
 export function parseAmount(input: string): number | null {
   const s = input
     .replace(/[\s  ]/g, '')
-    .replace(/(kč|czk)$/i, '')
-    .replace(',', '.');
-  if (!/^\d*\.?\d+$|^\d+\.$/.test(s)) return null;
-  const n = Number(s);
+    .replace(/(kč|czk)$/i, '');
+  // '1.284', '12.500', '1.284.000': dots grouping thousands, not a decimal point
+  const norm = /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replaceAll('.', '') : s.replace(',', '.');
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(norm)) return null;
+  const n = Number(norm);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
