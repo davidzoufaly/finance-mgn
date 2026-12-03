@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Category, Transaction, TransactionInput } from '../../../shared/types';
 import { useRemoveTransaction, useUpdateTransaction } from '@/lib/api';
 import { fczk } from '@/lib/format';
@@ -12,6 +12,8 @@ export interface TxListProps {
   categories: Category[];
   showQuickAdd?: boolean;
   defaults?: Partial<TransactionInput>;
+  /** Replaces the default empty state. */
+  empty?: ReactNode;
 }
 
 const dayFmt = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -22,7 +24,7 @@ const dayTotal = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fczk(Math.
  * Day-grouped, spreadsheet-like transaction list. Owns keyboard focus (↑/↓ between rows,
  * Enter edits, Delete removes) and the single field that is being edited.
  */
-export function TxList({ transactions, categories, showQuickAdd = false, defaults }: TxListProps) {
+export function TxList({ transactions, categories, showQuickAdd = false, defaults, empty }: TxListProps) {
   const groups = useMemo(() => groupByDay(transactions), [transactions]);
   const order = useMemo(() => groups.flatMap((g) => g.items.map((t) => t.id)), [groups]);
   const byId = useMemo(() => new Map(transactions.map((t) => [t.id, t])), [transactions]);
@@ -130,9 +132,10 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
         />
       )}
       <div ref={containerRef} onKeyDown={onKeyDown} className="flex flex-col gap-5">
-        {groups.length === 0 && (
+        {groups.length === 0 &&
+          (empty ?? (
           <p className="rounded-[18px] bg-card px-4 py-8 text-center text-sm text-muted-foreground">Žádné transakce.</p>
-        )}
+          ))}
         {groups.map((g) => (
           <section key={g.date} aria-label={dayLabel(g.date)}>
             <header className="mb-1.5 flex items-baseline justify-between px-4 text-[12px] font-medium text-muted-foreground">

@@ -1,8 +1,15 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
-import { useMemo } from 'react';
-import type { Category, TransactionKind } from '../../shared/types.ts';
+import { useMemo, useState } from 'react';
+import { ChevronDown, Search } from 'lucide-react';
+import type { TransactionKind } from '../../shared/types.ts';
+import { PageHeader } from '@/components/shell/PageHeader';
+import { CategoryIcon } from '@/components/tx/CategoryIcon';
+import { CategoryPicker } from '@/components/tx/CategoryPicker';
 import { TxList } from '@/components/tx/TxList';
-import { PageHeader, Stat } from '../components/ui';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { useFinance } from '../lib/api';
 import { MONTHS } from '../lib/calc';
 import { fczk } from '../lib/format';
@@ -30,48 +37,10 @@ export const Route = createFileRoute('/transakce')({
 });
 
 
-function CategorySelect({
-  kind,
-  categories,
-  value,
-  onChange,
-  allowAll,
-  className = '',
-}: {
-  kind: TransactionKind | 'all';
-  categories: Category[];
-  value: string;
-  onChange: (v: string) => void;
-  allowAll?: boolean;
-  className?: string;
-}) {
-  const relevant = categories.filter((c) => kind === 'all' || c.kind === kind);
-  const parents = relevant.filter((c) => c.parentId === null);
-  return (
-    <select aria-label="Kategorie" className={`field ${className}`} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{allowAll ? 'Všechny kategorie' : '— vyber —'}</option>
-      {parents.map((p) => {
-        const kids = relevant.filter((c) => c.parentId === p.id);
-        if (kids.length === 0)
-          return (
-            <option key={p.id} value={p.id}>
-              {p.id} · {p.name}
-            </option>
-          );
-        return (
-          <optgroup key={p.id} label={`${p.id} · ${p.name}`}>
-            {allowAll && <option value={p.id}>{p.id} · vše</option>}
-            {kids.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.id} · {k.name}
-              </option>
-            ))}
-          </optgroup>
-        );
-      })}
-    </select>
-  );
-}
+const KIND_LABELS: Record<KindFilter, string> = { all: 'Vše', expense: 'Výdaje', income: 'Příjmy', investment: 'Investice' };
+
+/** Expense/income rows are signed from the user's point of view: income +, the rest −. */
+const signedAmount = (kind: TransactionKind, amount: number) => (kind === 'income' ? amount : -amount);
 
 function TransactionsPage() {
   const year = useYear();
@@ -79,6 +48,7 @@ function TransactionsPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const now = useToday();
+  const [q, setQ] = useState(search.q ?? '');
 
   const kind = search.kind ?? 'all';
   const setSearch = (patch: Partial<TxSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
@@ -86,7 +56,7 @@ function TransactionsPage() {
   const catById = useMemo(() => new Map(state.categories.map((c) => [c.id, c])), [state.categories]);
 
   const rows = useMemo(() => {
-    const q = search.q?.toLowerCase();
+    const needle = search.q?.toLowerCase();
     return state.transactions.filter((t) => {
       if (kind !== 'all' && t.kind !== kind) return false;
       if (search.category) {
@@ -94,76 +64,105 @@ function TransactionsPage() {
         if (t.categoryId !== search.category && c?.parentId !== search.category) return false;
       }
       if (search.month && Number(t.date.slice(5, 7)) !== search.month) return false;
-      if (q && !`${t.description} ${t.note} ${t.bank} ${t.amount}`.toLowerCase().includes(q)) return false;
+      if (needle && !`${t.description} ${t.note} ${t.bank} ${t.amount}`.toLowerCase().includes(needle)) return false;
       return true;
     });
   }, [state.transactions, kind, search.category, search.month, search.q, catById]);
 
-  const total = rows.reduce((a, t) => a + t.amount, 0);
+  const total = rows.reduce((a, t) => a + signedAmount(t.kind, t.amount), 0);
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const defaults = {
     kind: kind === 'all' ? ('expense' as const) : kind,
     categoryId: search.category ?? null,
     date: year === now.getFullYear() ? today : `${year}-12-31`,
   };
+  const pickedCategory = search.category ? catById.get(search.category) : undefined;
+  const filtered = Boolean(search.category || search.month || search.q || kind !== 'all');
+
+  const emptyState = (
+    <div className="rounded-[18px] bg-card px-6 py-10 text-center">
+      <p className="text-base font-medium">Nic tu není</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {filtered ? 'Zkus změnit nebo zrušit filtry.' : 'Přidej první transakci v poli výše.'}
+      </p>
+    </div>
+  );
 
   return (
     <div>
       <PageHeader title="Transakce" />
+      <p className="-mt-4 mb-5 text-sm text-muted-foreground tabular-nums">
+        {rows.length} {rows.length >= 1 && rows.length <= 4 ? 'transakce' : 'transakcí'}
+        {' · '}
+        <span className={cn('font-medium', total > 0 ? 'text-green' : 'text-foreground')}>
+          {total > 0 ? '+' : total < 0 ? '−' : ''}
+          {fczk(Math.abs(total))}
+        </span>
+      </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="inline-flex border border-rule text-xs" role="tablist">
-          {(['all', 'expense', 'income', 'investment'] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              onClick={() => setSearch({ kind: k === 'all' ? undefined : k, category: undefined })}
-              className={`px-2 py-0.5 ${kind === k ? 'bg-c1 text-paper' : 'text-ink-2 hover:text-ink'}`}
-            >
-              {k === 'all' ? 'Vše' : k === 'investment' ? 'Investice' : k === 'expense' ? 'Výdaje' : 'Příjmy'}
-            </button>
-          ))}
-        </div>
+        <Tabs value={kind} onValueChange={(k) => setSearch({ kind: k === 'all' ? undefined : (k as KindFilter), category: undefined })}>
+          <TabsList>
+            {(Object.keys(KIND_LABELS) as KindFilter[]).map((k) => (
+              <TabsTrigger key={k} value={k} className="px-3">
+                {KIND_LABELS[k]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         {kind !== 'investment' && (
-          <CategorySelect
+          <CategoryPicker
             kind={kind}
             categories={state.categories}
-            value={search.category ?? ''}
-            onChange={(v) => setSearch({ category: v || undefined })}
+            value={search.category ?? null}
+            onChange={(id) => setSearch({ category: id || undefined })}
             allowAll
+            label="Kategorie"
+            triggerClassName="flex h-9 items-center gap-2 rounded-full border border-separator bg-card px-3 text-sm hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50"
+            trigger={
+              <>
+                {pickedCategory && (
+                  <CategoryIcon categoryId={pickedCategory.id} kind={pickedCategory.kind} categories={state.categories} size={20} />
+                )}
+                <span>{pickedCategory ? pickedCategory.name : 'Všechny kategorie'}</span>
+                <ChevronDown className="size-4 text-muted-foreground" />
+              </>
+            }
           />
         )}
-        <select
-          aria-label="Měsíc"
-          className="field"
-          value={search.month ?? ''}
-          onChange={(e) => setSearch({ month: e.target.value ? Number(e.target.value) : undefined })}
+        <Select
+          value={search.month ? String(search.month) : 'all'}
+          onValueChange={(v) => setSearch({ month: v === 'all' ? undefined : Number(v) })}
         >
-          <option value="">Celý rok</option>
-          {MONTHS.map((m, i) => (
-            <option key={m} value={i + 1}>
-              {m}
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="Hledat"
-          type="search"
-          className="field min-w-48 flex-1"
-          placeholder="Hledat v popisu…"
-          defaultValue={search.q}
-          onChange={(e) => setSearch({ q: e.target.value || undefined })}
-        />
+          <SelectTrigger aria-label="Měsíc" className="h-9 rounded-full border-separator bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Celý rok</SelectItem>
+            {MONTHS.map((m, i) => (
+              <SelectItem key={m} value={String(i + 1)}>
+                {m}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <div className="relative min-w-48 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label="Hledat"
+            type="search"
+            className="h-9 rounded-full border-separator bg-card pl-9"
+            placeholder="Hledat v popisu…"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setSearch({ q: e.target.value || undefined });
+            }}
+          />
+        </div>
       </div>
 
-      <div className="mb-4 flex gap-8">
-        <Stat label="Počet" value={rows.length} />
-        <Stat label="Součet" value={fczk(total)} />
-      </div>
-
-      <TxList transactions={rows} categories={state.categories} showQuickAdd defaults={defaults} />
+      <TxList transactions={rows} categories={state.categories} showQuickAdd defaults={defaults} empty={emptyState} />
     </div>
   );
 }

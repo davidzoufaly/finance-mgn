@@ -33,12 +33,6 @@ const useMut = <V>(fn: (v: V) => Promise<unknown>) => {
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ['state'] }) });
 };
 
-export const useSaveTransaction = () =>
-  useMut(({ id, ...t }: TransactionInput & { id?: number }) =>
-    id ? call('PUT', `/transactions/${id}`, t) : call('POST', '/transactions', t),
-  );
-export const useDeleteTransaction = () => useMut((id: number) => call('DELETE', `/transactions/${id}`));
-
 export const useSavePlan = () =>
   useMut((p: Plan) => call('PUT', `/plans/${p.year}/${encodeURIComponent(p.categoryId)}`, p));
 export const useCopyPlans = () =>

@@ -8,10 +8,11 @@ import { CategoryIcon } from './CategoryIcon';
 import type { DoneReason } from './InlineField';
 
 export interface CategoryPickerProps {
-  kind: TransactionKind;
+  /** 'all' lists both expense and income categories (filters). */
+  kind: TransactionKind | 'all';
   categories: Category[];
   value: string | null;
-  /** '' means "Nezařazeno" (no category). */
+  /** '' means "Nezařazeno" (no category), or "Všechny" when allowAll is set. */
   onChange(id: string): void;
   /** Content of the trigger button. */
   trigger: ReactNode;
@@ -26,6 +27,8 @@ export interface CategoryPickerProps {
   restoreFocus?: boolean;
   /** -1 keeps the trigger out of the Tab order (rows use roving focus). */
   triggerTabIndex?: number;
+  /** Filter mode: offers "Všechny" (value null / '') instead of "Nezařazeno". */
+  allowAll?: boolean;
 }
 
 const NONE = '__none__';
@@ -46,6 +49,7 @@ export function CategoryPicker({
   onTab,
   restoreFocus = true,
   triggerTabIndex,
+  allowAll = false,
 }: CategoryPickerProps) {
   const [localOpen, setLocalOpen] = useState(false);
   const isOpen = open ?? localOpen;
@@ -56,7 +60,7 @@ export function CategoryPicker({
 
   const groups = useMemo(() => {
     const bySort = (a: Category, b: Category) => a.sort - b.sort || a.id.localeCompare(b.id);
-    const own = categories.filter((c) => c.kind === kind);
+    const own = categories.filter((c) => kind === 'all' || c.kind === kind);
     return own
       .filter((c) => c.parentId === null)
       .toSorted(bySort)
@@ -113,7 +117,7 @@ export function CategoryPicker({
                     onSelect={() => pick(c.id)}
                     className={cn('rounded-lg', c !== parent && 'pl-6')}
                   >
-                    <CategoryIcon categoryId={c.id} kind={kind} categories={categories} size={20} />
+                    <CategoryIcon categoryId={c.id} kind={c.kind} categories={categories} size={20} />
                     <span className="truncate">{c.name}</span>
                     {value === c.id && <Check className="ml-auto text-blue" />}
                   </CommandItem>
@@ -121,11 +125,18 @@ export function CategoryPicker({
               </CommandGroup>
             ))}
             <CommandGroup>
+              {allowAll ? (
+                <CommandItem value={NONE} keywords={['vse', 'vsechny']} onSelect={() => pick('')} className="rounded-lg">
+                  <span className="text-muted-foreground">Všechny kategorie</span>
+                  {value === null && <Check className="ml-auto text-blue" />}
+                </CommandItem>
+              ) : (
               <CommandItem value={NONE} keywords={['nezarazeno', 'zadna']} onSelect={() => pick('')} className="rounded-lg">
-                <CategoryIcon categoryId={null} kind={kind} categories={categories} size={20} />
+                <CategoryIcon categoryId={null} kind={kind === 'all' ? 'expense' : kind} categories={categories} size={20} />
                 <span className="text-muted-foreground">Nezařazeno</span>
                 {value === null && <Check className="ml-auto text-blue" />}
               </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>
