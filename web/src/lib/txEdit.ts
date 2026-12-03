@@ -10,6 +10,18 @@ export function parseAmount(input: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/** Like parseAmount, but for plan and setting numbers: allows 0 and negatives, ignores a trailing % or Kč. */
+export function parseNumber(input: string): number | null {
+  const s = input
+    .replace(/[\s\u00a0\u202f]/g, '')
+    .replace(/(kč|czk|%)$/i, '')
+    .replace(/^[\u2212\u2013]/, '-')
+    .replace(',', '.');
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
 export function groupByDay(
   txs: Transaction[],
 ): { date: string; total: number; items: Transaction[] }[] {

@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, Outlet, retainSearchParams } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { Nav } from '@/components/shell/Nav';
-import { ErrorBox } from '../components/ui';
+import { ErrorBox } from '../components/widgets';
 
 interface RootSearch {
   year?: number;

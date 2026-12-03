@@ -3,7 +3,7 @@ import { type ReactNode, useMemo } from 'react';
 import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow, VBars } from '../components/charts';
 import { Section } from '../components/shell/Section';
 import { PageHeader } from '../components/shell/PageHeader';
-import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/ui';
+import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
 import { useFinance } from '../lib/api';
 import {
   type CategoryPick,

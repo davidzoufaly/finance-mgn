@@ -1,34 +1,42 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { DASH, fpct } from '../lib/format';
+import type { ReactNode } from 'react';
+import { InlineField } from '@/components/tx/InlineField';
+import { DASH, fpct } from '@/lib/format';
+import { parseNumber } from '@/lib/txEdit';
+import { cn } from '@/lib/utils';
 
 export function ErrorBox({ error }: { error: unknown }) {
   const msg = error instanceof Error ? error.message : String(error);
   return (
-    <div className="mx-auto max-w-xl border border-clay bg-clay-soft p-4 text-xs">
-      <p className="font-bold text-clay">Něco se pokazilo</p>
-      <p className="mt-1 text-ink-2">{msg}</p>
-      <p className="mt-2 text-ink-3">
+    <div className="mx-auto mt-6 max-w-xl rounded-[18px] bg-red/12 p-4 text-sm">
+      <p className="font-semibold text-red">Něco se pokazilo</p>
+      <p className="mt-1 text-foreground">{msg}</p>
+      <p className="mt-2 text-muted-foreground">
         Běží API? Spusť <code>npm run dev</code> ve složce <code>web</code>.
       </p>
     </div>
   );
 }
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+/** A Wallet card with a title row (and an optional note or action on the right). */
+export function Panel({
+  title,
+  aside,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="text-base font-bold">{title}</h1>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </div>
-  );
-}
-
-export function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
-  return (
-    <div className="mb-1 flex items-baseline justify-between gap-4 border-b border-rule pb-0.5">
-      <h2 className="text-xs font-bold">{children}</h2>
-      {aside && <div className="text-[10px] text-ink-3">{aside}</div>}
-    </div>
+    <section className={cn('min-w-0 rounded-[18px] bg-card px-4 pt-3.5 pb-2', className)}>
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {aside && <div className="text-xs text-muted-foreground">{aside}</div>}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -83,6 +91,17 @@ export function KpiStrip({ cells }: { cells: (Kpi | null)[]; cols?: number }) {
   );
 }
 
+/** A large key-number card (same look as the overview's key cards). */
+export function Tile({ label, value, sub, tone = 'neutral' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={cn('truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums', toneText[tone])}>{value}</div>
+      {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
+    </div>
+  );
+}
+
 export function Stat({
   label,
   value,
@@ -105,12 +124,17 @@ export function Stat({
   );
 }
 
-/** Number that turns into an input on click. Commits on Enter/blur, Esc cancels. */
+/** The value as the user types it back: up to 3 decimals, Czech comma. */
+const draftOf = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
+
+/**
+ * Number that turns into an input on click (same look and keys as InlineField): Enter/blur save,
+ * Esc cancels. Accepts Czech decimals (`1,5`), 0 and negatives. `step` is kept for API compatibility.
+ */
 export function EditableNumber({
   value,
   onSave,
   format,
-  step = 0.1,
   className = '',
   label,
 }: {
@@ -121,59 +145,34 @@ export function EditableNumber({
   className?: string;
   label: string;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const ref = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing) ref.current?.select();
-  }, [editing]);
-
-  const commit = () => {
-    setEditing(false);
-    const n = Number(draft.replace(',', '.').replace(/\s/g, ''));
-    if (draft.trim() !== '' && Number.isFinite(n) && n !== value) onSave(n);
-  };
-
-  if (editing) {
-    return (
-      <input
-        ref={ref}
-        aria-label={label}
-        type="number"
-        step={step}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-          if (e.key === 'Escape') setEditing(false);
-        }}
-        className={`field num w-20 py-0 ${className}`}
-      />
-    );
-  }
+  const shown = format(value) || DASH;
   return (
-    <button
-      type="button"
-      title="Klikni pro úpravu"
-      aria-label={`${label}: ${format(value)}, upravit`}
-      onClick={() => {
-        setDraft(String(Math.round(value * 1000) / 1000));
-        setEditing(true);
+    <InlineField
+      type="amount"
+      tabbable
+      label={label}
+      buttonLabel={`${label}: ${shown}, upravit`}
+      value={draftOf(value)}
+      display={
+        <span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4 tabular-nums">{shown}</span>
+      }
+      onCommit={(raw) => {
+        const n = parseNumber(raw);
+        if (n === null) return 'Neplatné číslo.';
+        if (n !== value) onSave(n);
+        return null;
       }}
-      className={`num cursor-text px-0.5 underline decoration-rule decoration-dotted underline-offset-2 hover:bg-paper-2 hover:decoration-c1 ${className}`}
-    >
-      {format(value) || DASH}
-    </button>
+      className={cn('text-right', className)}
+      inputClassName="w-24 text-right"
+    />
   );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="border border-dashed border-rule px-4 py-6 text-center text-xs">
-      <p className="text-ink-2">{title}</p>
-      {children && <div className="mt-1 text-ink-3">{children}</div>}
+    <div className="rounded-[18px] bg-card px-4 py-8 text-center text-sm">
+      <p className="text-foreground">{title}</p>
+      {children && <div className="mt-1 text-muted-foreground">{children}</div>}
     </div>
   );
 }

@@ -21,11 +21,15 @@ export interface InlineFieldProps {
   onDone?(reason: DoneReason): void;
   /** When set, Tab/Shift+Tab commit and call this instead of moving focus natively. */
   onTab?(shift: boolean): void;
+  /** Standalone use (not inside a keyboard-driven list): the display button joins the Tab order. */
+  tabbable?: boolean;
+  /** aria-label of the display button when it should differ from the input's `label`. */
+  buttonLabel?: string;
 }
 
 /** Shows `display`; click → input in place. Enter/blur commit, Esc cancels, Tab → onTab. */
 export function InlineField(props: InlineFieldProps) {
-  const { editing: controlled, onStart, onDone, display, label, className } = props;
+  const { editing: controlled, onStart, onDone, display, label, className, tabbable, buttonLabel } = props;
   const [local, setLocal] = useState(false);
   const editing = controlled ?? local;
 
@@ -38,8 +42,8 @@ export function InlineField(props: InlineFieldProps) {
     return (
       <button
         type="button"
-        tabIndex={-1}
-        aria-label={label}
+        tabIndex={tabbable ? undefined : -1}
+        aria-label={buttonLabel ?? label}
         onClick={() => {
           if (controlled === undefined) setLocal(true);
           onStart?.();

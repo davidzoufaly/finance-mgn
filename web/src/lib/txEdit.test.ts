@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../../shared/types';
-import { groupByDay, parseAmount, withField } from './txEdit';
+import { groupByDay, parseAmount, parseNumber, withField } from './txEdit';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
@@ -17,6 +17,21 @@ describe('parseAmount', () => {
   ])('parses %j', (input, out) => expect(parseAmount(input)).toBe(out));
   it.each(['', 'abc', '0', '-5', 'Kč', 'Infinity'])('rejects %j', (input) =>
     expect(parseAmount(input)).toBeNull());
+});
+
+describe('parseNumber', () => {
+  it.each([
+    ['1,5', 1.5],
+    ['0', 0],
+    ['-2,5', -2.5],
+    ['\u22123', -3],
+    ['1 284,5', 1284.5],
+    ['12,5 %', 12.5],
+    ['7 Kč', 7],
+    ['3.', 3],
+  ])('parses %j', (input, out) => expect(parseNumber(input)).toBe(out));
+  it.each(['', 'abc', '-', '1,2,3', 'Infinity', '%'])('rejects %j', (input) =>
+    expect(parseNumber(input)).toBeNull());
 });
 
 describe('groupByDay', () => {

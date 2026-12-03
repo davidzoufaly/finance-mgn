@@ -5,8 +5,11 @@ import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePl
 import { closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
 import { fk, fpct } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EditableNumber, Empty, PageHeader, Pct, Stat } from './ui';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { EditableNumber, Empty, KpiStrip, Pct } from './widgets';
 
 type View = 'quarters' | 'months';
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
@@ -43,8 +46,22 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
 
   return (
     <div>
-      <PageHeader title={title}>
-        <div className="inline-flex rounded-full bg-card p-0.5 text-xs" role="tablist">
+      <div className="mb-4 flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <KpiStrip
+            cells={[
+              { label: 'Plán rok', value: fk(t.plan.realistic), sub: `${fk(t.monthlyPlan)} / měsíc` },
+              { label: 'Skutečnost YTD', value: fk(t.ytd), sub: `${closed} uzavřených měsíců` },
+              {
+                label: 'YTD / plán YTD',
+                value: fpct(t.ytdPR),
+                tone: Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'good' : 'bad') : 'neutral',
+              },
+              { label: 'Zbývá z plánu', value: fk(t.plan.realistic - t.ytd) },
+            ]}
+          />
+        </div>
+        <div className="ml-auto inline-flex rounded-full bg-card p-0.5 text-xs" role="tablist" aria-label="Členění">
           {(['quarters', 'months'] as const).map((v) => (
             <button
               key={v}
@@ -58,31 +75,14 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
             </button>
           ))}
         </div>
-      </PageHeader>
-
-      <div className="mb-4 grid grid-cols-2 gap-6 sm:grid-cols-4">
-        <Stat label="Plán rok" value={fk(t.plan.realistic)} sub={`${fk(t.monthlyPlan)} / měsíc`} big />
-        <Stat label="Skutečnost YTD" value={fk(t.ytd)} sub={`${closed} uzavřených měsíců`} big />
-        <Stat
-          label="YTD / plán YTD"
-          value={fpct(t.ytdPR)}
-          tone={Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'good' : 'bad') : 'neutral'}
-          big
-        />
-        <Stat label="Zbývá z plánu" value={fk(t.plan.realistic - t.ytd)} big />
       </div>
 
       {!hasPlans && (
         <div className="mb-6 flex items-center justify-between gap-4 rounded-[14px] bg-card px-4 py-3 text-sm">
           <span>Pro rok {year} zatím není plán. Klikni na číslo v tabulce, nebo převezmi loňský.</span>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => copyPlans.mutate({ from: year - 1, to: year })}
-            disabled={copyPlans.isPending}
-          >
+          <Button size="sm" onClick={() => copyPlans.mutate({ from: year - 1, to: year })} disabled={copyPlans.isPending}>
             Převzít plán {year - 1}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -90,9 +90,9 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
         <Empty title="Žádné kategorie">Přidej první kategorii níže, nebo spusť import ze sheetu.</Empty>
       ) : (
         <Card className="gap-0 overflow-x-auto rounded-[18px] border-0 py-1 shadow-none">
-          <table className="w-full border-collapse text-sm">
+          <table aria-label={title} className="w-full border-collapse text-sm">
             <thead className="text-left">
-              <tr className="text-ink-3">
+              <tr className="text-muted-foreground">
                 <th className="sticky left-0 z-10 bg-card px-2 py-1 font-medium" colSpan={2}>
                   Kategorie
                 </th>
@@ -109,7 +109,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                   YTD
                 </th>
               </tr>
-              <tr className="eyebrow">
+              <tr className="text-[11px] font-medium text-muted-foreground">
                 <th className="sticky left-0 z-10 bg-card px-2 pb-2" colSpan={2} />
                 <th className="num px-2 pb-2">real.</th>
                 {isExpense && (
@@ -142,15 +142,17 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 const rowCls = isTotal
                   ? 'border-t-2 border-separator font-bold'
                   : parentish
-                    ? 'border-t border-separator bg-[#242426] font-semibold'
-                    : 'border-t border-border hover:bg-raised/40';
+                    ? 'border-t border-separator bg-card-group font-semibold'
+                    : 'group border-t border-border hover:bg-card-hover';
+                // sticky cells are opaque, so they repeat the row's fill (and its hover) themselves
+                const stickyBg = isTotal ? 'bg-card' : parentish ? 'bg-card-group' : 'bg-card group-hover:bg-card-hover';
                 const editable = !parentish && !isTotal;
                 return (
                   <tr key={r.category.id} className={rowCls}>
-                    <td className={`sticky left-0 z-10 w-12 px-2 py-0.5 text-ink-3 ${parentish ? 'bg-[#242426]' : 'bg-card'}`}>
+                    <td className={`sticky left-0 z-10 w-12 px-2 py-1 text-muted-foreground ${stickyBg}`}>
                       {isTotal ? '' : r.category.id}
                     </td>
-                    <td className={`sticky left-12 z-10 max-w-60 truncate py-0.5 pr-4 ${parentish ? 'bg-[#242426]' : 'bg-card'}`}>
+                    <td className={`sticky left-12 z-10 max-w-60 truncate py-1 pr-4 ${stickyBg}`}>
                       {isTotal ? (
                         'Celkem'
                       ) : (
@@ -177,7 +179,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     </td>
                     {isExpense && (
                       <>
-                        <td className="num px-2 py-1 text-ink-2">
+                        <td className="num px-2 py-1 text-muted-foreground">
                           {editable ? (
                             <EditableNumber
                               label={`Negativní plán ${r.category.name}`}
@@ -189,7 +191,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                             fk(r.plan.negative)
                           )}
                         </td>
-                        <td className="num px-2 py-1 text-ink-2">
+                        <td className="num px-2 py-1 text-muted-foreground">
                           {editable ? (
                             <EditableNumber
                               label={`Pozitivní plán ${r.category.name}`}
@@ -203,19 +205,19 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                         </td>
                       </>
                     )}
-                    <td className="num px-2 py-1 text-ink-3">{fk(r.monthlyPlan)}</td>
+                    <td className="num px-2 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
                     {Q.map((q, qi) => (
                       <Fragment key={q}>
                         {view === 'months' &&
                           r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
                             <td
                               key={MONTHS[qi * 3 + i]}
-                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-ink-3/50' : 'text-ink-2'}`}
+                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-muted-foreground/50' : 'text-muted-foreground'}`}
                             >
                               {fk(m)}
                             </td>
                           ))}
-                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-ink-3/50' : ''}`}>
+                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
                           {fk(r.quarters[qi])}
                         </td>
                         <td className={`num px-2 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
@@ -234,7 +236,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
           </table>
         </Card>
       )}
-      <p className="mt-3 text-xs text-ink-3">
+      <p className="mt-3 text-xs text-muted-foreground">
         Čísla v tisících Kč. Plán uprav kliknutím na číslo. p/r = skutečnost / plán za období. Klik na kategorii ukáže transakce.
       </p>
 
@@ -255,8 +257,10 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
 
   return (
     <details className="mt-6 group">
-      <summary className="cursor-pointer text-xs text-ink-2 hover:text-ink">Upravit kategorie</summary>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <summary className="cursor-pointer text-sm text-muted-foreground transition-colors duration-150 hover:text-foreground">
+        Upravit kategorie
+      </summary>
+      <div className="mt-3 grid gap-4 rounded-[18px] bg-card p-4 lg:grid-cols-2">
         <form
           className="flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
@@ -279,40 +283,40 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
             );
           }}
         >
-          <label className="flex flex-col gap-1 text-xs text-ink-3">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             ID
-            <input className="field w-24" value={id} onChange={(e) => setId(e.target.value)} placeholder={kind === 'income' ? 'INC_9' : 'G10'} />
+            <Input className="w-24" value={id} onChange={(e) => setId(e.target.value)} placeholder={kind === 'income' ? 'INC_9' : 'G10'} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-ink-3">
+          <label className="flex flex-col gap-1 text-xs text-muted-foreground">
             Název
-            <input className="field w-56" value={name} onChange={(e) => setName(e.target.value)} />
+            <Input className="w-56" value={name} onChange={(e) => setName(e.target.value)} />
           </label>
           {kind === 'expense' && (
-            <label className="flex flex-col gap-1 text-xs text-ink-3">
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Nadřazená
-              <select className="field" value={parentId} onChange={(e) => setParentId(e.target.value)}>
+              <NativeSelect className="w-auto" value={parentId} onChange={(e) => setParentId(e.target.value)}>
                 <option value="">— hlavní —</option>
                 {parents.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.id} · {p.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
-          <button type="submit" className="btn-primary" disabled={save.isPending}>
+          <Button type="submit" disabled={save.isPending}>
             Přidat / přejmenovat
-          </button>
-          <p className="w-full text-xs text-ink-3">Stejné ID = přejmenování existující kategorie.</p>
+          </Button>
+          <p className="w-full text-xs text-muted-foreground">Stejné ID = přejmenování existující kategorie.</p>
         </form>
         <ul className="max-h-72 overflow-auto text-sm">
           {mine.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 border-b border-separator/60 py-1">
-              <span className="w-14 text-ink-3">{c.id}</span>
+            <li key={c.id} className="flex items-center gap-3 border-b border-separator/60 py-1.5 last:border-0">
+              <span className="w-14 text-muted-foreground">{c.id}</span>
               <span className={`flex-1 ${c.parentId ? 'pl-3' : 'font-semibold'}`}>{c.name}</span>
               <button
                 type="button"
-                className="text-xs text-ink-3 hover:text-red"
+                className="text-xs text-muted-foreground transition-colors duration-150 hover:text-red"
                 onClick={() => {
                   if (confirm(`Smazat kategorii ${c.id} · ${c.name}?`)) del.mutate(c.id);
                 }}
