@@ -125,7 +125,7 @@ describe('spendingFor', () => {
       expect(s.compare).toBeNaN();
       for (const l of s.lines) {
         expect(Number.isFinite(l.share)).toBe(true);
-        expect(l.ratio === l.ratio ? Number.isFinite(l.ratio) : true).toBe(true);
+        expect(Number.isNaN(l.ratio) || Number.isFinite(l.ratio)).toBe(true);
       }
     }
   });
@@ -134,6 +134,30 @@ describe('spendingFor', () => {
     const s = spendingFor(table, { kind: 'month', month: 8 }, closed);
     expect(s.total).toBe(0);
     expect(s.compare).toBeNaN();
+  });
+
+  it('adds no (přímo) child for float residue from fractional thousands', () => {
+    const frac = planVsReality(
+      {
+        ...base,
+        transactions: [
+          tx(1, 'expense', 'A1', 123.4, '2026-01-05'),
+          tx(2, 'expense', 'A2', 234.5, '2026-01-06'),
+          tx(3, 'expense', 'A1', 0.1, '2026-01-07'),
+        ],
+      },
+      'expense',
+      today,
+    );
+    for (const period of [{ kind: 'month', month: 1 }, { kind: 'year' }] as const) {
+      const a = line(spendingFor(frac, period, closed).lines, 'A')!;
+      expect(a.children.some((c) => c.id === 'A:direct')).toBe(false);
+    }
+  });
+
+  it('month compare boundary: closed + 1 is finite, closed + 2 is NaN', () => {
+    expect(Number.isFinite(spendingFor(table, { kind: 'month', month: 4 }, closed).compare)).toBe(true);
+    expect(spendingFor(table, { kind: 'month', month: 5 }, closed).compare).toBeNaN();
   });
 
   it('compare is NaN when no month is closed', () => {

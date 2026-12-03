@@ -66,7 +66,7 @@ export function spendingFor(table: PRTable, period: Period, closed: number): Spe
     const kids = parent.isParent ? table.rows.filter((r) => r.category.parentId === parent.category.id) : [];
     const kidLines = kids.map((k) => make(k, []));
     const direct = amountOf(parent) - sum(kidLines.map((k) => k.amount));
-    if (parent.isParent && direct > 0) {
+    if (parent.isParent && direct >= 0.5) {
       kidLines.push({
         id: `${parent.category.id}:direct`,
         name: '(přímo)',
