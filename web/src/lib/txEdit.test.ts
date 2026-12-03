@@ -38,6 +38,10 @@ describe('withField', () => {
   it('validates date', () => {
     expect(withField(tx({}), 'date', '2026-02-03')).toMatchObject({ ok: true });
     expect(withField(tx({}), 'date', '3.2.2026')).toEqual({ ok: false, error: 'Neplatné datum.' });
+    for (const bad of ['2026-02-30', '2026-02-31', '2026-13-01'])
+      expect(withField(tx({}), 'date', bad)).toEqual({ ok: false, error: 'Neplatné datum.' });
+    for (const good of ['2026-02-28', '2028-02-29'])
+      expect(withField(tx({}), 'date', good)).toMatchObject({ ok: true, tx: { date: good } });
   });
   it('validates amount', () => {
     const r = withField(tx({}), 'amount', '1 284,50');

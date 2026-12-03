@@ -28,6 +28,14 @@ export function groupByDay(
     });
 }
 
+function isValidDate(raw: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
+}
+
 export type TxField = 'date' | 'description' | 'amount' | 'bank' | 'categoryId' | 'note';
 
 export function withField(
@@ -37,7 +45,7 @@ export function withField(
 ): { ok: true; tx: Transaction } | { ok: false; error: string } {
   switch (field) {
     case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/.test(raw) && !Number.isNaN(Date.parse(raw))
+      return isValidDate(raw)
         ? { ok: true, tx: { ...t, date: raw } }
         : { ok: false, error: 'Neplatné datum.' };
     case 'amount': {
