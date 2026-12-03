@@ -1,12 +1,16 @@
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import type {
   Category,
   FinanceState,
   Plan,
   Settings,
   SnapshotInput,
+  Transaction,
   TransactionInput,
 } from '../../shared/types.ts';
+import { applyTxAdd, applyTxDelete, applyTxEdit } from './optimistic.ts';
+import { useYear } from './year.ts';
 
 const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
   const res = await fetch(`/api${url}`, {
@@ -52,3 +56,78 @@ export const useSaveSnapshot = () =>
 export const useDeleteSnapshot = () => useMut((id: number) => call('DELETE', `/snapshots/${id}`));
 
 export const useSaveSettings = () => useMut((s: Settings) => call('PUT', '/settings', s));
+
+const UNDO_MS = 6000;
+
+/** Applies `change` to the cached state optimistically; returns a rollback function. */
+const useOptimistic = () => {
+  const qc = useQueryClient();
+  const year = useYear();
+  const key = ['state', year];
+  return {
+    invalidate: () => qc.invalidateQueries({ queryKey: ['state'] }),
+    apply: async (change: (s: FinanceState) => FinanceState) => {
+      await qc.cancelQueries({ queryKey: key });
+      const snapshot = qc.getQueryData<FinanceState>(key);
+      if (snapshot) qc.setQueryData<FinanceState>(key, change(snapshot));
+      return () => qc.setQueryData(key, snapshot);
+    },
+  };
+};
+
+export const useUpdateTransaction = () => {
+  const { apply, invalidate } = useOptimistic();
+  const update = (next: Transaction, prev: Transaction): void => {
+    void (async () => {
+      const rollback = await apply((s) => applyTxEdit(s, next));
+      try {
+        const { id, ...body } = next;
+        await call('PUT', `/transactions/${id}`, body);
+        toast('Uloženo', { action: { label: 'Zpět', onClick: () => update(prev, next) }, duration: UNDO_MS });
+      } catch (err) {
+        rollback();
+        toast.error((err as Error).message);
+      }
+      await invalidate();
+    })();
+  };
+  return { update };
+};
+
+export const useRemoveTransaction = () => {
+  const { apply, invalidate } = useOptimistic();
+  const remove = (tx: Transaction): void => {
+    void (async () => {
+      const rollback = await apply((s) => applyTxDelete(s, tx.id));
+      try {
+        await call('DELETE', `/transactions/${tx.id}`);
+        const { id: _id, ...prev } = tx;
+        toast('Smazáno', {
+          action: { label: 'Zpět', onClick: () => void call('POST', '/transactions', prev).then(invalidate, (e: Error) => toast.error(e.message)) },
+          duration: UNDO_MS,
+        });
+      } catch (err) {
+        rollback();
+        toast.error((err as Error).message);
+      }
+      await invalidate();
+    })();
+  };
+  return { remove };
+};
+
+export const useAddTransaction = () => {
+  const { apply, invalidate } = useOptimistic();
+  const add = async (input: TransactionInput): Promise<void> => {
+    const rollback = await apply((s) => applyTxAdd(s, { ...input, id: -Date.now() }));
+    try {
+      await call('POST', '/transactions', input);
+    } catch (err) {
+      rollback();
+      toast.error((err as Error).message);
+      throw err;
+    }
+    await invalidate();
+  };
+  return { add };
+};
