@@ -1,4 +1,4 @@
-import { type CSSProperties, useMemo, useState } from 'react';
+import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Transaction } from '../../../shared/types.ts';
 import { MONTHS, MONTHS_SHORT } from '@/lib/calc';
 import { fczk, fdate } from '@/lib/format';
@@ -20,6 +20,45 @@ const fill = (kind: HeatKind, inc: Level, exp: Level): CSSProperties =>
     : { background: tone(kind, kind === 'income' ? inc : exp) };
 
 const DAY_LABELS = ['Po', '', 'St', '', 'Pá', '', ''];
+
+/** Hover box drawn like the charts' tooltip (.ts-chart-tooltip): title, then swatch · label · value rows. */
+interface TipRow {
+  label: string;
+  value: string;
+  color: string;
+}
+interface TipState {
+  title: string;
+  rows: TipRow[];
+  left: number;
+  top: number;
+  /** opens to the left of the square when there's no room on the right */
+  flip: boolean;
+}
+const TIP_WIDTH = 210;
+
+function HeatTip({ tip }: { tip: TipState }) {
+  return (
+    <div
+      role="status"
+      className="pointer-events-none absolute z-20 rounded-[10px] border border-separator bg-raised px-[0.55rem] py-[0.4rem] text-[10.5px] leading-[1.3] font-medium whitespace-nowrap text-foreground shadow-[0_6px_24px_rgb(0_0_0/0.14)]"
+      style={{ left: tip.left, top: tip.top, transform: `translate(${tip.flip ? '-100%' : '0'}, -50%)` }}
+    >
+      <div className="mb-[0.3rem] font-[650]">{tip.title}</div>
+      {tip.rows.length === 0 ? (
+        <div className="text-muted-foreground">žádné transakce</div>
+      ) : (
+        tip.rows.map((r) => (
+          <div key={r.label} className="grid grid-cols-[0.55rem_minmax(0,1fr)_auto] items-center gap-x-[0.4rem]">
+            <span className="size-[0.55rem] rounded-[0.15rem] shadow-[inset_0_0_0_1px_rgb(0_0_0/0.12)]" style={{ background: r.color }} />
+            <span>{r.label}</span>
+            <span className="pl-3 text-right tabular-nums">{r.value}</span>
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
 const plural = (n: number) => (n === 1 ? 'transakce' : n >= 2 && n <= 4 ? 'transakce' : 'transakcí');
 const thousands = (v: number) => `${Math.round(v / 1000).toLocaleString('cs-CZ')} tis.`;
 
@@ -82,8 +121,40 @@ export function YearHeatmap({
   };
   const shownDay = day && month === Number(day.slice(5, 7)) ? day : null;
 
+  // hover/focus tooltip, positioned inside the card next to the hovered square or month
+  const cardRef = useRef<HTMLElement>(null);
+  const [tip, setTip] = useState<TipState | null>(null);
+  /** rows for one day or month: incomes `n`, the single-colour heat `e` (expenses or investments), "Vše" investments `v` */
+  const rowsOf = (n?: { total: number }, e?: { total: number }, v?: { total: number }): TipRow[] =>
+    [
+      (kind === 'income' || kind === 'both') && n?.total ? { label: 'Příjmy', value: fczk(n.total), color: 'var(--color-green)' } : null,
+      kind === 'expense' || kind === 'both'
+        ? e?.total
+          ? { label: 'Výdaje', value: fczk(e.total), color: 'var(--color-red)' }
+          : null
+        : kind === 'investment' && e?.total
+          ? { label: 'Investice', value: fczk(e.total), color: 'var(--color-purple)' }
+          : null,
+      v?.total ? { label: 'Investice', value: fczk(v.total), color: 'var(--color-purple)' } : null,
+    ].filter((r): r is TipRow => r !== null);
+  const showTip = (el: HTMLElement, title: string, rows: TipRow[]) => {
+    const card = cardRef.current?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!card) return;
+    const flip = r.right + 10 + TIP_WIDTH > card.right;
+    setTip({
+      title,
+      rows,
+      left: (flip ? r.left - 10 : r.right + 10) - card.left,
+      top: r.top + r.height / 2 - card.top,
+      flip,
+    });
+  };
+  const hideTip = () => setTip(null);
+
   return (
-    <section aria-label="Kalendář transakcí" className="mb-4 rounded-[18px] bg-card px-4 pt-3 pb-3.5">
+    <section ref={cardRef} aria-label="Kalendář transakcí" className="relative mb-4 rounded-[18px] bg-card px-4 pt-3 pb-3.5">
+      {tip && <HeatTip tip={tip} />}
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 className="text-xs font-medium text-muted-foreground">Kalendář {year}</h2>
         <span className="ml-auto flex items-center gap-3 text-[10.5px] text-muted-foreground">
@@ -137,6 +208,8 @@ export function YearHeatmap({
               month={month}
               day={shownDay}
               onPick={pickDay}
+              onHover={(el, date, n, e, v) => showTip(el, fdate(date), rowsOf(n, e, v))}
+              onLeave={hideTip}
             />
           ))}
         </div>
@@ -157,7 +230,11 @@ export function YearHeatmap({
               key={e.month}
               type="button"
               aria-pressed={month === e.month}
-              title={`${MONTHS[e.month - 1]} · příjmy ${fczk(n.total)} · výdaje ${fczk(e.total)}${v?.total ? ` · investice ${fczk(v.total)}` : ''}`}
+              aria-label={`${MONTHS[e.month - 1]}: ${rowsOf(n, e, v).map((r) => `${r.label.toLowerCase()} ${r.value}`).join(', ') || 'nic'}`}
+              onMouseEnter={(ev) => showTip(ev.currentTarget, MONTHS[e.month - 1]!, rowsOf(n, e, v))}
+              onFocus={(ev) => showTip(ev.currentTarget, MONTHS[e.month - 1]!, rowsOf(n, e, v))}
+              onMouseLeave={hideTip}
+              onBlur={hideTip}
               onClick={() => pick(e.month)}
               className={cn(
                 'rounded-lg px-1.5 py-1 text-left transition-[box-shadow] duration-150 ease-out',
@@ -207,6 +284,8 @@ function WeekColumn({
   month,
   day,
   onPick,
+  onHover,
+  onLeave,
 }: {
   /** the expense heat's week; the income cell of a day comes from `incomeOf` */
   week: (HeatCell | null)[];
@@ -218,6 +297,8 @@ function WeekColumn({
   month?: number;
   day: string | null;
   onPick: (date: string) => void;
+  onHover: (el: HTMLElement, date: string, n?: HeatCell, e?: HeatCell, v?: HeatCell) => void;
+  onLeave: () => void;
 }) {
   return (
     <>
@@ -241,7 +322,10 @@ function WeekColumn({
           <button
             key={c.date}
             type="button"
-            title={`${fdate(c.date)} · ${parts.length ? parts.join(' · ') : 'nic'}`}
+            onMouseEnter={(ev) => onHover(ev.currentTarget, c.date, n, c, v)}
+            onFocus={(ev) => onHover(ev.currentTarget, c.date, n, c, v)}
+            onMouseLeave={onLeave}
+            onBlur={onLeave}
             aria-label={`${fdate(c.date)}: ${parts.join(', ') || 'nic'}`}
             aria-pressed={day === c.date}
             onClick={() => onPick(c.date)}
