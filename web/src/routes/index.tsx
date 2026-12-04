@@ -351,12 +351,17 @@ function OverviewPage() {
         </Section>
 
         <Section note={UNIT} id="prehled-majetek" title="Majetek" summary={czk(o.netWorth.netWorth)}>
+          {/* two rows on the same auto-fill columns, so they line up: totals + growth vs. plan, then growth by period */}
           <KpiStrip
             cells={[
               { label: 'Aktiva Celkem', value: fk(o.netWorth.assets) },
               { label: 'Likvidní Aktiva', value: fk(o.netWorth.liquid) },
               { label: 'Pasiva Celkem', value: fk(o.netWorth.property) },
               { label: 'Net Worth', value: fk(o.netWorth.netWorth) },
+              { label: 'Růst YTD / Plán', value: fpct(g.ytdVsPlan), tone: ratioTone(g.ytdVsPlan, true) },
+              { label: 'Růst YTD - plán', value: fk(g.overPlan), tone: signTone(g.overPlan) },
+              { label: 'Růst YTD/Plán YTD', value: fpct(g.ytdVsPlanYtd), tone: ratioTone(g.ytdVsPlanYtd, true) },
+              { label: 'Růst Y/Y', value: fpct(g.yoy) },
             ]}
           />
           <KpiStrip
@@ -367,10 +372,6 @@ function OverviewPage() {
               { label: 'Růst AVG M', value: fk(g.avgM) },
               { label: 'Růst AVG Q', value: fk(g.avgQ) },
               ...g.quarters.map((v, i) => ({ label: `Růst ${Q[i]}`, value: fk(v) })),
-              { label: 'Růst YTD / Plán', value: fpct(g.ytdVsPlan), tone: ratioTone(g.ytdVsPlan, true) },
-              { label: 'Růst YTD - plán', value: fk(g.overPlan), tone: signTone(g.overPlan) },
-              { label: 'Růst YTD/Plán YTD', value: fpct(g.ytdVsPlanYtd), tone: ratioTone(g.ytdVsPlanYtd, true) },
-              { label: 'Růst Y/Y', value: fpct(g.yoy) },
             ]}
           />
           <ChartGrid>
