@@ -102,7 +102,6 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 {Q.map((q, qi) => (
                   <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
                     {q}
-                    {view === 'months' && <span className="ml-1 font-normal">· {MONTHS_SHORT.slice(qi * 3, qi * 3 + 3).join(' ')}</span>}
                   </th>
                 ))}
                 <th className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={2}>
