@@ -40,8 +40,6 @@ export const Route = createFileRoute('/transakce')({
 
 const KIND_LABELS: Record<KindFilter, string> = { all: 'Vše', expense: 'Výdaje', income: 'Příjmy', investment: 'Investice' };
 
-/** Expense/income rows are signed from the user's point of view: income +, the rest −. */
-const signedAmount = (kind: TransactionKind, amount: number) => (kind === 'income' ? amount : -amount);
 
 function TransactionsPage() {
   const year = useYear();
@@ -70,7 +68,12 @@ function TransactionsPage() {
     });
   }, [state.transactions, kind, search.category, search.month, search.q, catById]);
 
-  const total = rows.reduce((a, t) => a + signedAmount(t.kind, t.amount), 0);
+  // sums per kind; "ušetřeno" = příjmy − výdaje (investing moves money, it isn't spending), like Přehled
+  const sumOf = (k: TransactionKind) => rows.reduce((a, t) => a + (t.kind === k ? t.amount : 0), 0);
+  const income = sumOf('income');
+  const spent = sumOf('expense');
+  const invested = sumOf('investment');
+  const saved = income - spent;
 
   // heatmap: same category/search filter, but the whole year and its own kind (follows the kind filter)
   // the kind filter at the top decides: one colour, or both split (Vše)
@@ -111,11 +114,30 @@ function TransactionsPage() {
       <PageHeader title="Transakce" />
       <p className="-mt-4 mb-5 text-sm text-muted-foreground tabular-nums">
         {rows.length} {rows.length >= 1 && rows.length <= 4 ? 'transakce' : 'transakcí'}
-        {' · '}
-        <span className={cn('font-medium', total > 0 ? 'text-green' : 'text-foreground')}>
-          {total > 0 ? '+' : total < 0 ? '−' : ''}
-          {fczk(Math.abs(total))}
-        </span>
+        {(kind === 'all' || kind === 'income') && (
+          <>
+            {' · '}příjmy <span className="font-medium text-green">+{fczk(income)}</span>
+          </>
+        )}
+        {(kind === 'all' || kind === 'expense') && (
+          <>
+            {' · '}výdaje <span className="font-medium text-foreground">−{fczk(spent)}</span>
+          </>
+        )}
+        {kind === 'all' && (
+          <>
+            {' · '}ušetřeno{' '}
+            <span className={cn('font-medium', saved >= 0 ? 'text-green' : 'text-red')}>
+              {saved >= 0 ? '+' : '−'}
+              {fczk(Math.abs(saved))}
+            </span>
+          </>
+        )}
+        {(kind === 'all' || kind === 'investment') && (
+          <>
+            {' · '}investice <span className="font-medium text-foreground">{fczk(invested)}</span>
+          </>
+        )}
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
