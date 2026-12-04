@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { allocationItems, budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { allocationItems, avgDaysPerMillion, budget, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -132,6 +132,35 @@ describe('allocation', () => {
     expect(b.allocation.map((a) => a.label)).toEqual(['Rezerva', 'ETF']);
     expect(b.allocation[1]!.value).toBeCloseTo(b.freeMonthly * 0.6);
     expect(b.investPlan).toBeCloseTo(b.freeMonthly * 0.6 * 12);
+  });
+});
+
+const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 864e5;
+
+describe('million milestones', () => {
+  // net worth (assets + property): 900 → 1050 → 1150 → 1190 (thousands) in the fixture
+  const big = [snap(1, '2020-01-01', 400), snap(2, '2020-07-01', 1400), snap(3, '2021-01-01', 1800), snap(4, '2022-01-01', 3200)];
+  it('dates each crossed million, interpolated between snapshots', () => {
+    const ms = millionMilestones(big);
+    expect(ms.map((m) => m.million)).toEqual([1, 2, 3]);
+    // 1 mil.: 60 % of the way from 1.1. to 1.7.2020 (182 days) → 109 days after 1.1.
+    expect(ms[0]!.date).toBe('2020-04-19');
+    // 2 and 3 mil. both fall between 1.1.2021 (1800) and 1.1.2022 (3200)
+    expect(ms[1]!.date < ms[2]!.date).toBe(true);
+    expect(ms[2]!.date < '2022-01-01').toBe(true);
+  });
+  it('averages the time between consecutive millions', () => {
+    const ms = millionMilestones(big);
+    expect(avgDaysPerMillion(ms)).toBeCloseTo(daysBetween(ms[0]!.date, ms[2]!.date) / 2, 0);
+    expect(avgDaysPerMillion(ms.slice(0, 1))).toBeNaN();
+  });
+  it('ignores a million already reached at the first snapshot (its date is unknown)', () => {
+    expect(millionMilestones([snap(1, '2020-01-01', 1500), snap(2, '2021-01-01', 2500)]).map((m) => m.million)).toEqual([2]);
+  });
+  it('uses the first crossing when net worth dips and comes back', () => {
+    const ms = millionMilestones([snap(1, '2020-01-01', 900), snap(2, '2020-04-01', 1100), snap(3, '2020-07-01', 950), snap(4, '2020-10-01', 1200)]);
+    expect(ms).toHaveLength(1);
+    expect(ms[0]!.date < '2020-04-01').toBe(true);
   });
 });
 

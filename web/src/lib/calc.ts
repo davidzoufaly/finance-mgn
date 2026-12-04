@@ -212,6 +212,43 @@ export const quarterSnapshot = (snaps: Snapshot[], year: number, quarter: number
     })
     .at(-1);
 
+export interface Milestone {
+  /** 1, 2, 3 … million CZK */
+  million: number;
+  /** YYYY-MM-DD, linearly interpolated between the two snapshots around the crossing */
+  date: string;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * When net worth first crossed each whole million. Snapshots are quarterly, so the crossing day is
+ * interpolated between the snapshot below and the one at/above the million. A million already
+ * reached at the very first snapshot has no known date and is left out.
+ */
+export const millionMilestones = (snaps: Snapshot[]): Milestone[] => {
+  const pts = sortedSnapshots(snaps).map((s) => ({ t: Date.parse(`${s.date}T00:00:00Z`), v: snapshotTotals(s).netWorth }));
+  const out: Milestone[] = [];
+  let next = Math.floor((pts[0]?.v ?? 0) / 1000) + 1; // first million not yet reached at the start
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    while (b.v >= next * 1000) {
+      const frac = b.v === a.v ? 1 : Math.min(1, Math.max(0, (next * 1000 - a.v) / (b.v - a.v)));
+      const t = a.t + Math.round(((b.t - a.t) * frac) / DAY) * DAY;
+      out.push({ million: next, date: new Date(t).toISOString().slice(0, 10) });
+      next++;
+    }
+  }
+  return out;
+};
+
+/** Average days between consecutive million milestones; NaN with fewer than two. */
+export const avgDaysPerMillion = (ms: readonly Milestone[]): number => {
+  if (ms.length < 2) return Number.NaN;
+  return (Date.parse(ms.at(-1)!.date) - Date.parse(ms[0]!.date)) / DAY / (ms.length - 1);
+};
+
 /** Net worth "as of the end of `year`": the latest snapshot closing a quarter of that year or earlier. */
 export const yearEndSnapshot = (snaps: Snapshot[], year: number): Snapshot | undefined =>
   sortedSnapshots(snaps)

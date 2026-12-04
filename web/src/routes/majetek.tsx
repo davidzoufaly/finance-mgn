@@ -9,10 +9,18 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Empty, Panel, Stat, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
-import { snapshotPeriod, snapshotTotals } from '../lib/calc';
+import { avgDaysPerMillion, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
 import { parseNumber } from '../lib/txEdit';
 import { useToday, useYear } from '../lib/year';
+
+/** 257 days → "8 měs.", 400 days → "1 r 1 měs." */
+const spanText = (days: number): string => {
+  const months = Math.round(days / 30.44);
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return y ? `${y} r ${m} měs.` : `${m} měs.`;
+};
 
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
@@ -174,6 +182,16 @@ function AssetsPage() {
     [sorted],
   );
 
+  // a dashed line at every whole million, and how long a million takes on average
+  const milestones = useMemo(() => millionMilestones(snapshots), [snapshots]);
+  const millionLines = useMemo(
+    () => milestones.map((m) => ({ value: m.million * 1000, label: `${m.million} mil.` })),
+    [milestones],
+  );
+  const avgDays = avgDaysPerMillion(milestones);
+  const lastMs = milestones.at(-1);
+  const prevMs = milestones.at(-2);
+
   const newSnapshot = () => {
     const base = sorted[0];
     const d = now.toISOString().slice(0, 10);
@@ -206,8 +224,29 @@ function AssetsPage() {
         <Empty title="Zatím žádný snapshot">Snapshot = stav účtů a majetku k datu. Ideálně jednou za čtvrtletí.</Empty>
       ) : (
         <div className="space-y-2.5">
+          {milestones.length > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+              <Tile
+                label="Průměrná doba na 1 mil."
+                value={Number.isFinite(avgDays) ? spanText(avgDays) : '—'}
+                sub={milestones.length > 1 ? `z ${milestones.length - 1} milionů (${milestones[0]!.million}.–${lastMs!.million}.)` : 'zatím jen jeden milion'}
+              />
+              <Tile
+                label={`Poslední milion (${lastMs!.million}.)`}
+                value={prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—'}
+                sub={`dosaženo ${fdate(lastMs!.date)}`}
+              />
+            </div>
+          )}
+
           <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
-            <Lines rows={chartRows} series={['Celkem', 'Aktiva', 'Likvidní']} label="Vývoj čistého jmění" height={280} />
+            <Lines
+              rows={chartRows}
+              series={['Celkem', 'Aktiva', 'Likvidní']}
+              label="Vývoj čistého jmění"
+              height={320}
+              refLines={millionLines}
+            />
           </ChartBox>
 
           <div className="flex flex-wrap items-center gap-2 pt-4">

@@ -1,4 +1,4 @@
-import { barX, barY, defineChart, dot, group, lineY, text } from '@tanstack/charts';
+import { barX, barY, defineChart, dot, group, lineY, ruleY, text } from '@tanstack/charts';
 import { crosshair } from '@tanstack/charts/crosshair';
 import { pie, polar, radialArc } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
@@ -247,6 +247,7 @@ export function Lines({
   ratio,
   labels = false,
   tipFormat = kczk,
+  refLines,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -257,6 +258,8 @@ export function Lines({
   /** print each point's value next to it */
   labels?: boolean;
   tipFormat?: Fmt;
+  /** horizontal reference lines (e.g. every million), labelled at the right end */
+  refLines?: readonly { value: number; label: string }[];
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
@@ -278,6 +281,21 @@ export function Lines({
       marks: [
         lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
+        ...(refLines?.length
+          ? [
+              ruleY(refLines, { y: 'value', stroke: '#8e8e93', strokeOpacity: 0.35, strokeDasharray: '3 4' }),
+              text(refLines, {
+                x: () => rows.at(-1)?.x ?? '',
+                y: 'value',
+                text: 'label',
+                key: (d) => `ref|${d.value}`,
+                fill: '#8e8e93',
+                fontSize: 10,
+                anchor: 'end',
+                dy: -5,
+              }),
+            ]
+          : []),
         columnRule(),
         columnDots(rows),
         ...(ratio ? [columnDots(ratio.rows, 'ratio')] : []),
@@ -316,7 +334,7 @@ export function Lines({
         (r) => (ratio && r.series === ratio.series ? fpct(r.value) : tipFormat(r.value)),
       ),
     });
-  }, [rows, series, format, ratio, labels, tipFormat]);
+  }, [rows, series, format, ratio, labels, tipFormat, refLines]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
