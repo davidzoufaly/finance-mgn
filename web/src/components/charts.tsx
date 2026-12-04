@@ -1,4 +1,5 @@
 import { barX, barY, defineChart, group, lineY, text } from '@tanstack/charts';
+import { crosshair } from '@tanstack/charts/crosshair';
 import { pie, polar, radialArc } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
 import { scaleBand } from '@tanstack/charts/scales/band';
@@ -183,7 +184,9 @@ export function GroupedBars({
             key: (d) => `${d.x}|${d.series}`,
             ...(stacked ? {} : { layout: group({ padding: 0.1 }), radius: 3 }),
           }),
+          columnBand(),
         ],
+        ...COLUMN_FOCUS,
         color: { domain: series },
         scales: {
           x: { scale: () => scaleBand().padding(0.25) },
@@ -197,6 +200,14 @@ export function GroupedBars({
 }
 
 const pctTick = (v: number) => `${Math.round(v * 100)} %`;
+
+/**
+ * Hovering anywhere over a month/quarter selects the whole column: a guide (line or band) cuts
+ * through every series and all their points light up, matching the all-series tooltip.
+ */
+const COLUMN_FOCUS = { focus: 'nearest-x', maxFocusDistance: Number.POSITIVE_INFINITY } as const;
+const columnRule = () => crosshair({ x: { stroke: '#8e8e93', strokeOpacity: 0.55, strokeWidth: 1 }, y: false });
+const columnBand = () => crosshair({ x: { band: { fill: '#ffffff', fillOpacity: 0.06, radius: 6 } }, y: false });
 /** small value label just above a point, in the series' colour */
 const LABEL = { x: 'x', y: 'value', z: 'series', color: 'series', dy: -9, fontSize: 10, fontWeight: 500, anchor: 'middle' } as const;
 
@@ -244,6 +255,7 @@ export function Lines({
       marks: [
         lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
+        columnRule(),
         ...(labels
           ? [
               text(
@@ -272,6 +284,7 @@ export function Lines({
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
         ...(ratio ? { ratio: { channel: 'y', side: 'right', scale: scaleLinear, nice: true, axis: { ticks: { format: pctTick } } } } : {}),
       },
+      ...COLUMN_FOCUS,
       tooltip: tipAllSeries(
         ratio ? [...rows, ...ratio.rows] : rows,
         ratio ? [...series, ratio.series] : series,
