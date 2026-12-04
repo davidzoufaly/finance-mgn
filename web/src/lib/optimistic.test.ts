@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FinanceState, Transaction } from '../../shared/types';
-import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic';
+import { applyAccountToggle, applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
@@ -49,5 +49,20 @@ describe('revertFields', () => {
     const next = { ...prev, amount: 5, note: 'n', categoryId: 'B' };
     const current = { ...next, description: 'later' };
     expect(revertFields(current, prev, next)).toEqual({ ...prev, description: 'later' });
+  });
+});
+
+const withMarks = (ids?: string[]) => ({ settings: { accountCategoryIds: ids } }) as unknown as FinanceState;
+
+describe('applyAccountToggle', () => {
+  it('two toggles in a row keep both marks', () => {
+    const s = applyAccountToggle(applyAccountToggle(withMarks([]), 'A1'), 'A2');
+    expect(s.settings.accountCategoryIds).toEqual(['A1', 'A2']);
+  });
+  it('toggling a marked id removes it', () => {
+    expect(applyAccountToggle(withMarks(['A1', 'A2']), 'A1').settings.accountCategoryIds).toEqual(['A2']);
+  });
+  it('works when the setting is missing', () => {
+    expect(applyAccountToggle(withMarks(undefined), 'A1').settings.accountCategoryIds).toEqual(['A1']);
   });
 });

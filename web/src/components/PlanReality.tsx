@@ -1,11 +1,13 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { InlineField } from '@/components/tx/InlineField';
+import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
 import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
 import { accountMonthly, closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
 import { fk, fpct } from '../lib/format';
+import { applyAccountToggle } from '../lib/optimistic';
 import { useToday, useYear } from '../lib/year';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -112,13 +114,16 @@ export function PlanReality({
   const planCols = isExpense ? 4 : 2;
   // expense categories paid from the bills account (per year); their /měs adds up to "Na účet měsíčně"
   const saveSettings = useSaveSettings();
+  const qc = useQueryClient();
   const marked = state.settings.accountCategoryIds ?? [];
-  const toggleAccount = (id: string) =>
-    saveSettings.mutate({
-      ...state.settings,
-      accountCategoryIds: marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id],
-      year,
-    });
+  // shown at once and built on the latest cache, so quick clicks on several rows all stick
+  const toggleAccount = async (id: string) => {
+    const key = ['state', year];
+    await qc.cancelQueries({ queryKey: key });
+    const next = applyAccountToggle(qc.getQueryData<typeof state>(key) ?? state, id);
+    qc.setQueryData(key, next);
+    saveSettings.mutate({ ...next.settings, year });
+  };
 
   return (
     <div>
@@ -340,7 +345,7 @@ export function PlanReality({
                           aria-pressed={marked.includes(r.category.id)}
                           aria-label={`Na účet: ${r.category.name}`}
                           title={marked.includes(r.category.id) ? 'Platí se z účtu' : 'Neplatí se z účtu'}
-                          onClick={() => toggleAccount(r.category.id)}
+                          onClick={() => void toggleAccount(r.category.id)}
                           className={`inline-flex items-center gap-1.5 rounded px-0.5 tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue ${marked.includes(r.category.id) ? 'text-blue' : ''}`}
                         >
                           <span

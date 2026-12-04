@@ -57,8 +57,19 @@ export const useSaveSnapshot = () =>
   );
 export const useDeleteSnapshot = () => useMut((id: number) => call('DELETE', `/snapshots/${id}`));
 
-export const useSaveSettings = () =>
-  useMut(({ year, ...s }: Settings & { year: number }) => call('PUT', `/settings?year=${year}`, s));
+export const useSaveSettings = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ year, ...s }: Settings & { year: number }) => call('PUT', `/settings?year=${year}`, s),
+    // one at a time, in click order: the server stores whatever arrives last
+    scope: { id: 'settings' },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['state'] }),
+    onError: (e) => {
+      toast.error(e.message);
+      qc.invalidateQueries({ queryKey: ['state'] });
+    },
+  });
+};
 
 const UNDO_MS = 6000;
 

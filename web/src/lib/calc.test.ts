@@ -241,14 +241,13 @@ const prRow = (id: string, monthlyPlan: number, isParent = false) =>
   ({ category: { id }, isParent, monthlyPlan }) as unknown as PRRow;
 
 describe('accountMonthly', () => {
-  const row = prRow;
   it('sums monthlyPlan of marked leaf rows', () => {
-    expect(accountMonthly([row('A1', 32.3), row('A2', 8), row('C1', 2.1)], ['A1', 'A2'])).toBeCloseTo(40.3);
+    expect(accountMonthly([prRow('A1', 32.3), prRow('A2', 8), prRow('C1', 2.1)], ['A1', 'A2'])).toBeCloseTo(40.3);
   });
   it('skips parent rows and unknown ids', () => {
-    expect(accountMonthly([row('A', 40.3, true), row('A1', 32.3)], ['A', 'A1', 'ZZ'])).toBeCloseTo(32.3);
+    expect(accountMonthly([prRow('A', 40.3, true), prRow('A1', 32.3)], ['A', 'A1', 'ZZ'])).toBeCloseTo(32.3);
   });
   it('is 0 with no marks', () => {
-    expect(accountMonthly([row('A1', 32.3)], [])).toBe(0);
+    expect(accountMonthly([prRow('A1', 32.3)], [])).toBe(0);
   });
 });

@@ -23,3 +23,10 @@ export function revertFields(current: Transaction, prev: Transaction, next: Tran
   }
   return out;
 }
+
+/** Marks/unmarks an expense category as paid from the bills account. */
+export function applyAccountToggle(state: FinanceState, id: string): FinanceState {
+  const cur = state.settings.accountCategoryIds ?? [];
+  const accountCategoryIds = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+  return { ...state, settings: { ...state.settings, accountCategoryIds } };
+}
