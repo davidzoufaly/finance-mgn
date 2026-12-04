@@ -240,7 +240,8 @@ export function SpendingView({ kind }: { kind: Kind }) {
                   period.kind === 'month'
                     ? [month]
                     : period.kind === 'quarter'
-                      ? [1, 2, 3].map((i) => (quarter - 1) * 3 + i)
+                      ? // only the quarter's months that have data
+                        [1, 2, 3].map((i) => (quarter - 1) * 3 + i).filter((m) => spending.months[m - 1] !== 0)
                       : // Rok: every month that has data
                         spending.months.flatMap((v, i) => (v !== 0 ? [i + 1] : []))
                 }
@@ -315,7 +316,12 @@ export function SpendingView({ kind }: { kind: Kind }) {
         aria-label="Plán a realita"
         className="mt-6 scroll-mt-16"
       >
-        <PlanReality kind={kind} title="Plán a realita po měsících a čtvrtletích" revealRow={search.row} />
+        <PlanReality
+          kind={kind}
+          title="Plán a realita po měsících a čtvrtletích"
+          revealRow={search.row}
+          focusQuarter={period.kind === 'quarter' ? quarter - 1 : undefined}
+        />
       </section>
     </div>
   );

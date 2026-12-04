@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
 import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
-import { accountMonthly, closedMonths, planChange, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
+import { accountMonthly, closedMonths, openForQuarter, planChange, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
 import { fk, fpct, signed } from '../lib/format';
 import { applyAccountToggle, applyInitialPlan } from '../lib/optimistic';
 import { useToday, useYear } from '../lib/year';
@@ -34,11 +34,14 @@ export function PlanReality({
   kind,
   title,
   revealRow,
+  focusQuarter,
 }: {
   kind: CategoryKind;
   title: string;
   /** a category a link wants to show: its folded parent opens */
   revealRow?: string;
+  /** quarter picked on the page (0-based): opened here if it was folded */
+  focusQuarter?: number;
 }) {
   const year = useYear();
   const state = useFinance(year);
@@ -48,6 +51,13 @@ export function PlanReality({
   // show just their totals. A click on a quarter header opens/closes its months.
   const thisQ = year < now.getFullYear() ? 3 : year > now.getFullYear() ? 0 : Math.floor(now.getMonth() / 3);
   const [openQ, setOpenQ] = useState<Set<number>>(() => new Set([thisQ, thisQ - 1].filter((q) => q >= 0)));
+  // a quarter picked above (Výdaje/Příjmy switch): if it's folded here, open it and fold the others
+  const [seenFocusQ, setSeenFocusQ] = useState<number | undefined>(undefined);
+  if (focusQuarter !== seenFocusQ) {
+    setSeenFocusQ(focusQuarter);
+    const next = openForQuarter(openQ, focusQuarter);
+    if (next !== openQ) setOpenQ(next);
+  }
   const isOpen = (qi: number) => openQ.has(qi);
   const toggleQ = (qi: number) =>
     setOpenQ((s) => {

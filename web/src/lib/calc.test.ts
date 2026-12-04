@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { accountMonthly, allocationItems, planChange, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { accountMonthly, allocationItems, openForQuarter, planChange, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 import type { PRRow } from './calc';
 import type { Plan } from '../../shared/types.ts';
 
@@ -267,5 +267,19 @@ describe('planChange', () => {
   });
   it('original of 0 still counts as saved', () => {
     expect(planChange(plan, 0).change).toBeCloseTo(1114.5);
+  });
+});
+
+describe('openForQuarter', () => {
+  it('a hidden quarter opens alone', () => {
+    expect([...openForQuarter(new Set([2, 3]), 0)]).toEqual([0]);
+  });
+  it('an open quarter leaves the table as it is', () => {
+    const open = new Set([2, 3]);
+    expect(openForQuarter(open, 3)).toBe(open);
+  });
+  it('no quarter picked leaves the table as it is', () => {
+    const open = new Set([2]);
+    expect(openForQuarter(open, undefined)).toBe(open);
   });
 });

@@ -73,6 +73,11 @@ export function planChange(plan: Plan, initial: number | undefined): { initial?:
   return initial === undefined ? { spread } : { initial, change: plan.realistic - initial, spread };
 }
 
+/** Quarters open in the plan table after picking quarter `q` (0-based): a hidden one opens alone, else unchanged. */
+export function openForQuarter(open: Set<number>, q: number | undefined): Set<number> {
+  return q === undefined || open.has(q) ? open : new Set([q]);
+}
+
 export interface PRTable {
   rows: PRRow[];
   total: PRRow;
