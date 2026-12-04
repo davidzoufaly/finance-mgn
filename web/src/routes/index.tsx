@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow } from '../components/charts';
+import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow, type TipDiff } from '../components/charts';
 import { ACTUAL, PLAN, planTrack } from '../lib/planTrack';
 import { Section } from '../components/shell/Section';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -34,7 +34,13 @@ function PlanTrackBox({
   done,
   plan,
   wide = false,
+  labelLast = false,
+  diff = false,
 }: {
+  /** tooltip shows Rozdíl = skutečnost − plán */
+  diff?: boolean;
+  /** print both values at the latest month/quarter with data */
+  labelLast?: boolean;
   /** take two grid columns */
   wide?: boolean;
   title: string;
@@ -47,7 +53,7 @@ function PlanTrackBox({
   return (
     <div className={cn('min-w-0', wide && 'md:col-span-2')}>
     <ChartBox title={title} legend={[PLAN, ACTUAL]}>
-      <Lines rows={rows} series={[PLAN, ACTUAL]} label={title} height={170} />
+      <Lines rows={rows} series={[PLAN, ACTUAL]} label={title} height={170} labels={labelLast && 'last'} diff={diff ? PLAN_DIFF : undefined} />
     </ChartBox>
     </div>
   );
@@ -64,6 +70,12 @@ const flowCells = (name: string, k: FlowKpis, higherIsBetter: boolean): Kpi[] =>
   { label: `${name} YTD/plán`, value: fpct(k.ytdVsPlan) },
   { label: `${name} YTD/plán YTD`, value: fpct(k.ytdVsPlanYtd), tone: ratioTone(k.ytdVsPlanYtd, higherIsBetter) },
 ];
+
+/** tooltip row on the plan charts: how far reality is from the plan so far */
+const PLAN_DIFF: TipDiff = { label: 'Rozdíl', of: [ACTUAL, PLAN] };
+
+/** tooltip row on "Příjmy vs. výdaje": what's left of the quarter's income */
+const QUARTER_DIFF: TipDiff = { label: 'Rozdíl', of: ['Příjmy', 'Výdaje'] };
 
 const flowCharts = (name: string, k: FlowKpis) => ({
   quarters: Q.map((q, i) => ({ label: `${name} ${q}`, value: k.quarters[i] ?? 0 })),
@@ -262,11 +274,13 @@ function OverviewPage() {
           <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
           <ChartGrid>
             <ChartBox title="Po čtvrtletích">
-              <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" />
+              <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" values />
             </ChartBox>
             <PlanTrackBox
               wide
               title="Výdaje proti plánu"
+              labelLast
+              diff
               labels={MONTHS_SHORT}
               values={o.monthly.map((m) => m.expenses)}
               done={closedMonths(year, now)}
@@ -279,17 +293,22 @@ function OverviewPage() {
           <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
           <ChartGrid>
             <ChartBox title="Po čtvrtletích">
-              <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" />
+              <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" values />
             </ChartBox>
             <PlanTrackBox
               title="Příjmy proti plánu"
+              labelLast
+              diff
               labels={MONTHS_SHORT}
               values={o.monthly.map((m) => m.incomes)}
               done={closedMonths(year, now)}
               plan={o.incomes.plan}
             />
             <ChartBox title="Příjmy vs. výdaje po čtvrtletích" legend={['Výdaje', 'Příjmy']}>
-              <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" />
+              <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích"
+                values
+                diff={QUARTER_DIFF}
+              />
             </ChartBox>
           </ChartGrid>
         </Section>
@@ -325,7 +344,7 @@ function OverviewPage() {
           />
           <ChartGrid>
             <ChartBox title="Po čtvrtletích">
-              <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" />
+              <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" values />
             </ChartBox>
           </ChartGrid>
         </Section>
@@ -356,11 +375,13 @@ function OverviewPage() {
             ]}
           />
           <ChartGrid>
-            <ChartBox title="Růst po čtvrtletích">
-              <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" />
+            <ChartBox title="Po čtvrtletích">
+              <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" values />
             </ChartBox>
             <PlanTrackBox
               title="Růst majetku proti cíli"
+              labelLast
+              diff
               labels={Q}
               values={g.quarters.map((v) => (Number.isFinite(v) ? v : 0))}
               done={g.quartersDone}
@@ -371,7 +392,7 @@ function OverviewPage() {
             </ChartBox>
           </ChartGrid>
           <ChartBox title="Aktiva podle typu po čtvrtletích" legend={typeNames}>
-            <GroupedBars rows={typeBars} series={typeNames} label="Aktiva podle typu po čtvrtletích" height={150} stacked />
+            <GroupedBars rows={typeBars} series={typeNames} label="Aktiva podle typu po čtvrtletích" height={150} stacked totals />
           </ChartBox>
         </Section>
 

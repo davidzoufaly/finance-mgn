@@ -94,7 +94,13 @@ const fullMonth = (x: string) => {
  * Tooltip listing every series at the hovered x (month / quarter), like a table row:
  * "Led · Výdaje 93,4 tis. Kč · Příjmy 140,9 tis. Kč …". Colours follow the chart's series order.
  */
-const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], value: (r: SeriesRow) => string) => ({
+const tipAllSeries = (
+  all: readonly SeriesRow[],
+  series: readonly string[],
+  value: (r: SeriesRow) => string,
+  /** extra rows under the series, from the hovered column's rows */
+  extra?: (here: readonly SeriesRow[]) => { label: string; value: string }[],
+) => ({
   use: tooltip,
   // beside the column, so it never covers the highlighted dots
   placement: ['right', 'left'] as const,
@@ -105,13 +111,30 @@ const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], valu
     const here = all.filter((r) => r.x === hovered.x && Number.isFinite(r.value));
     return {
       title: fullMonth(hovered.x),
-      rows: series.flatMap((name, i) => {
-        const r = here.find((h) => h.series === name);
-        return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})` }] : [];
-      }),
+      rows: [
+        ...series.flatMap((name, i) => {
+          const r = here.find((h) => h.series === name);
+          return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})` }] : [];
+        }),
+        ...(extra?.(here) ?? []),
+      ],
     };
   },
 });
+
+/** A tooltip row `of[0]` − `of[1]` of the hovered column (e.g. "Rozdíl"), signed. */
+export interface TipDiff {
+  label: string;
+  of: [string, string];
+}
+const diffRows = (diff: TipDiff | undefined, fmt: Fmt) =>
+  diff
+    ? (here: readonly SeriesRow[]) => {
+        const [a, b] = diff.of.map((name) => here.find((h) => h.series === name)?.value);
+        if (a === undefined || b === undefined) return [];
+        return [{ label: diff.label, value: `${a - b > 0 ? '+' : ''}${fmt(a - b)}` }];
+      }
+    : undefined;
 
 /** Horizontal bars, one series (sheet: "Výdaje Q1..Q4"). */
 export function HBars({
@@ -120,27 +143,59 @@ export function HBars({
   height = 150,
   format = fk0,
   tipFormat = kczk,
+  values,
 }: {
   rows: Bar[];
   label: string;
   height?: number;
   format?: Fmt;
   tipFormat?: Fmt;
+  /** print each value at the end of its bar */
+  values?: boolean;
 }) {
   const definition = useMemo(() => {
     const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
+    // room on the right (and left, for negatives) so the end labels are not cut off
+    const lo = Math.min(0, ...data.map((d) => d.value));
+    const hi = Math.max(0, ...data.map((d) => d.value));
+    const pad = (hi - lo || 1) * 0.18;
     return defineChart({
-      marks: [barX(data, { x: 'value', y: 'label', key: 'label', fill: 'var(--ts-chart-1)', radius: 4 })],
+      marks: [
+        barX(data, { x: 'value', y: 'label', key: 'label', fill: 'var(--ts-chart-1)', radius: 4 }),
+        ...(values
+          ? [
+              // no label where there is no value yet (e.g. a quarter still to come)
+              text(rows.filter((r) => Number.isFinite(r.value)), {
+                x: 'value',
+                y: 'label',
+                key: (d) => `v|${d.label}`,
+                text: (d) => format(d.value),
+                fill: 'var(--ts-chart-1)',
+                fontSize: 10,
+                fontWeight: 600,
+                anchor: (d) => (d.value < 0 ? 'end' : 'start'),
+                dx: (d) => (d.value < 0 ? -6 : 6),
+              }),
+            ]
+          : []),
+      ],
       scales: {
         y: { scale: () => scaleBand().padding(0.25) },
-        x: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+        x: values
+          ? { scale: scaleLinear().domain([lo < 0 ? lo - pad : 0, hi + pad]), nice: true, grid: true, axis: { ticks: { format } } }
+          : { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
       },
-      tooltip: tip(
-        (d) => String(d.label),
-        (d) => ({ label: label, value: tipFormat(num(d.value)) }),
-      ),
+      // just the bar's own name and value ("Investice Q1  23,1 tis. Kč"), no chart title
+      tooltip: {
+        use: tooltip,
+        content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
+          const p = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
+          const d = p?.datum as Record<string, unknown> | undefined;
+          return { rows: d ? [{ label: String(d.label), value: tipFormat(num(d.value)), color: p!.color }] : [] };
+        },
+      },
     });
-  }, [rows, format, tipFormat, label]);
+  }, [rows, format, tipFormat, values]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
@@ -182,37 +237,90 @@ export function GroupedBars({
   label,
   height = 150,
   stacked,
+  totals,
+  values,
+  diff,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
   label: string;
   height?: number;
   stacked?: boolean;
+  /** print the column total on top of each stacked column */
+  totals?: boolean;
+  /** print each bar's value on top of it (grouped bars) */
+  values?: boolean;
+  /** one more tooltip row: `of[0]` − `of[1]` of the hovered column */
+  diff?: TipDiff;
 }) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [
-          barY(rows, {
-            x: 'x',
-            y: 'value',
-            color: 'series',
-            key: (d) => `${d.x}|${d.series}`,
-            ...(stacked ? {} : { layout: group({ padding: 0.1 }), radius: 3 }),
-          }),
-          columnBand(),
-        ],
-        ...COLUMN_FOCUS,
-        color: { domain: series },
-        scales: {
-          // stacked columns stay slim; grouped ones keep their room for side-by-side bars
-          x: { scale: () => scaleBand().padding(stacked ? 0.7 : 0.25) },
-          y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
-        },
-        tooltip: tipAllSeries(rows, series, (r) => kczk(r.value)),
-      }),
-    [rows, series, stacked],
-  );
+  const definition = useMemo(() => {
+    // Text can't follow the group layout, so labels sit on a hidden linear x scale ("xv") laid out
+    // with the same d3 band maths as the bars: outer band padding P per x, inner padding p per series.
+    const xs = [...new Set(rows.map((r) => r.x))];
+    const P = 0.25;
+    const p = 0.1;
+    const k = series.length;
+    const barCenter = (r: SeriesRow) =>
+      P + xs.indexOf(r.x) + ((1 - P) / (k + p)) * (p + series.indexOf(r.series) + (1 - p) / 2);
+    const sums = new Map<string, number>();
+    for (const r of rows) if (Number.isFinite(r.value)) sums.set(r.x, (sums.get(r.x) ?? 0) + r.value);
+    const totalRows = [...sums].map(([x, value]) => ({ x, value }));
+    return defineChart({
+      marks: [
+        barY(rows, {
+          x: 'x',
+          y: 'value',
+          color: 'series',
+          key: (d) => `${d.x}|${d.series}`,
+          ...(stacked ? {} : { layout: group({ padding: 0.1 }), radius: 3 }),
+        }),
+        ...(stacked && totals
+          ? [
+              text(totalRows, {
+                x: 'x',
+                y: 'value',
+                key: (d) => `sum|${d.x}`,
+                text: (d) => fk0(d.value),
+                fill: '#ebebf5',
+                fontSize: 10,
+                fontWeight: 600,
+                anchor: 'middle',
+                dy: -9,
+              }),
+            ]
+          : []),
+        ...(!stacked && values
+          ? [
+              text(
+                rows.filter((r) => Number.isFinite(r.value)),
+                {
+                  ...LABEL,
+                  x: barCenter,
+                  xScale: 'xv',
+                  key: (d) => `v|${d.x}|${d.series}`,
+                  text: (d) => fk0(d.value),
+                },
+              ),
+            ]
+          : []),
+        columnBand(),
+      ],
+      ...COLUMN_FOCUS,
+      color: { domain: series },
+      scales: {
+        // stacked columns stay slim; grouped ones keep their room for side-by-side bars
+        x: { scale: () => scaleBand().padding(stacked ? 0.7 : P) },
+        y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
+        ...(!stacked && values ? { xv: { channel: 'x', scale: scaleLinear().domain([0, xs.length + P]), axis: false } } : {}),
+      },
+      tooltip: tipAllSeries(
+        rows,
+        series,
+        (r) => kczk(r.value),
+        diffRows(diff, kczk),
+      ),
+    });
+  }, [rows, series, stacked, totals, values, diff]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
@@ -265,6 +373,7 @@ export function Lines({
   tipFormat = kczk,
   refLines,
   markers,
+  diff,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -272,13 +381,15 @@ export function Lines({
   height?: number;
   format?: Fmt;
   ratio?: { series: string; rows: readonly SeriesRow[] };
-  /** print each point's value next to it */
-  labels?: boolean;
+  /** print each point's value next to it; 'last' only at the latest x where every series has a value */
+  labels?: boolean | 'last';
   tipFormat?: Fmt;
   /** horizontal reference lines (e.g. every million), labelled at the left end */
   refLines?: readonly { value: number; label: string }[];
   /** highlighted points with a label (e.g. where a million was first crossed) */
   markers?: readonly { x: string; value: number; label: string }[];
+  /** one more tooltip row: `of[0]` − `of[1]` of the hovered month */
+  diff?: TipDiff;
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
@@ -298,6 +409,9 @@ export function Lines({
         dyOf.set(`${r.x}|${r.series}`, dy);
       });
     }
+    const xs = [...new Set(rows.map((r) => r.x))];
+    const lastX = xs.findLast((x) => rows.filter((r) => r.x === x).every((r) => Number.isFinite(r.value)));
+    const labelled = (rs: readonly SeriesRow[]) => rs.filter((r) => Number.isFinite(r.value) && (labels !== 'last' || r.x === lastX));
     return defineChart({
       marks: [
         lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
@@ -343,7 +457,7 @@ export function Lines({
         ...(labels
           ? [
               text(
-                rows.filter((r) => Number.isFinite(r.value)),
+                labelled(rows),
                 {
                   ...LABEL,
                   key: (d) => `t|${d.x}|${d.series}`,
@@ -354,7 +468,7 @@ export function Lines({
               ...(ratio
                 ? [
                     text(
-                      ratio.rows.filter((r) => Number.isFinite(r.value)),
+                      labelled(ratio.rows),
                       { ...LABEL, key: (d) => `t|${d.x}|${d.series}`, text: (d) => pctTick(d.value), yScale: 'ratio', dy: BELOW },
                     ),
                   ]
@@ -390,9 +504,10 @@ export function Lines({
         ratio ? [...rows, ...ratio.rows] : rows,
         ratio ? [...series, ratio.series] : series,
         (r) => (ratio && r.series === ratio.series ? fpct(r.value) : tipFormat(r.value)),
+        diffRows(diff, tipFormat),
       ),
     });
-  }, [rows, series, format, ratio, labels, tipFormat, refLines, markers]);
+  }, [rows, series, format, ratio, labels, tipFormat, refLines, markers, diff]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
