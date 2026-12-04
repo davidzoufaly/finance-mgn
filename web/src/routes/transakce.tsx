@@ -5,7 +5,7 @@ import type { TransactionKind } from '../../shared/types.ts';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { CategoryIcon } from '@/components/tx/CategoryIcon';
 import { CategoryPicker } from '@/components/tx/CategoryPicker';
-import { YearHeatmap } from '@/components/tx/YearHeatmap';
+import { type HeatKind, YearHeatmap } from '@/components/tx/YearHeatmap';
 import { TxList } from '@/components/tx/TxList';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -73,7 +73,7 @@ function TransactionsPage() {
   const total = rows.reduce((a, t) => a + signedAmount(t.kind, t.amount), 0);
 
   // heatmap: same category/search filter, but the whole year and its own kind (follows the kind filter)
-  const [heatPick, setHeatPick] = useState<'expense' | 'income'>('expense');
+  const [heatPick, setHeatPick] = useState<HeatKind>('both');
   const heatKind = kind === 'income' || kind === 'expense' ? kind : heatPick;
   const heatRows = useMemo(() => {
     const needle = search.q?.toLowerCase();
