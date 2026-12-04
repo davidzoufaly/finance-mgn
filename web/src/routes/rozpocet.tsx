@@ -5,7 +5,6 @@ import type { AllocationItem, Settings } from '../../shared/types.ts';
 import { InlineField } from '@/components/tx/InlineField';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { EditableNumber, Panel, Tile } from '../components/widgets';
 import { useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
@@ -160,9 +159,9 @@ function BudgetPage() {
             label="Kategorie pozemku"
             hint="nepočítá se do cíle ušetřit"
             value={
-              <NativeSelect
+              <select
                 aria-label="Kategorie pozemku"
-                className="h-8 w-44 text-right text-sm"
+                className="-mr-1 cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-right text-sm outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-blue [color-scheme:dark]"
                 value={s.landCategoryId}
                 onChange={(e) => set({ landCategoryId: e.target.value })}
               >
@@ -172,7 +171,7 @@ function BudgetPage() {
                     {c.id} · {c.name}
                   </option>
                 ))}
-              </NativeSelect>
+              </select>
             }
             extra={`${fk(b.landM)} / měsíc`}
           />
