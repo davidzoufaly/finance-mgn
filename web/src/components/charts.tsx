@@ -1,4 +1,4 @@
-import { barX, barY, defineChart, group, lineY, text } from '@tanstack/charts';
+import { barX, barY, defineChart, dot, group, lineY, text } from '@tanstack/charts';
 import { crosshair } from '@tanstack/charts/crosshair';
 import { pie, polar, radialArc } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
@@ -83,6 +83,9 @@ const fullMonth = (x: string) => {
  */
 const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], value: (r: SeriesRow) => string) => ({
   use: tooltip,
+  // beside the column, so it never covers the highlighted dots
+  placement: ['right', 'left'] as const,
+  offset: 14,
   content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
     const hovered = ((ctx.primaryPoint ?? points[0]) as TipPoint | undefined)?.datum as SeriesRow | undefined;
     if (!hovered) return { rows: [] };
@@ -205,8 +208,28 @@ const pctTick = (v: number) => `${Math.round(v * 100)} %`;
  * Hovering anywhere over a month/quarter selects the whole column: a guide (line or band) cuts
  * through every series and all their points light up, matching the all-series tooltip.
  */
-const COLUMN_FOCUS = { focus: 'nearest-x', maxFocusDistance: Number.POSITIVE_INFINITY } as const;
+const COLUMN_FOCUS = { focus: 'nearest-x', maxFocusDistance: Number.POSITIVE_INFINITY, focusRing: false } as const;
 const columnRule = () => crosshair({ x: { stroke: '#8e8e93', strokeOpacity: 0.55, strokeWidth: 1 }, y: false });
+/** Invisible dots that grow on every series at the hovered month (the line's own dots can't resize). */
+const columnDots = (data: readonly SeriesRow[], yScale?: string) =>
+  dot(
+    data.filter((r) => Number.isFinite(r.value)),
+    {
+      x: 'x',
+      y: 'value',
+      color: 'series',
+      key: (d) => `dot|${d.x}|${d.series}`,
+      r: 0,
+      ...(yScale ? { yScale } : {}),
+      states: [
+        {
+          when: { focus: 'x' },
+          style: { r: 5, stroke: '#1c1c1e', strokeWidth: 2 },
+          transition: { type: 'tween', duration: 140, easing: 'ease-out' },
+        },
+      ],
+    },
+  );
 const columnBand = () => crosshair({ x: { band: { fill: '#ffffff', fillOpacity: 0.06, radius: 6 } }, y: false });
 /** small value label just above a point, in the series' colour */
 const LABEL = { x: 'x', y: 'value', z: 'series', color: 'series', dy: -9, fontSize: 10, fontWeight: 500, anchor: 'middle' } as const;
@@ -256,6 +279,8 @@ export function Lines({
         lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
         columnRule(),
+        columnDots(rows),
+        ...(ratio ? [columnDots(ratio.rows, 'ratio')] : []),
         ...(labels
           ? [
               text(
