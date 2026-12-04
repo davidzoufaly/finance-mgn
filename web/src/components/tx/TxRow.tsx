@@ -135,7 +135,7 @@ export const TxRow = memo(function TxRow({
             list={banksListId}
             display={<span className="capitalize">{tx.bank || '—'}</span>}
             className="text-[12px]"
-            inputClassName="w-24"
+           
           />
         </div>
       </div>
@@ -148,7 +148,7 @@ export const TxRow = memo(function TxRow({
           value={amountInput(tx.amount)}
           display={<span className={cn('num', (tx.kind === 'income' || tx.amount < 0) && 'text-green')}>{signedAmount(tx)}</span>}
           className="items-end text-right text-[15px] font-semibold tabular-nums"
-          inputClassName="w-32 text-right"
+         
         />
         <InlineField
           {...field('date')}
@@ -157,7 +157,7 @@ export const TxRow = memo(function TxRow({
           value={tx.date}
           display={shortDate.format(new Date(`${tx.date}T00:00:00`))}
           className="items-end text-right text-[12px] text-muted-foreground tabular-nums"
-          inputClassName="w-36 text-foreground"
+          inputClassName="text-foreground"
         />
       </div>
 

@@ -159,7 +159,6 @@ export function EditableNumber({
         return null;
       }}
       className={cn('text-right', className)}
-      inputClassName="w-24 text-right"
     />
   );
 }

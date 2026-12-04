@@ -61,6 +61,7 @@ export function InlineField(props: InlineFieldProps) {
 
 function Editor({
   value,
+  display,
   type,
   label,
   onCommit,
@@ -111,8 +112,15 @@ function Editor({
     }
   };
 
+  // The input floats over the text it replaces: the invisible copy of `display` keeps the exact
+  // footprint, so editing never resizes the row or the column (no table "jump"). Numbers grow to
+  // the left from their right edge, text to the right; the error shows as a bubble below.
+  const right = type === 'amount';
   return (
-    <span className={cn('inline-flex min-w-0 flex-col', className)}>
+    <span className={cn('relative inline-grid min-w-0 max-w-full align-baseline', className)}>
+      <span aria-hidden className="invisible col-start-1 row-start-1 truncate">
+        {display}
+      </span>
       <input
         ref={ref}
         type={type === 'date' ? 'date' : 'text'}
@@ -131,14 +139,23 @@ function Editor({
           if (!settled.current && commit()) finish('blur');
         }}
         className={cn(
-          '-mx-1.5 h-[1.6em] w-full min-w-0 rounded-md bg-blue/12 px-1.5 text-inherit outline-2 outline-blue [color-scheme:dark]',
+          'absolute top-1/2 z-30 h-[1.6em] -translate-y-1/2 rounded-md bg-raised px-1.5 text-inherit shadow-[0_0_0_2px_var(--color-blue)] outline-none [color-scheme:dark]',
+          right ? '-right-1.5 text-right' : '-left-1.5',
           type === 'amount' && 'num',
-          error && 'bg-red/12 outline-red',
+          error && 'shadow-[0_0_0_2px_var(--color-red)]',
           inputClassName,
+          // at least as wide as the text it covers, plus room to type
+          right ? 'w-[max(calc(100%+0.75rem),6.5rem)]' : 'w-[max(calc(100%+0.75rem),12rem)]',
         )}
       />
       {error && (
-        <span role="alert" className="mt-0.5 text-[11.5px] font-normal text-red">
+        <span
+          role="alert"
+          className={cn(
+            'absolute top-full z-30 mt-1 rounded-md bg-red px-1.5 py-0.5 text-[11.5px] font-normal whitespace-nowrap text-white shadow',
+            right ? 'right-0' : 'left-0',
+          )}
+        >
           {error}
         </span>
       )}
