@@ -50,6 +50,10 @@ function SummaryRow({ label, value, pct, pctLabel }: { label: string; value: str
   );
 }
 
+/** 1.6.2027 → "VI 2027" style, Czech month + year */
+const monthYear = (t: number) =>
+  Number.isFinite(t) ? new Intl.DateTimeFormat('cs-CZ', { month: 'long', year: 'numeric' }).format(new Date(t)) : '—';
+
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
 const TYPES = ['akcie', 'cash', 'valuty', 'krypto', 'zlato', 'nemovitost', 'závazkové vztahy'];
@@ -226,6 +230,10 @@ function AssetsPage() {
     });
   }, [milestones, sorted]);
   const avgDays = avgDaysPerMillion(milestones);
+  // next whole million: how much is left, and roughly when at the average pace since the last one
+  const nowWorth = snapshotTotals(sorted[0]).netWorth;
+  const toNext = (Math.floor(nowWorth / 1000) + 1) * 1000 - nowWorth;
+  const nextEta = milestones.length ? Date.parse(milestones.at(-1)!.date) + avgDays * 864e5 : Number.NaN;
   const gaps = millionGaps(milestones);
   const fastest = gaps.reduce<(typeof gaps)[number] | undefined>((a, g) => (!a || g.days < a.days ? g : a), undefined);
   const slowest = gaps.reduce<(typeof gaps)[number] | undefined>((a, g) => (!a || g.days > a.days ? g : a), undefined);
@@ -264,43 +272,7 @@ function AssetsPage() {
         </Empty>
       ) : (
         <div className="space-y-2.5">
-          {milestones.length > 0 && (
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              <Tile
-                label="Průměrná doba na 1 mil."
-                value={Number.isFinite(avgDays) ? spanText(avgDays) : '—'}
-                sub={milestones.length > 1 ? `z ${milestones.length - 1} milionů (${milestones[0]!.million}.–${lastMs!.million}.)` : 'zatím jen jeden milion'}
-              />
-              <Tile
-                label={`Poslední milion (${lastMs!.million}.)`}
-                value={prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—'}
-                sub={`dosaženo ${fdate(lastMs!.date)}`}
-              />
-              <Tile
-                label={fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion'}
-                value={fastest ? spanText(fastest.days) : '—'}
-                sub={fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined}
-                tone={fastest ? 'good' : 'neutral'}
-              />
-              <Tile
-                label={slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion'}
-                value={slowest ? spanText(slowest.days) : '—'}
-                sub={slowest ? `${fdate(slowest.from)} → ${fdate(slowest.to)}` : undefined}
-              />
-            </div>
-          )}
-
-          <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
-            <Lines
-              rows={chartRows}
-              series={['Celkem', 'Aktiva', 'Likvidní']}
-              label="Vývoj čistého jmění"
-              height={320}
-              markers={millionMarkers}
-            />
-          </ChartBox>
-
-          <div className="flex flex-wrap items-center gap-2 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               aria-label="Snapshot"
               className="w-auto"
@@ -358,6 +330,47 @@ function AssetsPage() {
               );
             })}
           </div>
+          {milestones.length > 0 && (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+              <Tile
+                label="Průměrná doba na 1 mil."
+                value={Number.isFinite(avgDays) ? spanText(avgDays) : '—'}
+                sub={milestones.length > 1 ? `z ${milestones.length - 1} milionů (${milestones[0]!.million}.–${lastMs!.million}.)` : 'zatím jen jeden milion'}
+              />
+              <Tile
+                label={`Poslední milion (${lastMs!.million}.)`}
+                value={prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—'}
+                sub={`dosaženo ${fdate(lastMs!.date)}`}
+              />
+              <Tile
+                label={fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion'}
+                value={fastest ? spanText(fastest.days) : '—'}
+                sub={fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined}
+                tone={fastest ? 'good' : 'neutral'}
+              />
+              <Tile
+                label={slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion'}
+                value={slowest ? spanText(slowest.days) : '—'}
+                sub={slowest ? `${fdate(slowest.from)} → ${fdate(slowest.to)}` : undefined}
+              />
+              <Tile
+                label={`Do dalšího milionu (${lastMs!.million + 1}.)`}
+                value={fk(toNext)}
+                sub={Number.isFinite(avgDays) ? `při průměrném tempu ~ ${monthYear(nextEta)}` : undefined}
+              />
+            </div>
+          )}
+
+
+          <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
+            <Lines
+              rows={chartRows}
+              series={['Celkem', 'Aktiva', 'Likvidní']}
+              label="Vývoj čistého jmění"
+              height={320}
+              markers={millionMarkers}
+            />
+          </ChartBox>
 
           <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
             <Panel title="Aktiva" aside={prev ? `změna vs ${fdate(prev.date)}` : undefined}>
