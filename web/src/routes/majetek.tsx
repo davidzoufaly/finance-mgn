@@ -182,12 +182,8 @@ function AssetsPage() {
     [sorted],
   );
 
-  // a dashed line at every whole million, and how long a million takes on average
+  // when each whole million was reached, and how long a million takes on average
   const milestones = useMemo(() => millionMilestones(snapshots), [snapshots]);
-  const millionLines = useMemo(
-    () => milestones.map((m) => ({ value: m.million * 1000, label: `${m.million} mil.` })),
-    [milestones],
-  );
   // gold dot on "Celkem" at the first snapshot at or above each million
   const millionMarkers = useMemo(() => {
     const asc = sorted.toReversed();
@@ -253,7 +249,6 @@ function AssetsPage() {
               series={['Celkem', 'Aktiva', 'Likvidní']}
               label="Vývoj čistého jmění"
               height={320}
-              refLines={millionLines}
               markers={millionMarkers}
             />
           </ChartBox>
