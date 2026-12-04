@@ -246,7 +246,7 @@ function AssetsPage() {
               ['Likvidní', t.liquid, pt.liquid],
               ['Pohledávky − dluhy', t.receivables, pt.receivables],
               ['Movitý majetek', t.property, pt.property],
-            ].map(([label, v, p], i) => {
+            ].map(([label, v, p]) => {
               const delta = (v as number) - (p as number);
               return (
                 <Tile
@@ -254,7 +254,6 @@ function AssetsPage() {
                   label={String(label)}
                   value={fk(v as number)}
                   sub={prev ? `${signed(fk(delta), delta)} (${signed(fpct(delta / (p as number)), delta)})` : undefined}
-                  tone={i === 0 && prev ? (delta >= 0 ? 'good' : 'bad') : 'neutral'}
                 />
               );
             })}
