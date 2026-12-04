@@ -1,0 +1,198 @@
+import { Link } from '@tanstack/react-router';
+import { ArrowUpRight } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { InlineField } from '@/components/tx/InlineField';
+import { DASH, fpct } from '@/lib/format';
+import { parseNumber } from '@/lib/txEdit';
+import { cn } from '@/lib/utils';
+
+export function ErrorBox({ error }: { error: unknown }) {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    <div className="mx-auto mt-6 max-w-xl rounded-[18px] bg-red/12 p-4 text-sm">
+      <p className="font-semibold text-red">Něco se pokazilo</p>
+      <p className="mt-1 text-foreground">{msg}</p>
+      <p className="mt-2 text-muted-foreground">
+        Běží API? Spusť <code>npm run dev</code> ve složce <code>web</code>.
+      </p>
+    </div>
+  );
+}
+
+/** A Wallet card with a title row (and an optional note or action on the right). */
+export function Panel({
+  title,
+  aside,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn('min-w-0 rounded-[18px] bg-card px-4 pt-3.5 pb-2', className)}>
+      <div className="mb-1 flex items-baseline justify-between gap-4">
+        <h2 className="text-[15px] font-semibold">{title}</h2>
+        {aside && <div className="text-xs text-muted-foreground">{aside}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export type Tone = 'good' | 'bad' | 'neutral';
+
+const toneText: Record<Tone, string> = { good: 'text-green', bad: 'text-red', neutral: 'text-foreground' };
+
+/** For spending, >100 % is bad; for income/growth, >100 % is good. */
+export const ratioTone = (r: number, higherIsBetter: boolean): Tone => {
+  if (!Number.isFinite(r)) return 'neutral';
+  if (r > 1) return higherIsBetter ? 'good' : 'bad';
+  return higherIsBetter ? 'bad' : 'good';
+};
+
+export function Pct({ value, higherIsBetter, className = '' }: { value: number; higherIsBetter?: boolean; className?: string }) {
+  const tone = higherIsBetter === undefined ? 'neutral' : ratioTone(value, higherIsBetter);
+  return <span className={`${toneText[tone]} ${className}`}>{fpct(value)}</span>;
+}
+
+export interface Kpi {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  /** colours the whole cell, like the sheet's conditional formatting */
+  tone?: Tone;
+  /** click-through to the expenses plan table: a category id to jump to, or true for the table itself */
+  expensesRow?: string | true;
+}
+
+function KpiTile({ c }: { c: Kpi }) {
+  const body = (
+    <>
+      <div className="flex items-start gap-1 text-[11px] leading-tight text-muted-foreground">
+        <span className="flex-1">{c.label}</span>
+        {c.expensesRow && <ArrowUpRight aria-hidden className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" />}
+      </div>
+      <div className="min-w-0">
+        <div
+          className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+          title={typeof c.value === 'string' ? c.value : undefined}
+        >
+          {c.value}
+        </div>
+        {c.sub && <div className="truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</div>}
+      </div>
+    </>
+  );
+  const cls = 'flex min-w-0 flex-col justify-between gap-1 rounded-[14px] bg-card px-3 py-2.5';
+  if (!c.expensesRow) return <div className={cls}>{body}</div>;
+  return (
+    <Link
+      to="/vydaje"
+      search={(prev) => ({ ...prev, tab: 'plan', row: c.expensesRow === true ? undefined : c.expensesRow })}
+      title="Otevřít ve Výdajích"
+      className={cn(cls, 'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none')}
+    >
+      {body}
+    </Link>
+  );
+}
+
+/** A group of KPI tiles (Wallet cards). Tiles wrap to fit; spacer cells (`null`) are dropped. */
+export function KpiStrip({ cells }: { cells: (Kpi | null)[] }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+      {cells.map((c) =>
+        c ? (
+          <KpiTile key={c.label} c={c} />
+        ) : null,
+      )}
+    </div>
+  );
+}
+
+/** A large key-number card (same look as the overview's key cards). */
+export function Tile({ label, value, sub, tone = 'neutral' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={cn('truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums', toneText[tone])}>{value}</div>
+      {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
+    </div>
+  );
+}
+
+export function Stat({
+  label,
+  value,
+  sub,
+  tone = 'neutral',
+  big,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: Tone;
+  big?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
+      <div className={`${big ? 'text-xl' : 'text-[17px]'} font-semibold tabular-nums ${toneText[tone]}`}>{value}</div>
+      {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
+    </div>
+  );
+}
+
+/** The value as the user types it back: up to 3 decimals, Czech comma. */
+const draftOf = (n: number) => String(Math.round(n * 1000) / 1000).replace('.', ',');
+
+/**
+ * Number that turns into an input on click (same look and keys as InlineField): Enter/blur save,
+ * Esc cancels. Accepts Czech decimals (`1,5`), 0 and negatives.
+ */
+export function EditableNumber({
+  value,
+  onSave,
+  format,
+  className = '',
+  label,
+}: {
+  value: number;
+  onSave: (n: number) => void;
+  format: (n: number) => string;
+  className?: string;
+  label: string;
+}) {
+  const shown = format(value) || DASH;
+  return (
+    <InlineField
+      type="amount"
+      tabbable
+      label={label}
+      buttonLabel={`${label}: ${shown}, upravit`}
+      value={draftOf(value)}
+      display={
+        <span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4 tabular-nums">{shown}</span>
+      }
+      onCommit={(raw) => {
+        const n = parseNumber(raw);
+        if (n === null) return 'Neplatné číslo.';
+        if (n !== value) onSave(n);
+        return null;
+      }}
+      className={cn('text-right', className)}
+    />
+  );
+}
+
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="rounded-[18px] bg-card px-4 py-8 text-center text-sm">
+      <p className="text-foreground">{title}</p>
+      {children && <div className="mt-1 text-muted-foreground">{children}</div>}
+    </div>
+  );
+}
