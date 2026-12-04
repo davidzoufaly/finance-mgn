@@ -85,7 +85,8 @@ export function YearHeatmap({
         </span>
       </div>
 
-      <div className="overflow-x-auto">
+      {/* -m-1 p-1: room for the blue outline of edge squares, which overflow-x-auto would clip */}
+      <div className="-m-1 overflow-x-auto p-1">
         {/* weeks share the card's width evenly; squares stay square; labels never widen a column */}
         <div
           className="grid min-w-[640px] grid-flow-col gap-[3px]"
