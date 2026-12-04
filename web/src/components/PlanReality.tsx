@@ -22,6 +22,12 @@ function prCell(r: number, higherIsBetter: boolean) {
   return over ? 'text-red' : '';
 }
 
+// YTD (real. + p/r) is pinned to the right edge, like the names on the left, so it stays visible
+// while the months scroll sideways. Fixed widths let the two columns stack.
+const YTD_REAL = 'sticky right-[4.75rem] z-10 w-[4.75rem] min-w-[4.75rem]';
+const YTD_PR = 'sticky right-0 z-10 w-[4.75rem] min-w-[4.75rem]';
+const YTD_EDGE = 'border-l border-separator shadow-[-8px_0_10px_-8px_rgba(0,0,0,0.7)]';
+
 export function PlanReality({ kind, title }: { kind: CategoryKind; title: string }) {
   const year = useYear();
   const state = useFinance(year);
@@ -128,7 +134,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     </button>
                   </th>
                 ))}
-                <th className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={2}>
+                <th className={`${YTD_EDGE} sticky right-0 z-10 bg-card px-2 py-1 text-center font-medium`} colSpan={2}>
                   YTD
                 </th>
               </tr>
@@ -154,8 +160,8 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     <th className="num px-1.5 pb-2">p/r</th>
                   </Fragment>
                 ))}
-                <th className="num border-l border-separator px-1.5 pb-2">real.</th>
-                <th className="num px-1.5 pb-2">p/r</th>
+                <th className={`${YTD_EDGE} ${YTD_REAL} bg-card px-1.5 pb-2 text-right`}>real.</th>
+                <th className={`${YTD_PR} bg-card px-1.5 pb-2 text-right`}>p/r</th>
               </tr>
             </thead>
             <tbody>
@@ -266,8 +272,8 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                         </td>
                       </Fragment>
                     ))}
-                    <td className="num border-l border-separator px-1.5 py-1">{fk(r.ytd)}</td>
-                    <td className={`num px-1.5 py-1 ${prCell(r.ytdPR, higherIsBetter)}`}>
+                    <td className={`num ${YTD_EDGE} ${YTD_REAL} px-1.5 py-1 ${stickyBg}`}>{fk(r.ytd)}</td>
+                    <td className={`num ${YTD_PR} px-1.5 py-1 ${stickyBg} ${prCell(r.ytdPR, higherIsBetter)}`}>
                       <Pct value={r.ytdPR} higherIsBetter={higherIsBetter} />
                     </td>
                   </tr>
