@@ -207,7 +207,7 @@ function OverviewPage() {
           {' · '}
           {fpct(g.ytdVsPlanYtd)} plánu YTD
         </p>
-        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">cíl {year} {czk(g.plan)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">cíl {czk(g.plan)}</p>
       </section>
 
       {/* key cards */}
