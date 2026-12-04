@@ -237,7 +237,12 @@ export function SpendingView({ kind }: { kind: Kind }) {
                 height={44}
                 months={spending.months}
                 selected={
-                  period.kind === 'month' ? [month] : period.kind === 'quarter' ? [1, 2, 3].map((i) => (quarter - 1) * 3 + i) : []
+                  period.kind === 'month'
+                    ? [month]
+                    : period.kind === 'quarter'
+                      ? [1, 2, 3].map((i) => (quarter - 1) * 3 + i)
+                      : // Rok: every month that has data
+                        spending.months.flatMap((v, i) => (v !== 0 ? [i + 1] : []))
                 }
                 onSelect={(m) =>
                   period.kind === 'quarter'
