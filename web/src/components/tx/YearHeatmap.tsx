@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { Transaction } from '../../../shared/types.ts';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MONTHS, MONTHS_SHORT } from '@/lib/calc';
@@ -42,7 +42,23 @@ export function YearHeatmap({
     const first = w.find((c) => c && c.date.endsWith('-01') ) ?? null;
     return first ? Number(first.date.slice(5, 7)) : null;
   });
-  const pick = (m: number) => onPickMonth(month === m ? undefined : m);
+  const pick = (m: number) => {
+    setDay(null);
+    onPickMonth(month === m ? undefined : m);
+  };
+  // the clicked square stays outlined in blue (like the picked month), until another pick
+  const [day, setDay] = useState<string | null>(null);
+  const pickDay = (date: string) => {
+    const m = Number(date.slice(5, 7));
+    if (day === date) {
+      setDay(null);
+      onPickMonth(undefined);
+    } else {
+      setDay(date);
+      onPickMonth(m);
+    }
+  };
+  const shownDay = day && month === Number(day.slice(5, 7)) ? day : null;
 
   return (
     <section aria-label="Kalendář transakcí" className="mb-4 rounded-[18px] bg-card px-4 pt-3 pb-3.5">
@@ -83,7 +99,15 @@ export function YearHeatmap({
             </span>
           ))}
           {heat.weeks.map((w, wi) => (
-            <WeekColumn key={wi} week={w} label={monthStarts[wi] ?? null} kind={kind} month={month} onPick={pick} />
+            <WeekColumn
+              key={wi}
+              week={w}
+              label={monthStarts[wi] ?? null}
+              kind={kind}
+              month={month}
+              day={shownDay}
+              onPick={pickDay}
+            />
           ))}
         </div>
       </div>
@@ -121,13 +145,15 @@ function WeekColumn({
   label,
   kind,
   month,
+  day,
   onPick,
 }: {
   week: (HeatCell | null)[];
   label: number | null;
   kind: HeatKind;
   month?: number;
-  onPick: (m: number) => void;
+  day: string | null;
+  onPick: (date: string) => void;
 }) {
   return (
     <>
@@ -143,11 +169,13 @@ function WeekColumn({
             type="button"
             title={`${fdate(c.date)} · ${c.count ? `${c.count} ${plural(c.count)} · ${fczk(c.total)}` : 'nic'}`}
             aria-label={`${fdate(c.date)}: ${fczk(c.total)}`}
-            onClick={() => onPick(Number(c.date.slice(5, 7)))}
+            aria-pressed={day === c.date}
+            onClick={() => onPick(c.date)}
             className={cn(
-              'aspect-square w-full rounded-[3px] transition-opacity hover:ring-1 hover:ring-foreground/60',
+              'relative aspect-square w-full rounded-[3px] transition-[opacity,box-shadow] duration-150 ease-out outline-none hover:ring-1 hover:ring-foreground/60 focus-visible:shadow-[0_0_0_2px_var(--color-blue)]',
               FILL[kind][c.level],
               month && Number(c.date.slice(5, 7)) !== month && 'opacity-35',
+              day === c.date && 'z-10 shadow-[0_0_0_2px_var(--color-blue)] hover:ring-0',
             )}
           />
         ) : (
