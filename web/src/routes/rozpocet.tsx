@@ -362,6 +362,7 @@ function BudgetPage() {
             );
           })}
           <AddButton onClick={addIncome}>Přidat příjem</AddButton>
+          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalIncomeM)} />
         </Panel>
 
         <Panel title="Výdaje měsíčně" aside="plán / 12 · upravit v plánu výdajů">
@@ -383,6 +384,7 @@ function BudgetPage() {
               value={fk(x.value)}
             />
           ))}
+          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalExpenseM)} />
         </Panel>
       </div>
       <p className="mt-3 px-1 text-[11px] text-muted-foreground">Čísla v tisících Kč.</p>
