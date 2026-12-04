@@ -54,7 +54,7 @@ function PlanTrackBox({
   const st = planStory(ytd, planYtd, plan, higherIsBetter);
   return (
     <div className={cn('min-w-0', wide && 'md:col-span-2')}>
-    <ChartBox title={title} legend={[PLAN, ACTUAL]}>
+    <ChartBox legend={[PLAN, ACTUAL]}>
       <p className="mb-1 text-sm tabular-nums">
         <span className={cn('font-semibold', Number.isFinite(st.ratio) ? (st.good ? 'text-green' : 'text-red') : 'text-muted-foreground')}>
           {Number.isFinite(st.ratio) ? fpct(st.ratio) : '—'}
@@ -276,7 +276,7 @@ function OverviewPage() {
         <Section note={UNIT} id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
           <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
           <ChartGrid>
-            <ChartBox title="Po čtvrtletích">
+            <ChartBox>
               <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" />
             </ChartBox>
             <PlanTrackBox
@@ -295,7 +295,7 @@ function OverviewPage() {
         <Section note={UNIT} id="prehled-prijmy" title="Příjmy" summary={czk(o.incomes.ytd)}>
           <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
           <ChartGrid>
-            <ChartBox title="Po čtvrtletích">
+            <ChartBox>
               <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" />
             </ChartBox>
             <PlanTrackBox
@@ -308,7 +308,7 @@ function OverviewPage() {
               ytd={o.incomes.ytd}
               higherIsBetter
             />
-            <ChartBox title="Příjmy vs. výdaje po čtvrtletích" legend={['Výdaje', 'Příjmy']}>
+            <ChartBox legend={['Výdaje', 'Příjmy']}>
               <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" />
             </ChartBox>
           </ChartGrid>
@@ -344,7 +344,7 @@ function OverviewPage() {
             ]}
           />
           <ChartGrid>
-            <ChartBox title="Po čtvrtletích">
+            <ChartBox>
               <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" />
             </ChartBox>
           </ChartGrid>
@@ -375,7 +375,7 @@ function OverviewPage() {
             ]}
           />
           <ChartGrid>
-            <ChartBox title="Růst po čtvrtletích">
+            <ChartBox>
               <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" />
             </ChartBox>
             <PlanTrackBox
