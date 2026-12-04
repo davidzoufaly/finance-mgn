@@ -6,6 +6,7 @@ import { scaleLinear } from '@tanstack/charts/scales/linear';
 import { scalePoint } from '@tanstack/charts/scales/point';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { type ReactNode, useMemo } from 'react';
+import { MONTHS, MONTHS_SHORT } from '../lib/calc';
 import { fk, fk0, fpct } from '../lib/format';
 
 export interface SeriesRow {
@@ -63,12 +64,17 @@ const tip = (
   content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
     const first = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
     return {
-      title: first ? title(first.datum as Record<string, unknown>) : '',
+      title: first ? fullMonth(title(first.datum as Record<string, unknown>)) : '',
       rows: points.map((p) => ({ ...row(p.datum as Record<string, unknown>, p), color: p.color })),
     };
   },
 });
 const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
+/** Axis says "Led", the tooltip says "Leden". */
+const fullMonth = (x: string) => {
+  const i = (MONTHS_SHORT as readonly string[]).indexOf(x);
+  return i >= 0 ? (MONTHS[i] ?? x) : x;
+};
 
 /**
  * Tooltip listing every series at the hovered x (month / quarter), like a table row:
@@ -81,7 +87,7 @@ const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], valu
     if (!hovered) return { rows: [] };
     const here = all.filter((r) => r.x === hovered.x && Number.isFinite(r.value));
     return {
-      title: hovered.x,
+      title: fullMonth(hovered.x),
       rows: series.flatMap((name, i) => {
         const r = here.find((h) => h.series === name);
         return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})` }] : [];
