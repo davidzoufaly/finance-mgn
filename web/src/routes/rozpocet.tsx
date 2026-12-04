@@ -140,7 +140,7 @@ function BudgetPage() {
         <Tile label="Volné na investice" value={fk(b.freeMonthly)} sub="disponibilní − výdaje" />
       </div>
 
-      <div className="grid items-start gap-2.5 lg:grid-cols-2">
+      <div className="grid items-stretch gap-2.5 lg:grid-cols-2">
         <Panel title="Cíle" aside="klikni na podtržené číslo pro změnu">
           <Row label="Cíl růst majetku za rok" value={pctEdit(s.growthGoalYear, (n) => set({ growthGoalYear: n }), 'Cíl růst')} extra={`čtvrtletně ${fpct(b.growthGoalQ)}`} />
           <Row
