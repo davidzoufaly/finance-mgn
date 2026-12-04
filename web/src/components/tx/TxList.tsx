@@ -1,4 +1,5 @@
-import { type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
+import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Category, Transaction, TransactionInput } from '../../../shared/types';
 import { useRemoveTransaction, useUpdateTransaction } from '@/lib/api';
 import { fczk } from '@/lib/format';
@@ -19,6 +20,10 @@ export interface TxListProps {
 const dayFmt = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' });
 const dayLabel = (iso: string) => dayFmt.format(new Date(`${iso}T00:00:00`));
 const dayTotal = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fczk(Math.abs(n))}`;
+/** rough day height before it is measured: header + rows + the gap below */
+const DAY_HEAD = 26;
+const ROW = 63;
+const DAY_GAP = 20;
 
 /**
  * Day-grouped, spreadsheet-like transaction list. Owns keyboard focus (↑/↓ between rows,
@@ -27,6 +32,8 @@ const dayTotal = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fczk(Math.
 export function TxList({ transactions, categories, showQuickAdd = false, defaults, empty }: TxListProps) {
   const groups = useMemo(() => groupByDay(transactions), [transactions]);
   const order = useMemo(() => groups.flatMap((g) => g.items.map((t) => t.id)), [groups]);
+  /** transaction id → index of its day */
+  const groupOf = useMemo(() => new Map(groups.flatMap((g, i) => g.items.map((t) => [t.id, i] as const))), [groups]);
   const byId = useMemo(() => new Map(transactions.map((t) => [t.id, t])), [transactions]);
   const banks = useMemo(
     () => [...new Set([...DEFAULT_BANKS, ...transactions.map((t) => t.bank).filter(Boolean)])],
@@ -39,10 +46,45 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
   const { update } = useUpdateTransaction();
   const { remove } = useRemoveTransaction();
 
-  // Latest values for the stable callbacks below (rows are memoised on `actions`).
-  const latest = useRef({ update, remove, order });
+  // Virtual list: only the days near the screen are in the DOM. The page itself scrolls,
+  // so the list measures where it starts on the page (scrollMargin).
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
+  // after every render, as anything above the list may have changed height; the setter bails out when nothing moved
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    latest.current = { update, remove, order };
+    const top = (listRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
+    setScrollMargin((cur) => (Math.abs(cur - top) < 1 ? cur : top));
+  });
+  useEffect(() => {
+    const onResize = () => {
+      const top = (listRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
+      setScrollMargin((cur) => (Math.abs(cur - top) < 1 ? cur : top));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  // the day being edited or focused stays rendered even off screen, so typing and focus survive scrolling
+  const activeId = editing?.id ?? focusedId;
+  const pinned = activeId === null ? undefined : groupOf.get(activeId);
+  // no React Compiler here; the memoised actions read the virtualizer through `latest`, never a stale copy
+  // oxlint-disable-next-line react/incompatible-library
+  const virtualizer = useWindowVirtualizer({
+    count: groups.length,
+    estimateSize: (i) => DAY_HEAD + (groups[i]?.items.length ?? 0) * ROW + DAY_GAP,
+    getItemKey: (i) => groups[i]?.date ?? i,
+    overscan: 4,
+    scrollMargin,
+    rangeExtractor: (range) => {
+      const base = defaultRangeExtractor(range);
+      return pinned === undefined || base.includes(pinned) ? base : [...base, pinned].toSorted((a, b) => a - b);
+    },
+  });
+
+  // Latest values for the stable callbacks below (rows are memoised on `actions`).
+  const latest = useRef({ update, remove, order, groupOf, virtualizer });
+  useLayoutEffect(() => {
+    latest.current = { update, remove, order, groupOf, virtualizer };
   });
 
   const actions = useMemo(() => {
@@ -53,9 +95,25 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
     };
     const focusRow = (id: number) => {
       setFocusedId(id);
-      requestAnimationFrame(() =>
-        containerRef.current?.querySelector<HTMLElement>(`[data-tx-id="${id}"]`)?.focus({ preventScroll: false }),
-      );
+      const find = () => containerRef.current?.querySelector<HTMLElement>(`[data-tx-id="${id}"]`);
+      requestAnimationFrame(() => {
+        const el = find();
+        if (el) {
+          el.focus({ preventScroll: false });
+          return;
+        }
+        // its day is not rendered yet: scroll there, then focus once it is
+        const gi = latest.current.groupOf.get(id);
+        if (gi === undefined) return;
+        latest.current.virtualizer.scrollToIndex(gi, { align: 'auto' });
+        let tries = 0;
+        const retry = () => {
+          const e = find();
+          if (e) e.focus({ preventScroll: false });
+          else if (tries++ < 10) requestAnimationFrame(retry);
+        };
+        requestAnimationFrame(retry);
+      });
     };
     const a: TxRowActions & { focusRow(id: number): void; neighbour: typeof neighbour } = {
       neighbour,
@@ -125,13 +183,23 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
           banks={banks}
         />
       )}
-      <div ref={containerRef} onKeyDown={onKeyDown} className="flex flex-col gap-5">
+      <div ref={containerRef} onKeyDown={onKeyDown}>
         {groups.length === 0 &&
           (empty ?? (
           <p className="rounded-[18px] bg-card px-4 py-8 text-center text-sm text-muted-foreground">Žádné transakce.</p>
           ))}
-        {groups.map((g) => (
-          <section key={g.date} aria-label={dayLabel(g.date)}>
+        <div ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
+        {virtualizer.getVirtualItems().map((v) => {
+          const g = groups[v.index]!;
+          return (
+          <section
+            key={v.key}
+            data-index={v.index}
+            ref={virtualizer.measureElement}
+            aria-label={dayLabel(g.date)}
+            className={cn('absolute inset-x-0 top-0', v.index < groups.length - 1 && 'pb-5')}
+            style={{ transform: `translateY(${v.start - virtualizer.options.scrollMargin}px)` }}
+          >
             <header className="mb-1.5 flex items-baseline justify-between px-4 text-[12px] font-medium text-muted-foreground">
               <span>{dayLabel(g.date)}</span>
               <span className={cn('tabular-nums', g.total > 0 && 'text-green')}>{dayTotal(g.total)}</span>
@@ -151,7 +219,9 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
               ))}
             </div>
           </section>
-        ))}
+          );
+        })}
+        </div>
       </div>
     </div>
   );
