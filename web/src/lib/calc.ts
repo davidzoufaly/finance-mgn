@@ -212,6 +212,12 @@ export const quarterSnapshot = (snaps: Snapshot[], year: number, quarter: number
     })
     .at(-1);
 
+/** Net worth "as of the end of `year`": the latest snapshot closing a quarter of that year or earlier. */
+export const yearEndSnapshot = (snaps: Snapshot[], year: number): Snapshot | undefined =>
+  sortedSnapshots(snaps)
+    .filter((s) => snapshotPeriod(s).year <= year)
+    .at(-1);
+
 export interface Growth {
   /** start-of-year assets (snapshot closing Q4 of previous year) */
   start: number;
@@ -591,7 +597,7 @@ export const overview = (state: FinanceState, today: Date): Overview => {
       topOverYtdRel: closed ? pickMax(rows, (r) => r.ytdPR) : undefined,
       topUnderYtdAbs: closed ? pickMax(rows, (r) => planSoFar(r, closed) - r.ytd) : undefined,
     },
-    netWorth: snapshotTotals(sortedSnapshots(state.snapshots).at(-1)),
+    netWorth: snapshotTotals(yearEndSnapshot(state.snapshots, year)),
     monthly: MONTHS.map((month, i) => {
       const e = exp.total.months[i] ?? 0;
       const n = inc.total.months[i] ?? 0;

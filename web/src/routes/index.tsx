@@ -5,17 +5,8 @@ import { Section } from '../components/shell/Section';
 import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
 import { useFinance } from '../lib/api';
-import {
-  type CategoryPick,
-  closedMonths,
-  type FlowKpis,
-  MONTHS,
-  MONTHS_SHORT,
-  overview,
-  quarterSnapshot,
-  snapshotTotals,
-} from '../lib/calc';
-import { fczk, fk, fpct, signed } from '../lib/format';
+import { type CategoryPick, closedMonths, type FlowKpis, MONTHS, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
+import { fczk, fk, fpct, signed, fdate } from '../lib/format';
 import { cn } from '../lib/utils';
 import { useToday, useYear } from '../lib/year';
 
@@ -158,6 +149,8 @@ function OverviewPage() {
   const savedTone = savedMonth ? ratioTone(savedMonth.savedRatio / s.goal, true) : 'neutral';
 
   const growthTone = ratioTone(g.ytdVsPlanYtd, true);
+  // the year picker moves net worth to that year's last snapshot
+  const netWorthDate = yearEndSnapshot(state.snapshots, year)?.date;
 
   return (
     <div>
@@ -165,7 +158,10 @@ function OverviewPage() {
 
       {/* hero: net worth and its growth vs. the growth goal */}
       <section aria-label="Čisté jmění" className="mb-6 text-center">
-        <p className="text-[13px] text-muted-foreground">Čisté jmění</p>
+        <p className="text-[13px] text-muted-foreground">
+          Čisté jmění
+          {netWorthDate && <span className="tabular-nums"> · stav k {fdate(netWorthDate)}</span>}
+        </p>
         <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{czk(o.netWorth.netWorth)}</p>
         <p className={cn('text-[13px] tabular-nums', toneClass[growthTone])}>
           {Number.isFinite(g.ytd) ? `Růst letos ${signed(czk(g.ytd), g.ytd)}` : 'Růst letos —'}

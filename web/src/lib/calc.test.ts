@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals } from './calc';
+import { budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -110,6 +110,18 @@ describe('budget', () => {
     expect(b.saveGoalWithLand).toBeCloseTo((100 * 0.5 - 2) / 100);
     expect(b.cutExpensesBy).toBeCloseTo(100 * 0.5 - (87 + 2));
     expect(b.yearlyGrowthGoal).toBeCloseTo(250);
+  });
+});
+
+describe('year-end snapshot', () => {
+  it('picks the snapshot closing the year (1.1. closes Q4 of the year before)', () => {
+    expect(yearEndSnapshot(state.snapshots, 2025)?.id).toBe(2);
+    expect(yearEndSnapshot(state.snapshots, 2026)?.id).toBe(4);
+    expect(yearEndSnapshot(state.snapshots, 2024)).toBeUndefined();
+  });
+  it('overview shows net worth at the end of the selected year', () => {
+    expect(overview({ ...state, year: 2025 }, may).netWorth.netWorth).toBeCloseTo(1050);
+    expect(overview(state, may).netWorth.netWorth).toBeCloseTo(1190);
   });
 });
 
