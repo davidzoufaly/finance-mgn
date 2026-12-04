@@ -36,7 +36,8 @@ export interface TxRowProps {
   tabbable?: boolean;
   editing?: RowField | null;
   actions?: TxRowActions;
-  banksListId?: string;
+  /** banks offered in the bank dropdown */
+  banks?: string[];
 }
 
 const NOOP: TxRowActions = { focus() {}, start() {}, done() {}, tab() {}, save() {}, remove() {} };
@@ -56,7 +57,7 @@ export const TxRow = memo(function TxRow({
   tabbable = focused,
   editing = null,
   actions = NOOP,
-  banksListId,
+  banks,
 }: TxRowProps) {
   const isInvestment = tx.kind === 'investment';
   const cat = tx.categoryId ? categories.find((c) => c.id === tx.categoryId) : undefined;
@@ -132,7 +133,7 @@ export const TxRow = memo(function TxRow({
             type="text"
             label="Banka"
             value={tx.bank}
-            list={banksListId}
+            options={banks}
             display={<span className="capitalize">{tx.bank || '—'}</span>}
             className="text-[12px]"
            

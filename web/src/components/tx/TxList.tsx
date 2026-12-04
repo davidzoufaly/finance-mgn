@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Category, Transaction, TransactionInput } from '../../../shared/types';
 import { useRemoveTransaction, useUpdateTransaction } from '@/lib/api';
 import { fczk } from '@/lib/format';
@@ -32,7 +32,6 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
     () => [...new Set([...DEFAULT_BANKS, ...transactions.map((t) => t.bank).filter(Boolean)])],
     [transactions],
   );
-  const banksListId = useId();
 
   const [focusedId, setFocusedId] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ id: number; field: RowField } | null>(null);
@@ -118,17 +117,12 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
 
   return (
     <div>
-      <datalist id={banksListId}>
-        {banks.map((b) => (
-          <option key={b} value={b} />
-        ))}
-      </datalist>
       {showQuickAdd && (
         <QuickAdd
           key={`${defaults?.kind ?? ''}|${defaults?.categoryId ?? ''}`}
           categories={categories}
           defaults={defaults}
-          banksListId={banksListId}
+          banks={banks}
         />
       )}
       <div ref={containerRef} onKeyDown={onKeyDown} className="flex flex-col gap-5">
@@ -152,7 +146,7 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
                   tabbable={tabbableId === t.id}
                   editing={editing?.id === t.id ? editing.field : null}
                   actions={actions}
-                  banksListId={banksListId}
+                  banks={banks}
                 />
               ))}
             </div>

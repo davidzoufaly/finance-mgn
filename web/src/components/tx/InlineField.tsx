@@ -15,6 +15,8 @@ export interface InlineFieldProps {
   inputClassName?: string;
   /** id of a <datalist> with suggestions (text fields). */
   list?: string;
+  /** Fixed choices: edits with a dropdown that always shows all of them (picking commits). */
+  options?: string[];
   /** Controlled mode: the parent decides which single field is editing. Omit for local state. */
   editing?: boolean;
   onStart?(): void;
@@ -69,14 +71,25 @@ function Editor({
   className,
   inputClassName,
   list,
+  options,
   end,
 }: InlineFieldProps & { end(reason: DoneReason): void }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
   const settled = useRef(false);
   const ref = useRef<HTMLInputElement>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
+    if (selectRef.current) {
+      selectRef.current.focus();
+      try {
+        selectRef.current.showPicker?.(); // open the list straight away
+      } catch {
+        // no user gesture (e.g. focus moved by code): it just stays focused
+      }
+      return;
+    }
     const el = ref.current;
     if (!el) return;
     el.focus();
@@ -95,7 +108,7 @@ function Editor({
     end(reason);
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement | HTMLSelectElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -116,6 +129,39 @@ function Editor({
   // footprint, so editing never resizes the row or the column (no table "jump"). Numbers grow to
   // the left from their right edge, text to the right; the error shows as a bubble below.
   const right = type === 'amount';
+  if (options) {
+    const choices = options.includes(value) ? options : [value, ...options];
+    return (
+      <span className={cn('relative inline-grid min-w-0 max-w-full align-baseline', className)}>
+        <span aria-hidden className="invisible col-start-1 row-start-1 truncate">
+          {display}
+        </span>
+        <select
+          ref={selectRef}
+          aria-label={label}
+          value={draft}
+          onChange={(e) => {
+            const v = e.target.value;
+            setDraft(v);
+            const err = v === value ? null : onCommit(v);
+            setError(err);
+            if (err === null) finish('enter');
+          }}
+          onKeyDown={onKeyDown}
+          onBlur={() => {
+            if (!settled.current) finish('blur');
+          }}
+          className="absolute top-1/2 -left-1.5 z-30 h-[1.6em] w-[max(calc(100%+0.75rem),6rem)] -translate-y-1/2 rounded-md bg-raised px-1 text-inherit shadow-[0_0_0_2px_var(--color-blue)] outline-none [color-scheme:dark]"
+        >
+          {choices.map((o) => (
+            <option key={o} value={o}>
+              {o || '—'}
+            </option>
+          ))}
+        </select>
+      </span>
+    );
+  }
   return (
     <span className={cn('relative inline-grid min-w-0 max-w-full align-baseline', className)}>
       <span aria-hidden className="invisible col-start-1 row-start-1 truncate">

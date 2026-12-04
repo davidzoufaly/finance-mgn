@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { CategoryIcon } from './CategoryIcon';
 import { CategoryPicker } from './CategoryPicker';
 
-export const DEFAULT_BANKS = ['fio', 'air', 'uni', 'revolut', 'cash'];
+export const DEFAULT_BANKS = ['fio', 'air', 'rev', 'uni', 'kb', 'cash'];
 const KINDS: [TransactionKind, string][] = [
   ['expense', 'Výdaj'],
   ['income', 'Příjem'],
@@ -33,11 +33,12 @@ const fieldCls =
 export interface QuickAddProps {
   categories: Category[];
   defaults?: Partial<TransactionInput>;
-  banksListId?: string;
+  /** banks offered in the bank dropdown */
+  banks?: string[];
 }
 
 /** Always-visible add row. Enter adds and clears; kind, date and bank stay. */
-export function QuickAdd({ categories, defaults, banksListId }: QuickAddProps) {
+export function QuickAdd({ categories, defaults, banks = DEFAULT_BANKS }: QuickAddProps) {
   const { add } = useAddTransaction();
   const [kind, setKind] = useState<TransactionKind>(defaults?.kind ?? 'expense');
   const [description, setDescription] = useState('');
@@ -162,14 +163,14 @@ export function QuickAdd({ categories, defaults, banksListId }: QuickAddProps) {
           value={date}
           onChange={(e) => setDate(e.target.value)}
         />
-        <input
-          aria-label="Banka"
-          placeholder="Banka"
-          list={banksListId}
-          className={cn(fieldCls, 'w-24')}
-          value={bank}
-          onChange={(e) => setBank(e.target.value)}
-        />
+        {/* a real dropdown: a <datalist> only offers what matches the current text, so "fio" hid the rest */}
+        <select aria-label="Banka" className={cn(fieldCls, 'w-24 px-2')} value={bank} onChange={(e) => setBank(e.target.value)}>
+          {(banks.includes(bank) ? banks : [bank, ...banks]).map((b) => (
+            <option key={b} value={b}>
+              {b}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           disabled={busy}
