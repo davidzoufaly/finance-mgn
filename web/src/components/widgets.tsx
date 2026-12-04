@@ -1,3 +1,5 @@
+import { Link } from '@tanstack/react-router';
+import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InlineField } from '@/components/tx/InlineField';
 import { DASH, fpct } from '@/lib/format';
@@ -62,6 +64,40 @@ export interface Kpi {
   sub?: ReactNode;
   /** colours the whole cell, like the sheet's conditional formatting */
   tone?: Tone;
+  /** click-through to the expenses plan table: a category id to jump to, or true for the table itself */
+  expensesRow?: string | true;
+}
+
+function KpiTile({ c }: { c: Kpi }) {
+  const body = (
+    <>
+      <div className="flex items-start gap-1 text-[11px] leading-tight text-muted-foreground">
+        <span className="flex-1">{c.label}</span>
+        {c.expensesRow && <ArrowUpRight aria-hidden className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" />}
+      </div>
+      <div className="min-w-0">
+        <div
+          className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+          title={typeof c.value === 'string' ? c.value : undefined}
+        >
+          {c.value}
+        </div>
+        {c.sub && <div className="truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</div>}
+      </div>
+    </>
+  );
+  const cls = 'flex min-w-0 flex-col justify-between gap-1 rounded-[14px] bg-card px-3 py-2.5';
+  if (!c.expensesRow) return <div className={cls}>{body}</div>;
+  return (
+    <Link
+      to="/vydaje"
+      search={(prev) => ({ ...prev, tab: 'plan', row: c.expensesRow === true ? undefined : c.expensesRow })}
+      title="Otevřít ve Výdajích"
+      className={cn(cls, 'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none')}
+    >
+      {body}
+    </Link>
+  );
 }
 
 /** A group of KPI tiles (Wallet cards). Tiles wrap to fit; spacer cells (`null`) are dropped. */
@@ -70,18 +106,7 @@ export function KpiStrip({ cells }: { cells: (Kpi | null)[] }) {
     <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
       {cells.map((c) =>
         c ? (
-          <div key={c.label} className="flex min-w-0 flex-col justify-between gap-1 rounded-[14px] bg-card px-3 py-2.5">
-            <div className="text-[11px] leading-tight text-muted-foreground">{c.label}</div>
-            <div className="min-w-0">
-              <div
-                className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
-                title={typeof c.value === 'string' ? c.value : undefined}
-              >
-                {c.value}
-              </div>
-              {c.sub && <div className="truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</div>}
-            </div>
-          </div>
+          <KpiTile key={c.label} c={c} />
         ) : null,
       )}
     </div>

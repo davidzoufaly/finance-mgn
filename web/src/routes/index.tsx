@@ -73,6 +73,7 @@ const pickCell = (label: string, p: CategoryPick | undefined, fmt: (n: number) =
   label,
   value: p ? `${p.row.category.id} - ${p.row.category.name}` : '—',
   sub: p ? fmt(p.value) : undefined,
+  expensesRow: p?.row.category.id,
 });
 
 const signTone = (n: number): Tone => (!Number.isFinite(n) ? 'neutral' : n >= 0 ? 'good' : 'bad');
@@ -380,8 +381,8 @@ function OverviewPage() {
         >
           <KpiStrip
             cells={[
-              { label: 'Počet kat. přes budget YTD', value: Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—' },
-              { label: 'Počet kat. přes budget QTD', value: Number.isFinite(b.overCountQtd) ? b.overCountQtd : '—' },
+              { label: 'Počet kat. přes budget YTD', value: Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—', expensesRow: true },
+              { label: 'Počet kat. přes budget QTD', value: Number.isFinite(b.overCountQtd) ? b.overCountQtd : '—', expensesRow: true },
               pickCell('Top kat. přes budget QTD ABS', b.topOverQtdAbs, fk),
               pickCell('Top kat. přes budget QTD REL', b.topOverQtdRel, fpct),
               pickCell('Top kat. přes budget YTD ABS', b.topOverYtdAbs, fk),

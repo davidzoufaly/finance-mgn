@@ -315,7 +315,7 @@ export function SpendingView({ kind }: { kind: Kind }) {
         aria-label="Plán a realita"
         className="mt-6 scroll-mt-16"
       >
-        <PlanReality kind={kind} title="Plán a realita po měsících a čtvrtletích" />
+        <PlanReality kind={kind} title="Plán a realita po měsících a čtvrtletích" revealRow={search.row} />
       </section>
     </div>
   );

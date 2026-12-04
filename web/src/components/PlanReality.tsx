@@ -28,7 +28,16 @@ const YTD_REAL = 'sticky right-[4.75rem] z-10 w-[4.75rem] min-w-[4.75rem]';
 const YTD_PR = 'sticky right-0 z-10 w-[4.75rem] min-w-[4.75rem]';
 const YTD_EDGE = 'border-l border-separator shadow-[-8px_0_10px_-8px_rgba(0,0,0,0.7)]';
 
-export function PlanReality({ kind, title }: { kind: CategoryKind; title: string }) {
+export function PlanReality({
+  kind,
+  title,
+  revealRow,
+}: {
+  kind: CategoryKind;
+  title: string;
+  /** a category a link wants to show: its folded parent opens */
+  revealRow?: string;
+}) {
   const year = useYear();
   const state = useFinance(year);
   const now = useToday();
@@ -71,6 +80,15 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
     saveCollapsed(n);
   };
   const toggleAllParents = () => saveCollapsed(allCollapsed ? new Set() : new Set(parentIds));
+  const revealParent = revealRow ? state.categories.find((c) => c.id === revealRow)?.parentId : undefined;
+  const [revealed, setRevealed] = useState<string | undefined>(undefined);
+  if (revealParent && revealed !== revealRow && collapsed.has(revealParent)) {
+    // adjust state during render (React's recommended pattern) so the row exists before the scroll
+    setRevealed(revealRow);
+    const n = new Set(collapsed);
+    n.delete(revealParent);
+    setCollapsed(n);
+  }
 
   const allOpen = Q.every((_, qi) => openQ.has(qi));
   const toggleAll = () => setOpenQ(allOpen ? new Set() : new Set(Q.map((_, qi) => qi)));
