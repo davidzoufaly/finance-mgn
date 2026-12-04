@@ -54,6 +54,7 @@ const settingsFor = (year: number, categories: Category[]): Settings => {
     landCategoryId: own.landCategoryId ?? land,
     disposableIncomeIds: own.disposableIncomeIds ?? s.disposableIncomeIds,
     accountCategoryIds: own.accountCategoryIds ?? [],
+    initialExpensePlan: own.initialExpensePlan,
   };
 };
 
@@ -160,11 +161,18 @@ app.put('/settings', async (c) => {
     own.disposableIncomeIds = b.disposableIncomeIds;
   if (Array.isArray(b.accountCategoryIds) && b.accountCategoryIds.join() !== (current.accountCategoryIds ?? []).join())
     own.accountCategoryIds = b.accountCategoryIds;
+  if (
+    typeof b.initialExpensePlan === 'number' &&
+    Number.isFinite(b.initialExpensePlan) &&
+    b.initialExpensePlan !== current.initialExpensePlan
+  )
+    own.initialExpensePlan = b.initialExpensePlan;
   repo.saveSettings({
     ...b,
     landCategoryId: stored.landCategoryId,
     disposableIncomeIds: stored.disposableIncomeIds,
     accountCategoryIds: undefined,
+    initialExpensePlan: undefined,
     byYear: { ...stored.byYear, [String(year)]: own },
   });
   return c.json({ ok: true });

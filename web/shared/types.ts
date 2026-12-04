@@ -78,9 +78,11 @@ export interface Settings {
    * Per-year choices of which categories play a role (ids differ between years).
    * Server-side storage; clients get `landCategoryId` / `disposableIncomeIds` already resolved for the year.
    */
-  byYear?: Record<string, { landCategoryId?: string; disposableIncomeIds?: string[]; accountCategoryIds?: string[] }>;
+  byYear?: Record<string, { landCategoryId?: string; disposableIncomeIds?: string[]; accountCategoryIds?: string[]; initialExpensePlan?: number }>;
   /** expense categories paid from the bills account (per year; resolved by the server, default []) */
   accountCategoryIds?: string[];
+  /** original yearly expense plan total, k (per year; undefined = not saved) */
+  initialExpensePlan?: number;
 }
 
 export interface AllocationItem {
