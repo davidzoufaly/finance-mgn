@@ -259,9 +259,6 @@ function AssetsPage() {
           </ChartBox>
 
           <div className="flex flex-wrap items-center gap-2 pt-4">
-            <Button size="sm" onClick={newSnapshot}>
-              <Plus /> Nový snapshot
-            </Button>
             <NativeSelect
               aria-label="Snapshot"
               className="w-auto"
@@ -274,6 +271,9 @@ function AssetsPage() {
                 </option>
               ))}
             </NativeSelect>
+            <Button size="sm" onClick={newSnapshot}>
+              <Plus /> Nový snapshot
+            </Button>
             {selected && (
               <>
                 <Button variant="ghost" size="sm" onClick={() => setEditing({ ...selected })}>
