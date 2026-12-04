@@ -206,7 +206,7 @@ export function GroupedBars({
         color: { domain: series },
         scales: {
           // stacked columns stay slim; grouped ones keep their room for side-by-side bars
-          x: { scale: () => scaleBand().padding(stacked ? 0.85 : 0.25) },
+          x: { scale: () => scaleBand().padding(stacked ? 0.7 : 0.25) },
           y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
         },
         tooltip: tipAllSeries(rows, series, (r) => kczk(r.value)),
