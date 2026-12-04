@@ -39,8 +39,10 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur">
       <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
-        <Link to="/" className="text-sm font-semibold">
-          My Finance
+        {/* Kicott = "Kindness Compounds", a nod to Warren Buffett */}
+        <Link to="/" className="group flex items-baseline gap-2" title="Kindness Compounds">
+          <span className="text-sm font-semibold">Kicott</span>
+          <span className="hidden text-[11px] text-muted-foreground lg:inline">Kindness Compounds</span>
         </Link>
         <nav className="flex flex-wrap justify-center gap-1">
           {NAV.map((n) => (

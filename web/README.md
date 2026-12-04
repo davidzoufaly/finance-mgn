@@ -1,4 +1,6 @@
-# Finance (web)
+# Kicott (web)
+
+*Kindness Compounds*, a personal finance app, named as a nod to Warren Buffett.
 
 Local app that replaces the "My Finance" Google Sheet. React 19 + Vite + Tailwind 4 + shadcn/ui (Radix primitives) + sonner (toasts) + lucide icons + TanStack Router/Query/Charts, Hono API, SQLite (`node:sqlite`, Node 22.5+).
 
