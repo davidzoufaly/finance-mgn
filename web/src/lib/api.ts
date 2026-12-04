@@ -57,7 +57,8 @@ export const useSaveSnapshot = () =>
   );
 export const useDeleteSnapshot = () => useMut((id: number) => call('DELETE', `/snapshots/${id}`));
 
-export const useSaveSettings = () => useMut((s: Settings) => call('PUT', '/settings', s));
+export const useSaveSettings = () =>
+  useMut(({ year, ...s }: Settings & { year: number }) => call('PUT', `/settings?year=${year}`, s));
 
 const UNDO_MS = 6000;
 

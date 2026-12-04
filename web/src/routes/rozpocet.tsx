@@ -1,11 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { ChevronRight } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import type { Settings } from '../../shared/types.ts';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { EditableNumber, Panel, Tile } from '../components/widgets';
-import { useFinance, useSaveSettings } from '../lib/api';
+import { useFinance, useSavePlan, useSaveSettings } from '../lib/api';
 import { budget, planVsReality } from '../lib/calc';
 import { fk, fk0, fpct, signed } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
@@ -66,7 +68,20 @@ function BudgetPage() {
     return budget(exp, inc, state.snapshots, year, s, now);
   }, [state, year, s, now]);
 
-  const set = (patch: Partial<Settings>) => saveSettings.mutate({ ...s, ...patch });
+  const savePlan = useSavePlan();
+  const set = (patch: Partial<Settings>) => saveSettings.mutate({ ...s, ...patch, year });
+  const toggleDisposable = (id: string) =>
+    set({
+      disposableIncomeIds: s.disposableIncomeIds.includes(id)
+        ? s.disposableIncomeIds.filter((x) => x !== id)
+        : [...s.disposableIncomeIds, id],
+    });
+  /** monthly plan in thousands → the year's plan (income has one value for all three scenarios) */
+  const setIncomeMonthly = (categoryId: string, monthly: number) => {
+    const y = monthly * 12;
+    savePlan.mutate({ year, categoryId, realistic: y, negative: y, positive: y });
+  };
+  const landOptions = state.categories.filter((c) => c.kind === 'expense' && c.parentId === null);
   const allocSum = Object.values(s.allocation).reduce((a, x) => a + x, 0);
 
   return (
@@ -87,6 +102,26 @@ function BudgetPage() {
             label="Cíl ušetřit měsíčně (bez pozemku)"
             value={pctEdit(s.saveGoal, (n) => set({ saveGoal: n }), 'Cíl ušetřit')}
             extra={`teď ${fpct(b.savePctNoLand)}`}
+          />
+          <Row
+            label="Kategorie pozemku"
+            hint="nepočítá se do cíle ušetřit"
+            value={
+              <NativeSelect
+                aria-label="Kategorie pozemku"
+                className="h-8 w-44 text-right text-sm"
+                value={s.landCategoryId}
+                onChange={(e) => set({ landCategoryId: e.target.value })}
+              >
+                <option value="">— žádná —</option>
+                {landOptions.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.id} · {c.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            }
+            extra={`${fk(b.landM)} / měsíc`}
           />
           <Row label="Cíl šetření s výdaji na pozemek" value={fpct(b.saveGoalWithLand)} />
           <Row
@@ -168,34 +203,59 @@ function BudgetPage() {
           />
         </Panel>
 
-        <Panel title="Příjmy měsíčně" aside="plán / 12">
-          {b.incomeMonthly.map((x) => (
-            <Row
-              simple
-              key={x.category.id}
-              label={
-                <>
-                  {x.category.name}
-                  {s.disposableIncomeIds.includes(x.category.id) && (
-                    <span className="ml-2 rounded-full bg-green/15 px-1.5 py-0.5 text-[10px] font-medium text-green">disp.</span>
-                  )}
-                </>
-              }
-              value={fk(x.value)}
-            />
-          ))}
+        <Panel title="Příjmy měsíčně" aside="plán / 12 · klikni na číslo nebo „disp.“">
+          {b.incomeMonthly.map((x) => {
+            const on = s.disposableIncomeIds.includes(x.category.id);
+            return (
+              <Row
+                simple
+                key={x.category.id}
+                label={
+                  <>
+                    {x.category.name}
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      title={on ? 'Počítá se do disponibilních příjmů' : 'Nepočítá se do disponibilních příjmů'}
+                      onClick={() => toggleDisposable(x.category.id)}
+                      className={cn(
+                        'ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                        on ? 'bg-green/15 text-green' : 'bg-raised text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      disp.
+                    </button>
+                  </>
+                }
+                value={
+                  <EditableNumber
+                    label={`${x.category.name} měsíčně`}
+                    value={x.value}
+                    format={fk}
+                    onSave={(n) => setIncomeMonthly(x.category.id, n)}
+                    className="text-foreground"
+                  />
+                }
+              />
+            );
+          })}
         </Panel>
 
-        <Panel title="Výdaje měsíčně" aside="plán / 12">
+        <Panel title="Výdaje měsíčně" aside="plán / 12 · upravit v plánu výdajů">
           {b.expenseMonthly.map((x) => (
             <Row
               simple
               key={x.category.id}
               label={
-                <>
-                  <span className="mr-2 text-muted-foreground">{x.category.id}</span>
+                <Link
+                  to="/vydaje"
+                  search={(prev) => ({ ...prev, tab: 'plan' })}
+                  className="group inline-flex items-center gap-1 hover:text-blue"
+                >
+                  <span className="mr-1 text-muted-foreground">{x.category.id}</span>
                   {x.category.name}
-                </>
+                  <ChevronRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </Link>
               }
               value={fk(x.value)}
             />

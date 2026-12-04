@@ -40,12 +40,19 @@ const parseTransaction = (b: Partial<TransactionInput>): TransactionInput => {
  * latest year; a year without such a category simply has no land category.
  */
 const settingsFor = (year: number, categories: Category[]): Settings => {
-  const s = repo.getSettings();
+  const { byYear, ...s } = repo.getSettings();
+  const own = byYear?.[String(year)] ?? {};
   const latest = repo.categoryYears().at(-1);
-  if (latest === undefined || latest === year) return s;
-  const name = repo.listCategories(latest).find((x) => x.id === s.landCategoryId)?.name.toLowerCase();
-  const here = name ? categories.find((x) => x.kind === 'expense' && x.name.toLowerCase() === name) : undefined;
-  return { ...s, landCategoryId: here?.id ?? '' };
+  let land = s.landCategoryId;
+  if (latest !== undefined && latest !== year) {
+    const name = repo.listCategories(latest).find((x) => x.id === s.landCategoryId)?.name.toLowerCase();
+    land = (name ? categories.find((x) => x.kind === 'expense' && x.name.toLowerCase() === name) : undefined)?.id ?? '';
+  }
+  return {
+    ...s,
+    landCategoryId: own.landCategoryId ?? land,
+    disposableIncomeIds: own.disposableIncomeIds ?? s.disposableIncomeIds,
+  };
 };
 
 app.get('/state', (c) => {
@@ -137,10 +144,22 @@ app.delete('/snapshots/:id', (c) => {
 
 // settings
 app.put('/settings', async (c) => {
-  // category references in settings are per-year-resolved on read; never overwrite them from a client
+  // Category references are per year: the client sends them resolved for `?year=`; store changes
+  // as that year's override and keep the global defaults untouched.
+  const year = Number(c.req.query('year')) || new Date().getFullYear();
   const stored = repo.getSettings();
   const b = (await c.req.json()) as Settings;
-  repo.saveSettings({ ...b, landCategoryId: stored.landCategoryId, disposableIncomeIds: stored.disposableIncomeIds });
+  const current = settingsFor(year, repo.listCategories(year));
+  const own = { ...stored.byYear?.[String(year)] };
+  if (b.landCategoryId !== undefined && b.landCategoryId !== current.landCategoryId) own.landCategoryId = b.landCategoryId;
+  if (b.disposableIncomeIds && b.disposableIncomeIds.join() !== current.disposableIncomeIds.join())
+    own.disposableIncomeIds = b.disposableIncomeIds;
+  repo.saveSettings({
+    ...b,
+    landCategoryId: stored.landCategoryId,
+    disposableIncomeIds: stored.disposableIncomeIds,
+    byYear: { ...stored.byYear, [String(year)]: own },
+  });
   return c.json({ ok: true });
 });
 

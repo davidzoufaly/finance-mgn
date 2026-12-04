@@ -71,6 +71,11 @@ export interface Settings {
   quitDate: string;
   allocation: { cash: number; btc: number; gold: number; etf: number; stocks: number };
   assetTargets: { gold: number; btc: number; cash: number };
+  /**
+   * Per-year choices of which categories play a role (ids differ between years).
+   * Server-side storage; clients get `landCategoryId` / `disposableIncomeIds` already resolved for the year.
+   */
+  byYear?: Record<string, { landCategoryId?: string; disposableIncomeIds?: string[] }>;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
