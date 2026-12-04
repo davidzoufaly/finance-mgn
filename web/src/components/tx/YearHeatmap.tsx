@@ -51,6 +51,12 @@ export function YearHeatmap({
   );
   const inc = useMemo(() => yearHeat(transactions, year, 'income'), [transactions, year]);
   const incByDate = useMemo(() => new Map(inc.weeks.flat().flatMap((c) => (c ? [[c.date, c] as const] : []))), [inc]);
+  // "Vše": investments are a purple dot on their days (and a line in the month strip), not a third colour
+  const inv = useMemo(() => (kind === 'both' ? yearHeat(transactions, year, 'investment') : null), [transactions, year, kind]);
+  const invByDate = useMemo(
+    () => new Map((inv?.weeks.flat() ?? []).flatMap((c) => (c?.count ? [[c.date, c] as const] : []))),
+    [inv],
+  );
 
   // month label above the first week that holds the 1st of that month
   const monthStarts = exp.weeks.map((w) => {
@@ -91,6 +97,10 @@ export function YearHeatmap({
                 <span className="size-[10px] rounded-[3px]" style={fill('both', 0, 4)} />
                 výdaje
               </span>
+              <span className="flex items-center gap-1">
+                <span className="size-[6px] rounded-full bg-purple" />
+                investice
+              </span>
             </span>
           )}
           <span className="flex items-center gap-1">
@@ -121,6 +131,7 @@ export function YearHeatmap({
               key={wi}
               week={w}
               incomeOf={(date) => incByDate.get(date)}
+              investmentOf={(date) => invByDate.get(date)}
               label={monthStarts[wi] ?? null}
               kind={kind}
               month={month}
@@ -135,6 +146,7 @@ export function YearHeatmap({
       <div className="mt-3 grid grid-cols-6 gap-1.5 sm:grid-cols-12">
         {exp.months.map((e, i) => {
           const n = inc.months[i]!;
+          const v = inv?.months[i];
           const solid = kind === 'both' ? 0 : kind === 'income' ? n.level : e.level;
           const lines =
             kind === 'both'
@@ -145,7 +157,7 @@ export function YearHeatmap({
               key={e.month}
               type="button"
               aria-pressed={month === e.month}
-              title={`${MONTHS[e.month - 1]} · příjmy ${fczk(n.total)} · výdaje ${fczk(e.total)}`}
+              title={`${MONTHS[e.month - 1]} · příjmy ${fczk(n.total)} · výdaje ${fczk(e.total)}${v?.total ? ` · investice ${fczk(v.total)}` : ''}`}
               onClick={() => pick(e.month)}
               className={cn(
                 'rounded-lg px-1.5 py-1 text-left transition-[box-shadow] duration-150 ease-out',
@@ -172,6 +184,12 @@ export function YearHeatmap({
                   {l}
                 </span>
               ))}
+              {v?.total ? (
+                <span className="flex items-center gap-1 text-xs font-medium text-white tabular-nums [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+                  <span aria-hidden className="size-[6px] shrink-0 rounded-full bg-purple" />
+                  {thousands(v.total)}
+                </span>
+              ) : null}
             </button>
           );
         })}
@@ -183,6 +201,7 @@ export function YearHeatmap({
 function WeekColumn({
   week,
   incomeOf,
+  investmentOf,
   label,
   kind,
   month,
@@ -192,6 +211,8 @@ function WeekColumn({
   /** the expense heat's week; the income cell of a day comes from `incomeOf` */
   week: (HeatCell | null)[];
   incomeOf: (date: string) => HeatCell | undefined;
+  /** "Vše": a day's investments, shown as a dot */
+  investmentOf?: (date: string) => HeatCell | undefined;
   label: number | null;
   kind: HeatKind;
   month?: number;
@@ -208,11 +229,13 @@ function WeekColumn({
       {week.map((c, i) => {
         if (!c) return <span key={`x${i}`} className="aspect-square w-full" />;
         const n = incomeOf(c.date);
+        const v = investmentOf?.(c.date);
         const parts = [
           (kind === 'income' || kind === 'both') && n?.count ? `příjmy ${fczk(n.total)} (${n.count} ${plural(n.count)})` : '',
           kind !== 'income' && c.count
             ? `${kind === 'investment' ? 'investice' : 'výdaje'} ${fczk(c.total)} (${c.count} ${plural(c.count)})`
             : '',
+          v ? `investice ${fczk(v.total)} (${v.count} ${plural(v.count)})` : '',
         ].filter(Boolean);
         return (
           <button
@@ -228,7 +251,14 @@ function WeekColumn({
               day === c.date && 'z-10 shadow-[0_0_0_2px_var(--color-blue)] hover:ring-0',
             )}
             style={fill(kind, n?.level ?? 0, c.level)}
-          />
+          >
+            {v && (
+              <span
+                aria-hidden
+                className="absolute top-1/2 left-1/2 size-[5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-purple shadow-[0_0_0_1.5px_var(--color-card)]"
+              />
+            )}
+          </button>
         );
       })}
     </>
