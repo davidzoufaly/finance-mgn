@@ -203,7 +203,7 @@ function OverviewPage() {
         </p>
         <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{czk(o.netWorth.netWorth)}</p>
         <p className={cn('text-[13px] tabular-nums', toneClass[growthTone])}>
-          {Number.isFinite(g.ytd) ? `Růst letos ${signed(czk(g.ytd), g.ytd)}` : 'Růst letos —'}
+          {Number.isFinite(g.ytd) ? `YTD ${signed(czk(g.ytd), g.ytd)}` : 'YTD —'}
           {' · '}
           {fpct(g.ytdVsPlanYtd)} plánu YTD
         </p>
