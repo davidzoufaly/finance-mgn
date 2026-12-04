@@ -290,7 +290,6 @@ function AssetsPage() {
                   label: fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion',
                   value: fastest ? spanText(fastest.days) : '—',
                   sub: fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined,
-                  tone: fastest ? 'good' : 'neutral',
                   },
                   {
                   label: slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion',
