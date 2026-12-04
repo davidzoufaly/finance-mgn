@@ -60,8 +60,6 @@ function PlanTrackBox({
           {Number.isFinite(st.ratio) ? fpct(st.ratio) : '—'}
         </span>{' '}
         <span className="text-muted-foreground">plánu YTD</span>
-        <span className="text-muted-foreground"> · {st.rest.label} </span>
-        <span className="font-medium">{fk(st.rest.value)}</span>
       </p>
       <Lines rows={rows} series={[PLAN, ACTUAL]} label={title} height={170} />
     </ChartBox>
