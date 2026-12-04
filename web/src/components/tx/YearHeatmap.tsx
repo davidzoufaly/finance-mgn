@@ -19,6 +19,11 @@ const fill = (kind: HeatKind, inc: Level, exp: Level): CSSProperties =>
     ? { background: `linear-gradient(135deg, ${tone('income', inc)} 0 50%, ${tone('expense', exp)} 50% 100%)` }
     : { background: tone(kind, kind === 'income' ? inc : exp) };
 
+/** Month tiles carry text: the same colours under a dark veil, so white numbers stay readable. */
+const monthFill = (kind: HeatKind, inc: Level, exp: Level): CSSProperties => ({
+  background: `linear-gradient(rgb(0 0 0 / 0.38), rgb(0 0 0 / 0.38)), ${fill(kind, inc, exp).background}`,
+});
+
 const DAY_LABELS = ['Po', '', 'St', '', 'Pá', '', ''];
 
 /** Hover box drawn like the charts' tooltip (.ts-chart-tooltip): title, then swatch · label · value rows. */
@@ -220,7 +225,6 @@ export function YearHeatmap({
         {exp.months.map((e, i) => {
           const n = inc.months[i]!;
           const v = inv?.months[i];
-          const solid = kind === 'both' ? 0 : kind === 'income' ? n.level : e.level;
           const lines =
             kind === 'both'
               ? [n.total ? `+${thousands(n.total)}` : '—', e.total ? `−${thousands(e.total)}` : '—']
@@ -240,12 +244,12 @@ export function YearHeatmap({
                 'rounded-lg px-1.5 py-1 text-left transition-[box-shadow] duration-150 ease-out',
                 month === e.month && 'shadow-[0_0_0_2px_var(--color-blue)]',
               )}
-              style={fill(kind, n.level, e.level)}
+              style={monthFill(kind, n.level, e.level)}
             >
               <span
                 className={cn(
                   'block text-[10.5px]',
-                  kind === 'both' ? 'text-white/90 [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]' : solid >= 3 ? 'text-white/85' : 'text-muted-foreground',
+                  'text-white/75',
                 )}
               >
                 {MONTHS_SHORT[e.month - 1]}
@@ -255,14 +259,14 @@ export function YearHeatmap({
                   key={li}
                   className={cn(
                     'block text-xs font-medium tabular-nums',
-                    kind === 'both' ? 'text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]' : solid >= 3 && 'text-white',
+                    'text-white',
                   )}
                 >
                   {l}
                 </span>
               ))}
               {v?.total ? (
-                <span className="flex items-center gap-1 text-xs font-medium text-white tabular-nums [text-shadow:0_1px_2px_rgb(0_0_0/0.6)]">
+                <span className="flex items-center gap-1 text-xs font-medium text-white tabular-nums">
                   <span aria-hidden className="size-[6px] shrink-0 rounded-full bg-purple" />
                   {thousands(v.total)}
                 </span>
