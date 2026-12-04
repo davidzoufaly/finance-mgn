@@ -35,7 +35,8 @@ export function ChartBox({
   children: ReactNode;
 }) {
   return (
-    <div className="chart min-w-0 rounded-[18px] bg-card p-4">
+    // fills its grid cell; the chart sits vertically centred under the title/legend row
+    <div className="chart flex h-full min-w-0 flex-col rounded-[18px] bg-card p-4">
       {(title || legend || actions) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
@@ -48,7 +49,7 @@ export function ChartBox({
           {actions && <span className="ml-auto">{actions}</span>}
         </div>
       )}
-      {children}
+      <div className="flex min-w-0 flex-1 flex-col justify-center">{children}</div>
     </div>
   );
 }
