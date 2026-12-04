@@ -1,6 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight, CircleHelp, X } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef } from 'react';
 import type { Transaction } from '../../../shared/types';
 import { PlanReality } from '@/components/PlanReality';
 import { PageHeader } from '@/components/shell/PageHeader';
@@ -61,7 +61,11 @@ export function SpendingView({ kind }: { kind: Kind }) {
   const setSearch = (patch: Partial<SpendingSearch>) =>
     void navigate({ to: PATHS[kind], search: (s) => ({ ...s, ...patch }), replace: true });
 
-  const tab = search.tab ?? 'prehled';
+  // `?tab=plan` (old links, Rozpočet) jumps straight to the table
+  const tableRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (search.tab === 'plan') tableRef.current?.scrollIntoView({ block: 'start' });
+  }, [search.tab]);
   const thisYear = today.getFullYear();
   // Open on the latest month that has any data of this kind; a year without data falls back to the calendar.
   const latestWithData = state.transactions.reduce(
@@ -113,22 +117,16 @@ export function SpendingView({ kind }: { kind: Kind }) {
       <PageHeader
         title={TITLES[kind]}
         actions={
-          <Tabs value={tab} onValueChange={(v) => setSearch({ tab: v === 'plan' ? 'plan' : undefined })}>
-            <TabsList>
-              <TabsTrigger value="prehled" className="px-3">
-                Přehled
-              </TabsTrigger>
-              <TabsTrigger value="plan" className="px-3">
-                Plán
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <button
+            type="button"
+            onClick={() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="rounded-full bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
+          >
+            Tabulka po měsících ↓
+          </button>
         }
       />
 
-      {tab === 'plan' ? (
-        <PlanReality kind={kind} title="Plán a realita" />
-      ) : (
         <>
           <div className="mb-6 flex items-center justify-center gap-2">
             <Tabs
@@ -251,7 +249,18 @@ export function SpendingView({ kind }: { kind: Kind }) {
             </section>
           )}
         </>
-      )}
+
+      {/* the month table is wider than the page column: let it use the whole window */}
+      <section
+        ref={tableRef}
+        aria-labelledby="pr-table"
+        className="relative left-1/2 mt-10 w-[calc(100vw-2rem)] max-w-[1800px] -translate-x-1/2 scroll-mt-16"
+      >
+        <h2 id="pr-table" className="mb-3 text-lg font-semibold tracking-tight">
+          Plán a realita po měsících a čtvrtletích
+        </h2>
+        <PlanReality kind={kind} title="Plán a realita" />
+      </section>
     </div>
   );
 }

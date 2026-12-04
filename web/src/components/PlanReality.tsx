@@ -26,7 +26,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
   const state = useFinance(year);
   const now = useToday();
   const table = useMemo(() => planVsReality(state, kind, now), [state, kind, now]);
-  const [view, setView] = useState<View>('quarters');
+  const [view, setView] = useState<View>('months');
   const savePlan = useSavePlan();
   const copyPlans = useCopyPlans();
   const higherIsBetter = kind === 'income';
