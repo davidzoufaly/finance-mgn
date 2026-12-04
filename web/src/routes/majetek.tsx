@@ -229,21 +229,6 @@ function AssetsPage() {
             </Button>
             {selected && (
               <>
-                <span className="ml-1 text-sm text-muted-foreground">datum</span>
-                <InlineField
-                  key={selected.id}
-                  value={selected.date}
-                  display={<span className="tabular-nums">{fdate(selected.date)}</span>}
-                  type="date"
-                  label="Datum snapshotu"
-                  tabbable
-                  className="text-sm"
-                  onCommit={(raw) => {
-                    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Neplatné datum.';
-                    if (raw !== selected.date) saveSelected({ date: raw, label: periodLabel({ date: raw }) });
-                    return null;
-                  }}
-                />
                 <Button
                   variant="ghost"
                   size="sm"
