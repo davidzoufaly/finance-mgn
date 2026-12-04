@@ -6,7 +6,7 @@ import { scaleLinear } from '@tanstack/charts/scales/linear';
 import { scalePoint } from '@tanstack/charts/scales/point';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { type ReactNode, useMemo } from 'react';
-import { fk0 } from '../lib/format';
+import { fk, fk0, fpct } from '../lib/format';
 
 export interface SeriesRow {
   x: string;
@@ -42,8 +42,68 @@ export function ChartBox({ title, legend, children }: { title?: string; legend?:
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 type Fmt = (v: number) => string;
 
+/** Chart values are thousands of CZK: tooltips say so in words, e.g. "93,4 tis. Kč". */
+export const kczk: Fmt = (v) => `${fk(v)} tis. Kč`;
+
+interface TipPoint {
+  datum: unknown;
+  yValue: unknown;
+  color: string;
+  groupLabel: string;
+}
+/**
+ * Human-readable tooltip: a title (the month, quarter or bar name) and one row per series,
+ * instead of the library's raw "x / y" pairs.
+ */
+const tip = (
+  title: (d: Record<string, unknown>) => string,
+  row: (d: Record<string, unknown>, p: TipPoint) => { label: string; value: string },
+) => ({
+  use: tooltip,
+  content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
+    const first = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
+    return {
+      title: first ? title(first.datum as Record<string, unknown>) : '',
+      rows: points.map((p) => ({ ...row(p.datum as Record<string, unknown>, p), color: p.color, active: p === ctx.primaryPoint })),
+    };
+  },
+});
+const num = (v: unknown) => (typeof v === 'number' ? v : Number(v));
+
+/**
+ * Tooltip listing every series at the hovered x (month / quarter), like a table row:
+ * "Led · Výdaje 93,4 tis. Kč · Příjmy 140,9 tis. Kč …". Colours follow the chart's series order.
+ */
+const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], value: (r: SeriesRow) => string) => ({
+  use: tooltip,
+  content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
+    const hovered = ((ctx.primaryPoint ?? points[0]) as TipPoint | undefined)?.datum as SeriesRow | undefined;
+    if (!hovered) return { rows: [] };
+    const here = all.filter((r) => r.x === hovered.x && Number.isFinite(r.value));
+    return {
+      title: hovered.x,
+      rows: series.flatMap((name, i) => {
+        const r = here.find((h) => h.series === name);
+        return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})`, active: name === hovered.series }] : [];
+      }),
+    };
+  },
+});
+
 /** Horizontal bars, one series (sheet: "Výdaje Q1..Q4"). */
-export function HBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]; label: string; height?: number; format?: Fmt }) {
+export function HBars({
+  rows,
+  label,
+  height = 150,
+  format = fk0,
+  tipFormat = kczk,
+}: {
+  rows: Bar[];
+  label: string;
+  height?: number;
+  format?: Fmt;
+  tipFormat?: Fmt;
+}) {
   const definition = useMemo(() => {
     const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
     return defineChart({
@@ -52,14 +112,29 @@ export function HBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]
         y: { scale: () => scaleBand().padding(0.25) },
         x: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
       },
-      tooltip,
+      tooltip: tip(
+        (d) => String(d.label),
+        (d) => ({ label: label, value: tipFormat(num(d.value)) }),
+      ),
     });
-  }, [rows, format]);
+  }, [rows, format, tipFormat, label]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
 /** Vertical bars, one series (sheet: "plán / plán YTD / YTD"). */
-export function VBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]; label: string; height?: number; format?: Fmt }) {
+export function VBars({
+  rows,
+  label,
+  height = 150,
+  format = fk0,
+  tipFormat = kczk,
+}: {
+  rows: Bar[];
+  label: string;
+  height?: number;
+  format?: Fmt;
+  tipFormat?: Fmt;
+}) {
   const definition = useMemo(() => {
     const data = rows.map((r) => ({ ...r, value: finite(r.value) }));
     return defineChart({
@@ -68,9 +143,12 @@ export function VBars({ rows, label, height = 150, format = fk0 }: { rows: Bar[]
         x: { scale: () => scaleBand().padding(0.3) },
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
       },
-      tooltip,
+      tooltip: tip(
+        (d) => String(d.label),
+        (d) => ({ label: label, value: tipFormat(num(d.value)) }),
+      ),
     });
-  }, [rows, format]);
+  }, [rows, format, tipFormat, label]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
@@ -105,7 +183,7 @@ export function GroupedBars({
           x: { scale: () => scaleBand().padding(0.25) },
           y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
         },
-        tooltip,
+        tooltip: tipAllSeries(rows, series, (r) => kczk(r.value)),
       }),
     [rows, series, stacked],
   );
@@ -128,6 +206,7 @@ export function Lines({
   format = fk0,
   ratio,
   labels = false,
+  tipFormat = kczk,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -137,6 +216,7 @@ export function Lines({
   ratio?: { series: string; rows: readonly SeriesRow[] };
   /** print each point's value next to it */
   labels?: boolean;
+  tipFormat?: Fmt;
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
@@ -186,9 +266,13 @@ export function Lines({
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
         ...(ratio ? { ratio: { channel: 'y', side: 'right', scale: scaleLinear, nice: true, axis: { ticks: { format: pctTick } } } } : {}),
       },
-      tooltip,
+      tooltip: tipAllSeries(
+        ratio ? [...rows, ...ratio.rows] : rows,
+        ratio ? [...series, ratio.series] : series,
+        (r) => (ratio && r.series === ratio.series ? fpct(r.value) : tipFormat(r.value)),
+      ),
     });
-  }, [rows, series, format, ratio, labels]);
+  }, [rows, series, format, ratio, labels, tipFormat]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
@@ -207,7 +291,13 @@ export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string;
       ],
       scales: { x: null, y: null },
       color: { domain: data.map((r) => r.label) },
-      tooltip,
+      tooltip: tip(
+        (d) => String(d.label),
+        (d) => {
+          const total = data.reduce((a, r) => a + r.value, 0);
+          return { label: 'hodnota', value: `${kczk(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}` };
+        },
+      ),
     });
   }, [rows]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;

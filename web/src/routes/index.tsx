@@ -231,7 +231,7 @@ function OverviewPage() {
               <VBars rows={exp.plan} label="Výdaje plán vs YTD" />
             </ChartBox>
             <ChartBox title="Vůči plánu">
-              <VBars rows={exp.ratios} label="Výdaje vůči plánu" format={pctAxis} />
+              <VBars rows={exp.ratios} label="Výdaje vůči plánu" format={pctAxis} tipFormat={fpct} />
             </ChartBox>
           </ChartGrid>
         </Section>
