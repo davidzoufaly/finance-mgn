@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 interface MonthBarsProps {
   /** 12 monthly totals, CZK */
   months: number[];
-  /** 1–12, or null when no month is selected (Rok) */
-  selected: number | null;
+  /** highlighted months (1–12): one month, a quarter's three, or none (Rok) */
+  selected: number[];
   onSelect: (month: number) => void;
   /** bar area height in px */
   height?: number;
@@ -20,7 +20,7 @@ export function MonthBars({ months, selected, onSelect, height = 110 }: MonthBar
       <div className="flex items-end gap-1.5 sm:gap-2" style={{ height }}>
         {months.map((v, i) => {
           const m = i + 1;
-          const on = m === selected;
+          const on = selected.includes(m);
           const h = max > 0 ? (Math.max(v, 0) / max) * 100 : 0;
           return (
             <button
@@ -47,7 +47,7 @@ export function MonthBars({ months, selected, onSelect, height = 110 }: MonthBar
         {MONTHS_SHORT.map((s, i) => (
           <span
             key={s}
-            className={cn('flex-1 text-center text-[10.5px]', i + 1 === selected ? 'text-orange' : 'text-[#6e6e73]')}
+            className={cn('flex-1 text-center text-[10.5px]', selected.includes(i + 1) ? 'text-orange' : 'text-[#6e6e73]')}
           >
             {s.toLowerCase()}
           </span>

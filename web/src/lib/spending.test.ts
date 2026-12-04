@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Transaction } from '../../shared/types.ts';
 import { closedMonths, planVsReality } from './calc';
-import { spendingFor, uncategorized } from './spending';
+import { monthInPeriod, spendingFor, uncategorized } from './spending';
 
 const tx = (id: number, kind: Transaction['kind'], categoryId: string | null, amount: number, date: string): Transaction => ({
   id,
@@ -168,6 +168,34 @@ describe('spendingFor', () => {
   it('never counts investments or income', () => {
     const s = spendingFor(table, { kind: 'year' }, closed);
     expect(s.total).toBeCloseTo(36_000);
+  });
+});
+
+describe('quarter period', () => {
+  const q1 = spendingFor(table, { kind: 'quarter', quarter: 1 }, closed);
+
+  it('total equals planVsReality quarter total', () => {
+    expect(q1.total).toBeCloseTo(36_000);
+    expect(q1.total).toBeCloseTo(table.total.quarters[0]! * 1000);
+  });
+
+  it('plan is a quarter of the year plan', () => {
+    expect(line(q1.lines, 'B')!.plan).toBeCloseTo(60_000);
+  });
+
+  it('compares against the quarter plan, like the sheet', () => {
+    expect(q1.compare).toBeCloseTo(36_000 / 105_000 - 1);
+    expect(q1.compareLabel).toBe('vs. plán čtvrtletí');
+  });
+
+  it('a quarter not yet started has nothing to compare', () => {
+    expect(spendingFor(table, { kind: 'quarter', quarter: 2 }, closed).compare).toBeNaN();
+  });
+
+  it('uncategorized and monthInPeriod respect the quarter', () => {
+    expect(uncategorized(base.transactions, 'expense', { kind: 'quarter', quarter: 1 }).map((t) => t.id)).toEqual([5]);
+    expect(uncategorized(base.transactions, 'expense', { kind: 'quarter', quarter: 2 })).toEqual([]);
+    expect([1, 3, 4, 12].map((m) => monthInPeriod(m, { kind: 'quarter', quarter: 1 }))).toEqual([true, true, false, false]);
   });
 });
 

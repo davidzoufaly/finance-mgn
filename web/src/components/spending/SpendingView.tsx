@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useFinance } from '@/lib/api';
 import { closedMonths, MONTHS, planVsReality } from '@/lib/calc';
 import { fczk, fpct, signed } from '@/lib/format';
-import { type Period, type SpendLine, spendingFor, uncategorized } from '@/lib/spending';
+import { monthInPeriod, type Period, type SpendLine, spendingFor, uncategorized } from '@/lib/spending';
 import { cn } from '@/lib/utils';
 import { useToday, useYear } from '@/lib/year';
 import { CategoryList, UNCATEGORIZED } from './CategoryList';
@@ -21,18 +21,21 @@ type Kind = 'expense' | 'income';
 
 export interface SpendingSearch {
   tab?: 'prehled' | 'plan';
-  period?: 'month' | 'year';
+  period?: 'month' | 'quarter' | 'year';
   month?: number;
+  quarter?: number;
   cat?: string;
 }
 
 /** Shared `validateSearch` for /vydaje and /prijmy. */
 export const validateSpendingSearch = (s: Record<string, unknown>): SpendingSearch => {
   const m = Number(s.month);
+  const q = Number(s.quarter);
   return {
     tab: s.tab === 'plan' || s.tab === 'prehled' ? s.tab : undefined,
-    period: s.period === 'year' || s.period === 'month' ? s.period : undefined,
+    period: s.period === 'year' || s.period === 'month' || s.period === 'quarter' ? s.period : undefined,
     month: Number.isInteger(m) && m >= 1 && m <= 12 ? m : undefined,
+    quarter: Number.isInteger(q) && q >= 1 && q <= 4 ? q : undefined,
     cat: typeof s.cat === 'string' && s.cat ? s.cat : undefined,
   };
 };
@@ -40,8 +43,7 @@ export const validateSpendingSearch = (s: Record<string, unknown>): SpendingSear
 const TITLES: Record<Kind, string> = { expense: 'Výdaje', income: 'Příjmy' };
 const PATHS = { expense: '/vydaje', income: '/prijmy' } as const;
 
-const inPeriod = (t: Transaction, period: Period) =>
-  period.kind === 'year' || Number(t.date.slice(5, 7)) === period.month;
+const inPeriod = (t: Transaction, period: Period) => monthInPeriod(Number(t.date.slice(5, 7)), period);
 
 const findLine = (lines: SpendLine[], id: string): SpendLine | undefined => {
   for (const l of lines) {
@@ -75,9 +77,15 @@ export function SpendingView({ kind }: { kind: Kind }) {
   const defaultMonth =
     latestWithData || (year < thisYear ? 12 : year > thisYear ? 1 : today.getMonth() + 1);
   const month = search.month ?? defaultMonth;
+  const quarter = search.quarter ?? Math.ceil(month / 3);
   const period = useMemo<Period>(
-    () => (search.period === 'year' ? { kind: 'year' } : { kind: 'month', month }),
-    [search.period, month],
+    () =>
+      search.period === 'year'
+        ? { kind: 'year' }
+        : search.period === 'quarter'
+          ? { kind: 'quarter', quarter }
+          : { kind: 'month', month },
+    [search.period, month, quarter],
   );
 
   const table = useMemo(() => planVsReality(state, kind, today), [state, kind, today]);
@@ -98,12 +106,16 @@ export function SpendingView({ kind }: { kind: Kind }) {
     });
   }, [cat, uncat, state.transactions, kind, period, catById]);
 
-  // The month in progress is only partly booked: show its compare neutrally ("zatím …"), and "—" while still empty.
-  const inProgress = year === thisYear && period.kind === 'month' && month === closed + 1;
+  // The month/quarter in progress is only partly booked: show its compare neutrally ("zatím …"), and "—" while still empty.
+  const inProgress =
+    year === thisYear &&
+    ((period.kind === 'month' && month === closed + 1) ||
+      (period.kind === 'quarter' && closed < quarter * 3 && closed >= (quarter - 1) * 3));
   const compare = inProgress && spending.total === 0 ? Number.NaN : spending.compare;
   const good = !inProgress && (kind === 'expense' ? compare < 0 : compare > 0);
   const bad = !inProgress && (kind === 'expense' ? compare > 0 : compare < 0);
-  const heroLabel = period.kind === 'month' ? `${MONTHS[month - 1]} ${year}` : `Rok ${year}`;
+  const heroLabel =
+    period.kind === 'month' ? `${MONTHS[month - 1]} ${year}` : period.kind === 'quarter' ? `Q${quarter} ${year}` : `Rok ${year}`;
 
   const pickedLine = cat && cat !== UNCATEGORIZED ? findLine(spending.lines, cat) : undefined;
   const pickedName = cat === UNCATEGORIZED ? 'Nezařazeno' : (pickedLine?.name ?? catById.get(cat ?? '')?.name ?? cat);
@@ -134,17 +146,44 @@ export function SpendingView({ kind }: { kind: Kind }) {
               <div className="flex items-center gap-2">
                 <Tabs
                   value={period.kind}
-                  onValueChange={(v) => setSearch({ period: v === 'year' ? 'year' : undefined, cat: undefined })}
+                  onValueChange={(v) =>
+                    setSearch({
+                      period: v === 'year' ? 'year' : v === 'quarter' ? 'quarter' : undefined,
+                      quarter: v === 'quarter' ? Math.ceil(month / 3) : undefined,
+                      cat: undefined,
+                    })
+                  }
                 >
                   <TabsList aria-label="Období">
                     <TabsTrigger value="month" className="px-3">
                       Měsíc
+                    </TabsTrigger>
+                    <TabsTrigger value="quarter" className="px-3">
+                      Čtvrtletí
                     </TabsTrigger>
                     <TabsTrigger value="year" className="px-3">
                       Rok
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
+                {period.kind === 'quarter' && (
+                  <div className="flex items-center gap-1">
+                    <ArrowButton
+                      label="Předchozí čtvrtletí"
+                      disabled={quarter <= 1}
+                      onClick={() => setSearch({ quarter: quarter - 1, cat: undefined })}
+                    >
+                      <ChevronLeft className="size-4" />
+                    </ArrowButton>
+                    <ArrowButton
+                      label="Další čtvrtletí"
+                      disabled={quarter >= 4}
+                      onClick={() => setSearch({ quarter: quarter + 1, cat: undefined })}
+                    >
+                      <ChevronRight className="size-4" />
+                    </ArrowButton>
+                  </div>
+                )}
                 {period.kind === 'month' && (
                   <div className="flex items-center gap-1">
                     <ArrowButton
@@ -183,8 +222,14 @@ export function SpendingView({ kind }: { kind: Kind }) {
               <MonthBars
                 height={44}
                 months={spending.months}
-                selected={period.kind === 'month' ? month : null}
-                onSelect={(m) => setSearch({ period: undefined, month: m, cat: undefined })}
+                selected={
+                  period.kind === 'month' ? [month] : period.kind === 'quarter' ? [1, 2, 3].map((i) => (quarter - 1) * 3 + i) : []
+                }
+                onSelect={(m) =>
+                  period.kind === 'quarter'
+                    ? setSearch({ quarter: Math.ceil(m / 3), cat: undefined })
+                    : setSearch({ period: undefined, month: m, quarter: undefined, cat: undefined })
+                }
               />
             </div>
             <div className="mt-3">
