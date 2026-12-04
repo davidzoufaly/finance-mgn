@@ -1,5 +1,5 @@
 import { ChevronDown, Plus } from 'lucide-react';
-import { type FormEvent, useRef, useState } from 'react';
+import { type ComponentProps, type FormEvent, useRef, useState } from 'react';
 import type { Category, TransactionInput, TransactionKind } from '../../../shared/types';
 import { useAddTransaction } from '@/lib/api';
 import { withField } from '@/lib/txEdit';
@@ -29,6 +29,16 @@ const lastBank = () => {
 
 const fieldCls =
   'h-9 min-w-0 rounded-[10px] bg-raised px-3 text-sm text-foreground outline-none transition-shadow duration-150 placeholder:text-muted-foreground focus:ring-2 focus:ring-blue [color-scheme:dark]';
+
+/** A select with the same chevron (size, colour, 8px from the edge) as the category picker, not the browser's arrow. */
+function Select({ width, className, ...props }: ComponentProps<'select'> & { width: string }) {
+  return (
+    <span className={cn('relative flex', width)}>
+      <select {...props} className={cn(fieldCls, 'w-full cursor-pointer appearance-none pr-7 pl-2', className)} />
+      <ChevronDown size={14} aria-hidden className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground" />
+    </span>
+  );
+}
 
 export interface QuickAddProps {
   categories: Category[];
@@ -100,18 +110,13 @@ export function QuickAdd({ categories, defaults, banks = DEFAULT_BANKS }: QuickA
     <form onSubmit={(e) => void submit(e)} className="mb-6 rounded-[18px] bg-card p-3" aria-label="Rychlé přidání">
       <div className="flex flex-wrap items-center gap-2">
         {/* kind as the first field of the row (was a pill switch above it) */}
-        <select
-          aria-label="Typ"
-          className={cn(fieldCls, 'w-28 cursor-pointer px-2 [color-scheme:dark]')}
-          value={kind}
-          onChange={(e) => switchKind(e.target.value as typeof kind)}
-        >
+        <Select aria-label="Typ" width="w-28" value={kind} onChange={(e) => switchKind(e.target.value as typeof kind)}>
           {KINDS.map(([k, label]) => (
             <option key={k} value={k}>
               {label}
             </option>
           ))}
-        </select>
+        </Select>
         <input
           ref={descRef}
           aria-label="Popis"
@@ -164,13 +169,13 @@ export function QuickAdd({ categories, defaults, banks = DEFAULT_BANKS }: QuickA
           onChange={(e) => setDate(e.target.value)}
         />
         {/* a real dropdown: a <datalist> only offers what matches the current text, so "fio" hid the rest */}
-        <select aria-label="Banka" className={cn(fieldCls, 'w-24 px-2')} value={bank} onChange={(e) => setBank(e.target.value)}>
+        <Select aria-label="Banka" width="w-24" value={bank} onChange={(e) => setBank(e.target.value)}>
           {(banks.includes(bank) ? banks : [bank, ...banks]).map((b) => (
             <option key={b} value={b}>
               {b}
             </option>
           ))}
-        </select>
+        </Select>
         <button
           type="submit"
           disabled={busy}
