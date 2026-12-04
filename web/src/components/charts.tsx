@@ -1,6 +1,6 @@
 import { barX, barY, defineChart, dot, group, lineY, ruleY, text } from '@tanstack/charts';
 import { crosshair } from '@tanstack/charts/crosshair';
-import { pie, polar, radialArc } from '@tanstack/charts/polar';
+import { pie, polar, radialArc, radialText } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
 import { scaleBand } from '@tanstack/charts/scales/band';
 import { scaleLinear } from '@tanstack/charts/scales/linear';
@@ -398,13 +398,35 @@ export function Lines({
 export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string; height?: number }) {
   const definition = useMemo(() => {
     const data = rows.filter((r) => r.value > 0);
+    const slices = pie(data, { value: 'value' });
     return defineChart({
       marks: [
         polar({
           inset: 4,
           radiusRatio: 0.9,
-          marks: [radialArc(pie(data, { value: 'value' }), { innerRadius: 0, color: 'label', key: 'label' })],
-          scales: { angle: null, radius: null },
+          marks: [
+            radialArc(slices, { innerRadius: 0, color: 'label', key: 'label' }),
+            // share in % inside each slice big enough to hold it
+            radialText(
+              slices.filter((d) => d.fraction >= 0.05),
+              {
+                angle: 'angle',
+                radius: () => 0.62,
+                text: (d) => `${Math.round(d.fraction * 100)} %`,
+                key: (d) => `pct|${d.label}`,
+                fill: '#fff',
+                fontSize: 11,
+                fontWeight: 600,
+                anchor: 'middle',
+                baseline: 'middle',
+              },
+            ),
+          ],
+          // pie slices carry their angles in radians; labels sit at 62 % of the radius
+          scales: {
+            angle: { scale: scaleLinear().domain([0, 2 * Math.PI]) },
+            radius: { scale: scaleLinear().domain([0, 1]) },
+          },
         }),
       ],
       scales: { x: null, y: null },
