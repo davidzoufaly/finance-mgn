@@ -257,7 +257,7 @@ function OverviewPage() {
       </div>
 
       <div className="space-y-8">
-        <Section note={UNIT} id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
+        <Section note={UNIT} id="prehled-vydaje" title="Výdaje">
           <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
           <ChartGrid>
             <ChartBox>
@@ -274,7 +274,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section note={UNIT} id="prehled-prijmy" title="Příjmy" summary={czk(o.incomes.ytd)}>
+        <Section note={UNIT} id="prehled-prijmy" title="Příjmy">
           <KpiStrip cells={flowCells('Příjmy', o.incomes, true)} />
           <ChartGrid>
             <ChartBox>
@@ -293,7 +293,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section note={UNIT} id="prehled-uspory" title="Úspory" summary={czk(s.savedYtd)}>
+        <Section note={UNIT} id="prehled-uspory" title="Úspory">
           <KpiStrip
             cells={[
               { label: 'Poměr utraceno QTD', value: fpct(s.spentRatioQtd) },
@@ -310,7 +310,7 @@ function OverviewPage() {
           />
         </Section>
 
-        <Section note={UNIT} id="prehled-investice" title="Investice" summary={czk(inv.ytd)}>
+        <Section note={UNIT} id="prehled-investice" title="Investice">
           <KpiStrip
             cells={[
               { label: 'Investice Plán', value: fk(inv.plan) },
@@ -329,7 +329,7 @@ function OverviewPage() {
           </ChartGrid>
         </Section>
 
-        <Section note={UNIT} id="prehled-majetek" title="Majetek" summary={czk(o.netWorth.netWorth)}>
+        <Section note={UNIT} id="prehled-majetek" title="Majetek">
           {/* two rows on the same auto-fill columns, so they line up: totals + growth vs. plan, then growth by period */}
           <KpiStrip
             cells={[
@@ -377,7 +377,6 @@ function OverviewPage() {
           note={UNIT}
           id="prehled-rozpocet"
           title="Rozpočet"
-          summary={Number.isFinite(b.overCountYtd) ? `${b.overCountYtd} nad plánem` : '—'}
         >
           <KpiStrip
             cells={[
