@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { allocationItems, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { accountMonthly, allocationItems, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import type { PRRow } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -233,5 +234,21 @@ describe('overview', () => {
   });
   it('returns NaN for QTD on the first month of a quarter', () => {
     expect(Number.isNaN(overview(state, july).savings.spentRatioQtd)).toBe(true);
+  });
+});
+
+const prRow = (id: string, monthlyPlan: number, isParent = false) =>
+  ({ category: { id }, isParent, monthlyPlan }) as unknown as PRRow;
+
+describe('accountMonthly', () => {
+  const row = prRow;
+  it('sums monthlyPlan of marked leaf rows', () => {
+    expect(accountMonthly([row('A1', 32.3), row('A2', 8), row('C1', 2.1)], ['A1', 'A2'])).toBeCloseTo(40.3);
+  });
+  it('skips parent rows and unknown ids', () => {
+    expect(accountMonthly([row('A', 40.3, true), row('A1', 32.3)], ['A', 'A1', 'ZZ'])).toBeCloseTo(32.3);
+  });
+  it('is 0 with no marks', () => {
+    expect(accountMonthly([row('A1', 32.3)], [])).toBe(0);
   });
 });

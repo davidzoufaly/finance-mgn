@@ -3,8 +3,8 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { InlineField } from '@/components/tx/InlineField';
 import { Fragment, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
-import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan } from '../lib/api';
-import { closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
+import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
+import { accountMonthly, closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
 import { fk, fpct } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
 import { Button } from '@/components/ui/button';
@@ -110,6 +110,15 @@ export function PlanReality({
 
   const t = table.total;
   const planCols = isExpense ? 4 : 2;
+  // expense categories paid from the bills account (per year); their /měs adds up to "Na účet měsíčně"
+  const saveSettings = useSaveSettings();
+  const marked = state.settings.accountCategoryIds ?? [];
+  const toggleAccount = (id: string) =>
+    saveSettings.mutate({
+      ...state.settings,
+      accountCategoryIds: marked.includes(id) ? marked.filter((x) => x !== id) : [...marked, id],
+      year,
+    });
 
   return (
     <div>
@@ -126,6 +135,7 @@ export function PlanReality({
               Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'text-green' : 'text-red') : '',
             ],
             ['Zbývá z plánu', fk(t.plan.realistic - t.ytd), ''],
+            ...(isExpense ? [['Na účet měsíčně', fk(accountMonthly(table.rows, marked)), '']] : []),
           ].map(([label, value, tone]) => (
             <div key={label} className="flex items-baseline gap-1.5">
               <dt>{label}</dt>
@@ -323,7 +333,26 @@ export function PlanReality({
                         </td>
                       </>
                     )}
-                    <td className="num px-1.5 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
+                    <td className="num px-1.5 py-1 text-muted-foreground">
+                      {isExpense && editable ? (
+                        <button
+                          type="button"
+                          aria-pressed={marked.includes(r.category.id)}
+                          aria-label={`Na účet: ${r.category.name}`}
+                          title={marked.includes(r.category.id) ? 'Platí se z účtu' : 'Neplatí se z účtu'}
+                          onClick={() => toggleAccount(r.category.id)}
+                          className={`inline-flex items-center gap-1.5 rounded px-0.5 tabular-nums transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue ${marked.includes(r.category.id) ? 'text-blue' : ''}`}
+                        >
+                          <span
+                            aria-hidden
+                            className={`size-1.5 rounded-full border ${marked.includes(r.category.id) ? 'border-blue bg-blue' : 'border-current opacity-0 group-hover:opacity-60'}`}
+                          />
+                          {fk(r.monthlyPlan)}
+                        </button>
+                      ) : (
+                        fk(r.monthlyPlan)
+                      )}
+                    </td>
                     {Q.map((q, qi) => (
                       <Fragment key={q}>
                         {isOpen(qi) &&

@@ -62,6 +62,11 @@ export interface PRRow {
   monthlyPlan: number;
 }
 
+/** Monthly plan to send to the bills account: sum of `monthlyPlan` of the marked leaf rows (k). */
+export function accountMonthly(rows: readonly PRRow[], ids: readonly string[]): number {
+  return rows.reduce((acc, r) => (!r.isParent && ids.includes(r.category.id) ? acc + r.monthlyPlan : acc), 0);
+}
+
 export interface PRTable {
   rows: PRRow[];
   total: PRRow;
