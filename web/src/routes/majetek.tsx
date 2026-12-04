@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Fragment, useMemo, useState } from 'react';
 import type { Snapshot, SnapshotItem } from '../../shared/types.ts';
-import { ChartBox, Lines, type SeriesRow } from '../components/charts';
+import { ChartBox, GroupedBars, Lines, type SeriesRow } from '../components/charts';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -132,6 +132,19 @@ function AssetsPage() {
         }),
     [sorted],
   );
+  // "Podle typu": one stacked column per period (its latest snapshot), pieces by asset type
+  const typeRows = useMemo<SeriesRow[]>(() => {
+    const latestPerPeriod = new Map<string, Snapshot>();
+    for (const s of sorted.toReversed()) latestPerPeriod.set(periodLabel(s), s);
+    return [...latestPerPeriod].flatMap(([x, s]) =>
+      snapshotTotals(s)
+        .byType.filter((b) => b.value > 0)
+        .toSorted((a, b) => a.value - b.value)
+        .map((b) => ({ x, series: b.type, value: b.value })),
+    );
+  }, [sorted]);
+  // colour order of the latest snapshot (biggest type first), as on the overview chart
+  const typeNames = useMemo(() => [...new Set(typeRows.toReversed().map((r) => r.series))], [typeRows]);
 
   // the sheet's asset blocks with subtotals, and its summary rows
   const groups = assetGroups(selected);
@@ -402,26 +415,9 @@ function AssetsPage() {
               </table>
             </Panel>
             <div className="space-y-2.5">
-              <Panel title="Podle typu" className="pb-3">
-                <div className="space-y-3 pt-1.5">
-                  {t.byType.map((b) => (
-                    <div key={b.type} className="text-sm">
-                      <div className="flex justify-between gap-3">
-                        <span>{b.type}</span>
-                        <span className="tabular-nums">
-                          {fk(b.value)} <span className="text-muted-foreground">· {fpct(b.value / t.assets)}</span>
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised">
-                        <div
-                          className="h-full rounded-full bg-green"
-                          style={{ width: `${Math.max(0, Math.min(100, (b.value / t.assets) * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </Panel>
+              <ChartBox title="Podle typu" legend={typeNames}>
+                <GroupedBars rows={typeRows} series={typeNames} label="Aktiva podle typu" height={220} stacked />
+              </ChartBox>
               <Panel title="Movitý majetek">
                 {/* biggest first; `i` stays the item's index in the snapshot for edits */}
                 {items
