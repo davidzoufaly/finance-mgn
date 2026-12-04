@@ -4,6 +4,7 @@ import type { Snapshot, SnapshotInput, SnapshotItem, SnapshotSection } from '../
 import { ChartBox, Lines, type SeriesRow } from '../components/charts';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { PageHeader } from '@/components/shell/PageHeader';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -48,6 +49,13 @@ function SummaryRow({ label, value, pct, pctLabel }: { label: string; value: str
       </td>
     </tr>
   );
+}
+
+interface SmallKpi {
+  label: string;
+  value: string;
+  sub?: string;
+  tone?: 'good' | 'neutral';
 }
 
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
@@ -264,43 +272,7 @@ function AssetsPage() {
         </Empty>
       ) : (
         <div className="space-y-2.5">
-          {milestones.length > 0 && (
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              <Tile
-                label="Průměrná doba na 1 mil."
-                value={Number.isFinite(avgDays) ? spanText(avgDays) : '—'}
-                sub={milestones.length > 1 ? `z ${milestones.length - 1} milionů (${milestones[0]!.million}.–${lastMs!.million}.)` : 'zatím jen jeden milion'}
-              />
-              <Tile
-                label={`Poslední milion (${lastMs!.million}.)`}
-                value={prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—'}
-                sub={`dosaženo ${fdate(lastMs!.date)}`}
-              />
-              <Tile
-                label={fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion'}
-                value={fastest ? spanText(fastest.days) : '—'}
-                sub={fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined}
-                tone={fastest ? 'good' : 'neutral'}
-              />
-              <Tile
-                label={slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion'}
-                value={slowest ? spanText(slowest.days) : '—'}
-                sub={slowest ? `${fdate(slowest.from)} → ${fdate(slowest.to)}` : undefined}
-              />
-            </div>
-          )}
-
-          <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
-            <Lines
-              rows={chartRows}
-              series={['Celkem', 'Aktiva', 'Likvidní']}
-              label="Vývoj čistého jmění"
-              height={320}
-              markers={millionMarkers}
-            />
-          </ChartBox>
-
-          <div className="flex flex-wrap items-center gap-2 pt-4">
+          <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               aria-label="Snapshot"
               className="w-auto"
@@ -358,6 +330,55 @@ function AssetsPage() {
               );
             })}
           </div>
+
+          <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
+            <Lines
+              rows={chartRows}
+              series={['Celkem', 'Aktiva', 'Likvidní']}
+              label="Vývoj čistého jmění"
+              height={320}
+              markers={millionMarkers}
+            />
+          </ChartBox>
+          {/* million milestones: a compact row under the chart */}
+          {milestones.length > 0 && (
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {(
+                [
+                  {
+                  label: 'Průměrná doba na 1 mil.',
+                  value: Number.isFinite(avgDays) ? spanText(avgDays) : '—',
+                  sub: milestones.length > 1 ? `z ${milestones.length - 1} milionů (${milestones[0]!.million}.–${lastMs!.million}.)` : 'zatím jen jeden milion',
+                  },
+                  {
+                  label: `Poslední milion (${lastMs!.million}.)`,
+                  value: prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—',
+                  sub: `dosaženo ${fdate(lastMs!.date)}`,
+                  },
+                  {
+                  label: fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion',
+                  value: fastest ? spanText(fastest.days) : '—',
+                  sub: fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined,
+                  tone: fastest ? 'good' : 'neutral',
+                  },
+                  {
+                  label: slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion',
+                  value: slowest ? spanText(slowest.days) : '—',
+                  sub: slowest ? `${fdate(slowest.from)} → ${fdate(slowest.to)}` : undefined,
+                  },
+                ] satisfies SmallKpi[]
+              ).map((k) => (
+                <div key={k.label} className="flex items-baseline gap-2 rounded-[14px] bg-card px-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[11px] text-muted-foreground">{k.label}</span>
+                    <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{k.sub}</span>
+                  </span>
+                  <span className={cn('shrink-0 text-[15px] font-semibold tabular-nums', k.tone === 'good' && 'text-green')}>{k.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
 
           <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
             <Panel title="Aktiva" aside={prev ? `změna vs ${fdate(prev.date)}` : undefined}>
