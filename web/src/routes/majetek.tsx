@@ -423,8 +423,12 @@ function AssetsPage() {
                 </div>
               </Panel>
               <Panel title="Movitý majetek">
-                {items.map((it, i) =>
-                  it.section !== 'property' ? null : (
+                {/* biggest first; `i` stays the item's index in the snapshot for edits */}
+                {items
+                  .map((it, i) => ({ it, i }))
+                  .filter(({ it }) => it.section === 'property')
+                  .toSorted((a, b) => b.it.value - a.it.value)
+                  .map(({ it, i }) => (
                     <div key={`${i}-${it.name}`} className="group flex items-center justify-between gap-3 border-b border-separator/60 py-1.5 text-sm">
                       <span className="flex min-w-0 items-center gap-1">
                         <InlineField
@@ -441,8 +445,7 @@ function AssetsPage() {
                         <EditableNumber label={`Hodnota ${it.name}`} value={it.value} format={fk} onSave={(n) => patchItem(i, { value: n })} />
                       </span>
                     </div>
-                  ),
-                )}
+                  ))}
                 <AddRow onClick={() => addItem('property', 'movitý')} />
               </Panel>
             </div>
