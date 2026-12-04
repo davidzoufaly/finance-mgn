@@ -214,7 +214,8 @@ function OverviewPage() {
             ratio={monthly.ratio}
             series={SAVINGS}
             label="Výdaje, příjmy, ušetřeno a poměr ušetřeno po měsících"
-            height={240}
+            height={300}
+            labels
           />
         </ChartBox>
       </div>

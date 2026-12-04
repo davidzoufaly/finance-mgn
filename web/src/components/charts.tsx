@@ -1,4 +1,4 @@
-import { barX, barY, defineChart, group, lineY } from '@tanstack/charts';
+import { barX, barY, defineChart, group, lineY, text } from '@tanstack/charts';
 import { pie, polar, radialArc } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
 import { scaleBand } from '@tanstack/charts/scales/band';
@@ -113,6 +113,8 @@ export function GroupedBars({
 }
 
 const pctTick = (v: number) => `${Math.round(v * 100)} %`;
+/** small value label just above a point, in the series' colour */
+const LABEL = { x: 'x', y: 'value', z: 'series', color: 'series', dy: -9, fontSize: 10, fontWeight: 500, anchor: 'middle' } as const;
 
 /**
  * Lines over ordered categories. `ratio` adds one more line on its own % axis on the right
@@ -125,6 +127,7 @@ export function Lines({
   height = 220,
   format = fk0,
   ratio,
+  labels = false,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -132,14 +135,50 @@ export function Lines({
   height?: number;
   format?: Fmt;
   ratio?: { series: string; rows: readonly SeriesRow[] };
+  /** print each point's value next to it */
+  labels?: boolean;
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
     const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points: true } as const;
+    // spread labels of one x apart: highest above its point, lowest below, the middle one toward the bigger gap
+    const ABOVE = -9;
+    const BELOW = 15;
+    const dyOf = new Map<string, number>();
+    for (const x of new Set(rows.map((r) => r.x))) {
+      const here = rows.filter((r) => r.x === x && Number.isFinite(r.value)).toSorted((a, b) => b.value - a.value);
+      here.forEach((r, i) => {
+        const top = here[0]!.value;
+        const bottom = here.at(-1)!.value;
+        const dy = i === 0 ? ABOVE : i === here.length - 1 ? BELOW : top - r.value > r.value - bottom ? ABOVE : BELOW;
+        dyOf.set(`${r.x}|${r.series}`, dy);
+      });
+    }
     return defineChart({
       marks: [
         lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
+        ...(labels
+          ? [
+              text(
+                rows.filter((r) => Number.isFinite(r.value)),
+                {
+                  ...LABEL,
+                  key: (d) => `t|${d.x}|${d.series}`,
+                  text: (d) => format(d.value),
+                  dy: (d) => dyOf.get(`${d.x}|${d.series}`) ?? ABOVE,
+                },
+              ),
+              ...(ratio
+                ? [
+                    text(
+                      ratio.rows.filter((r) => Number.isFinite(r.value)),
+                      { ...LABEL, key: (d) => `t|${d.x}|${d.series}`, text: (d) => pctTick(d.value), yScale: 'ratio', dy: BELOW },
+                    ),
+                  ]
+                : []),
+            ]
+          : []),
       ],
       color: { domain: ratio ? [...series, ratio.series] : series },
       scales: {
@@ -149,7 +188,7 @@ export function Lines({
       },
       tooltip,
     });
-  }, [rows, series, format, ratio]);
+  }, [rows, series, format, ratio, labels]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
