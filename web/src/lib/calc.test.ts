@@ -98,6 +98,7 @@ describe('snapshots & growth', () => {
     expect(g.quarters.slice(0, 2).map((x) => Math.round(x))).toEqual([100, 50]);
     expect(g.quartersDone).toBe(2);
     expect(g.ytdVsPlanYtd).toBeCloseTo(150 / 125);
+    expect(g.overPlanYtd).toBeCloseTo(150 - 125);
   });
 });
 

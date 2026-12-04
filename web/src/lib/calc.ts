@@ -339,6 +339,8 @@ export interface Growth {
   avgQ: number;
   ytdVsPlan: number;
   overPlan: number;
+  /** ytd − plan for the finished quarters */
+  overPlanYtd: number;
   ytdVsPlanYtd: number;
   yoy: number;
   latest: Snapshot | undefined;
@@ -377,6 +379,7 @@ export const growth = (snaps: Snapshot[], year: number, settings: Settings): Gro
     avgQ: doneValues.length ? sum(doneValues) / doneValues.length : Number.NaN,
     ytdVsPlan: div(ytd, plan),
     overPlan: ytd - plan,
+    overPlanYtd: ytd - (plan / 4) * done,
     ytdVsPlanYtd: div(ytd, (plan / 4) * done),
     yoy: lastYear ? div(latestAssets, snapshotTotals(lastYear).assets) - 1 : Number.NaN,
     latest,

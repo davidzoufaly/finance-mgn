@@ -341,6 +341,7 @@ function OverviewPage() {
               { label: 'Růst YTD / Plán', value: fpct(g.ytdVsPlan), tone: ratioTone(g.ytdVsPlan, true) },
               { label: 'Růst YTD - plán', value: fk(g.overPlan), tone: signTone(g.overPlan) },
               { label: 'Růst YTD/Plán YTD', value: fpct(g.ytdVsPlanYtd), tone: ratioTone(g.ytdVsPlanYtd, true) },
+              { label: 'Růst YTD - plán YTD', value: fk(g.overPlanYtd), tone: signTone(g.overPlanYtd) },
               { label: 'Růst Y/Y', value: fpct(g.yoy) },
             ]}
           />
