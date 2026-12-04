@@ -230,7 +230,7 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
           >
             <header className="mb-1.5 flex items-baseline justify-between px-4 text-[12px] font-medium text-muted-foreground">
               <span>{dayLabel(g.date)}</span>
-              <span className={cn('tabular-nums', g.total > 0 && 'text-green')}>{dayTotal(g.total)}</span>
+              <span className="tabular-nums">{dayTotal(g.total)}</span>
             </header>
             <div
               className={cn(

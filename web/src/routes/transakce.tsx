@@ -118,7 +118,7 @@ function TransactionsPage() {
         {rows.length} {rows.length >= 1 && rows.length <= 4 ? 'transakce' : 'transakcí'}
         {(kind === 'all' || kind === 'income') && (
           <>
-            {' · '}příjmy <span className="font-medium text-green">+{fczk(income)}</span>
+            {' · '}příjmy <span className="font-medium text-foreground">+{fczk(income)}</span>
           </>
         )}
         {(kind === 'all' || kind === 'expense') && (

@@ -147,7 +147,7 @@ export const TxRow = memo(function TxRow({
           type="amount"
           label="Částka"
           value={amountInput(tx.amount)}
-          display={<span className={cn('num', (tx.kind === 'income' || tx.amount < 0) && 'text-green')}>{signedAmount(tx)}</span>}
+          display={<span className="num">{signedAmount(tx)}</span>}
           className="items-end text-right text-[15px] font-semibold tabular-nums"
          
         />
