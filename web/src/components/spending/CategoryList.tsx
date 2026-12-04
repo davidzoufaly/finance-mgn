@@ -42,92 +42,91 @@ export function CategoryList({ lines, categories, kind, selected, onSelect, unca
     lines.length - shown.length + shown.reduce((n, l) => n + l.children.filter((c) => !visible(c)).length, 0);
 
   const toggle = (id: string) => (selected === id ? onSelect(undefined) : onSelect(id));
-  const clickParent = (line: SpendLine) => {
-    const open = selected !== line.id;
-    setExpanded((s) => {
-      const n = new Set(s);
-      if (open) n.add(line.id);
-      else n.delete(line.id);
-      return n;
-    });
-    toggle(line.id);
-  };
+
+  // tiles flow left to right; the sub-categories of the open parent get their own row underneath
+  const openParent = shown.find((l) => l.children.length > 0 && expanded.has(l.id));
+  const tile =
+    'flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors duration-150 ease-out hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none';
 
   return (
-    <ul className="-mx-2 flex flex-col">
-      {shown.length === 0 && (
-        <li className="px-2 py-3 text-sm text-muted-foreground">V tomto období zatím nic.</li>
-      )}
-      {shown.map((l) => {
-        const isOpen = l.children.length > 0 && expanded.has(l.id);
-        return (
+    <div>
+      <ul className="grid grid-cols-1 gap-x-2 gap-y-0.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        {shown.length === 0 && (
+          <li className="col-span-full px-2 py-3 text-sm text-muted-foreground">V tomto období zatím nic.</li>
+        )}
+        {shown.map((l) => (
           <li key={l.id}>
             <Line
               line={l}
               kind={kind}
               color={categoryStyle(l.id, categories, kind).color}
               active={selected === l.id}
-              onClick={() => (l.children.length ? clickParent(l) : toggle(l.id))}
-              icon={<CategoryIcon categoryId={l.id} kind={kind} categories={categories} size={30} />}
-              chevron={l.children.length > 0 ? isOpen : undefined}
+              onClick={() =>
+                l.children.length
+                  ? (setExpanded(new Set(openParent?.id === l.id ? [] : [l.id])), toggle(l.id))
+                  : toggle(l.id)
+              }
+              icon={<CategoryIcon categoryId={l.id} kind={kind} categories={categories} size={26} />}
+              chevron={l.children.length > 0 ? openParent?.id === l.id : undefined}
             />
-            {isOpen && (
-              <ul className="mb-1 ml-[46px] flex flex-col border-l border-separator/70 pl-1">
-                {l.children.filter(visible).map((c) => (
-                  <li key={c.id}>
-                    <Line
-                      line={c}
-                      kind={kind}
-                      color={categoryStyle(l.id, categories, kind).color}
-                      active={selected === c.id}
-                      onClick={() => toggle(c.id)}
-                      small
-                      icon={
-                        <span
-                          aria-hidden
-                          className="size-2 shrink-0 rounded-full"
-                          style={{ background: categoryStyle(l.id, categories, kind).color }}
-                        />
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
-            )}
           </li>
-        );
-      })}
-      {(hidden > 0 || showAll) && (
-        <li>
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className="mt-1 w-full rounded-xl px-2 py-2 text-left text-xs text-muted-foreground transition-colors duration-150 ease-out hover:bg-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none"
-          >
-            {showAll ? 'Skrýt prázdné kategorie' : `Zobrazit vše (${hidden} bez pohybu)`}
-          </button>
-        </li>
+        ))}
+        {uncategorized.count > 0 && (
+          <li>
+            <button
+              type="button"
+              aria-pressed={selected === UNCATEGORIZED}
+              onClick={() => toggle(UNCATEGORIZED)}
+              className={cn(tile, 'text-muted-foreground', selected === UNCATEGORIZED && 'bg-raised')}
+            >
+              <span aria-hidden className="grid size-[26px] shrink-0 place-items-center rounded-[8px] bg-muted-foreground/20">
+                <CircleHelp size={14} />
+              </span>
+              <span className="min-w-0 flex-1 truncate">Nezařazeno · {uncategorized.count}</span>
+              <span className="tabular-nums">{fczk(uncategorized.amount)}</span>
+            </button>
+          </li>
+        )}
+        {(hidden > 0 || showAll) && (
+          <li className="flex items-center">
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="rounded-xl px-2 py-1.5 text-xs text-muted-foreground transition-colors duration-150 ease-out hover:bg-raised hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none"
+            >
+              {showAll ? 'Skrýt prázdné kategorie' : `Zobrazit vše (${hidden} bez pohybu)`}
+            </button>
+          </li>
+        )}
+      </ul>
+
+      {openParent && (
+        <div className="mt-1.5 rounded-xl bg-background/40 p-1.5">
+          <p className="px-2 pb-1 text-[11px] text-muted-foreground">{openParent.name}</p>
+          <ul className="grid grid-cols-1 gap-x-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {openParent.children.filter(visible).map((c) => (
+              <li key={c.id}>
+                <Line
+                  line={c}
+                  kind={kind}
+                  color={categoryStyle(openParent.id, categories, kind).color}
+                  active={selected === c.id}
+                  onClick={() => toggle(c.id)}
+                  small
+                  icon={
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ background: categoryStyle(openParent.id, categories, kind).color }}
+                    />
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {uncategorized.count > 0 && (
-        <li className="mt-1 border-t border-border pt-1">
-          <button
-            type="button"
-            aria-pressed={selected === UNCATEGORIZED}
-            onClick={() => toggle(UNCATEGORIZED)}
-            className={cn(
-              'flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-muted-foreground transition-colors duration-150 ease-out hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none',
-              selected === UNCATEGORIZED && 'bg-raised',
-            )}
-          >
-            <span aria-hidden className="grid size-[30px] shrink-0 place-items-center rounded-[9px] bg-[#8e8e9333]">
-              <CircleHelp size={15} />
-            </span>
-            <span className="flex-1">Nezařazeno · {uncategorized.count}</span>
-            <span className="tabular-nums">{fczk(uncategorized.amount)}</span>
-          </button>
-        </li>
-      )}
-    </ul>
+    </div>
   );
 }
 
@@ -158,7 +157,7 @@ function Line({ line, kind, color, active, onClick, icon, chevron, small }: Line
       title={planText}
       className={cn(
         'flex w-full items-center gap-3 rounded-xl px-2 text-left transition-colors duration-150 ease-out hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none',
-        small ? 'py-1.5' : 'py-2',
+        'py-1.5',
         active && 'bg-raised',
       )}
     >
@@ -186,7 +185,7 @@ function Line({ line, kind, color, active, onClick, icon, chevron, small }: Line
         <span className={cn('block tabular-nums', small && 'text-[13px]', over && overClass(kind), zero && 'text-muted-foreground')}>
           {fczk(line.amount)}
         </span>
-        {!small && hasPlan && <span className="block text-[11px] text-muted-foreground tabular-nums">z {fczk(line.plan)}</span>}
+        {!small && hasPlan && <span className="block text-[10.5px] leading-tight text-muted-foreground tabular-nums">z {fczk(line.plan)}</span>}
       </span>
     </button>
   );

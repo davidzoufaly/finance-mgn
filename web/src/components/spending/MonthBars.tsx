@@ -8,14 +8,16 @@ interface MonthBarsProps {
   /** 1–12, or null when no month is selected (Rok) */
   selected: number | null;
   onSelect: (month: number) => void;
+  /** bar area height in px */
+  height?: number;
 }
 
 /** Screen Time–style column per month; the selected month glows orange. */
-export function MonthBars({ months, selected, onSelect }: MonthBarsProps) {
+export function MonthBars({ months, selected, onSelect, height = 110 }: MonthBarsProps) {
   const max = Math.max(0, ...months);
   return (
     <div>
-      <div className="flex h-[110px] items-end gap-1.5 sm:gap-2">
+      <div className="flex items-end gap-1.5 sm:gap-2" style={{ height }}>
         {months.map((v, i) => {
           const m = i + 1;
           const on = m === selected;

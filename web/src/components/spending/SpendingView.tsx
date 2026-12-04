@@ -128,91 +128,87 @@ export function SpendingView({ kind }: { kind: Kind }) {
       />
 
         <>
-          <div className="mb-6 flex items-center justify-center gap-2">
-            <Tabs
-              value={period.kind}
-              onValueChange={(v) => setSearch({ period: v === 'year' ? 'year' : undefined, cat: undefined })}
-            >
-              <TabsList aria-label="Období">
-                <TabsTrigger value="month" className="px-4">
-                  Měsíc
-                </TabsTrigger>
-                <TabsTrigger value="year" className="px-4">
-                  Rok
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            {period.kind === 'month' && (
-              <div className="flex items-center gap-1">
-                <ArrowButton
-                  label="Předchozí měsíc"
-                  disabled={month <= 1}
-                  onClick={() => setSearch({ month: month - 1, cat: undefined })}
+          {/* one compact strip: period switch · total · month bars, then the category split */}
+          <section aria-label="Souhrn" className="mb-3 rounded-[18px] bg-card px-4 py-3">
+            <div className="grid items-center gap-x-6 gap-y-3 md:grid-cols-[auto_minmax(0,1fr)_minmax(260px,380px)]">
+              <div className="flex items-center gap-2">
+                <Tabs
+                  value={period.kind}
+                  onValueChange={(v) => setSearch({ period: v === 'year' ? 'year' : undefined, cat: undefined })}
                 >
-                  <ChevronLeft className="size-4" />
-                </ArrowButton>
-                <ArrowButton
-                  label="Další měsíc"
-                  disabled={month >= 12}
-                  onClick={() => setSearch({ month: month + 1, cat: undefined })}
-                >
-                  <ChevronRight className="size-4" />
-                </ArrowButton>
+                  <TabsList aria-label="Období">
+                    <TabsTrigger value="month" className="px-3">
+                      Měsíc
+                    </TabsTrigger>
+                    <TabsTrigger value="year" className="px-3">
+                      Rok
+                    </TabsTrigger>
+                  </TabsList>
+                </Tabs>
+                {period.kind === 'month' && (
+                  <div className="flex items-center gap-1">
+                    <ArrowButton
+                      label="Předchozí měsíc"
+                      disabled={month <= 1}
+                      onClick={() => setSearch({ month: month - 1, cat: undefined })}
+                    >
+                      <ChevronLeft className="size-4" />
+                    </ArrowButton>
+                    <ArrowButton
+                      label="Další měsíc"
+                      disabled={month >= 12}
+                      onClick={() => setSearch({ month: month + 1, cat: undefined })}
+                    >
+                      <ChevronRight className="size-4" />
+                    </ArrowButton>
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-
-          <section aria-label="Souhrn" className="mb-6 text-center">
-            <p className="text-[13px] text-muted-foreground">{heroLabel}</p>
-            <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{fczk(spending.total)}</p>
-            <p
-              className={cn(
-                'text-[13px] tabular-nums',
-                Number.isNaN(compare) ? 'text-muted-foreground' : good ? 'text-green' : bad ? 'text-red' : 'text-muted-foreground',
-              )}
-            >
-              {Number.isNaN(compare)
-                ? '—'
-                : `${inProgress ? 'zatím ' : ''}${signed(fpct(compare), compare)} ${spending.compareLabel}`}
-            </p>
-          </section>
-
-          <div className="mb-6">
-            <StackBar lines={spending.lines} categories={state.categories} kind={kind} />
-          </div>
-
-          <div className="mx-auto grid max-w-[900px] gap-3.5 md:grid-cols-2">
-            <section aria-labelledby="po-mesicich" className="self-start rounded-[18px] bg-card p-4">
-              <h2 id="po-mesicich" className="mb-2 text-xs font-medium text-muted-foreground">
-                Po měsících
-              </h2>
+              <div className="min-w-0">
+                <p className="text-xs text-muted-foreground">{heroLabel}</p>
+                <p className="flex flex-wrap items-baseline gap-x-3">
+                  <span className="text-[30px] leading-tight font-bold tracking-[-0.03em] tabular-nums">{fczk(spending.total)}</span>
+                  <span
+                    className={cn(
+                      'text-[13px] tabular-nums',
+                      Number.isNaN(compare) ? 'text-muted-foreground' : good ? 'text-green' : bad ? 'text-red' : 'text-muted-foreground',
+                    )}
+                  >
+                    {Number.isNaN(compare)
+                      ? '—'
+                      : `${inProgress ? 'zatím ' : ''}${signed(fpct(compare), compare)} ${spending.compareLabel}`}
+                  </span>
+                </p>
+              </div>
               <MonthBars
+                height={44}
                 months={spending.months}
                 selected={period.kind === 'month' ? month : null}
                 onSelect={(m) => setSearch({ period: undefined, month: m, cat: undefined })}
               />
-            </section>
-            <section aria-labelledby="kategorie" className="rounded-[18px] bg-card p-4">
-              <h2 id="kategorie" className="mb-2 text-xs font-medium text-muted-foreground">
-                Kategorie
-              </h2>
-              {spending.lines.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">Žádné kategorie.</p>
-              ) : (
-                <CategoryList
-                  lines={spending.lines}
-                  categories={state.categories}
-                  kind={kind}
-                  selected={cat}
-                  onSelect={(id) => setSearch({ cat: id })}
-                  uncategorized={{ count: uncat.length, amount: uncat.reduce((a, t) => a + t.amount, 0) }}
-                />
-              )}
-            </section>
-          </div>
+            </div>
+            <div className="mt-3">
+              <StackBar lines={spending.lines} categories={state.categories} kind={kind} />
+            </div>
+          </section>
+
+          <section aria-label="Kategorie" className="rounded-[18px] bg-card p-2">
+            {spending.lines.length === 0 ? (
+              <p className="py-4 text-center text-sm text-muted-foreground">Žádné kategorie.</p>
+            ) : (
+              <CategoryList
+                lines={spending.lines}
+                categories={state.categories}
+                kind={kind}
+                selected={cat}
+                onSelect={(id) => setSearch({ cat: id })}
+                uncategorized={{ count: uncat.length, amount: uncat.reduce((a, t) => a + t.amount, 0) }}
+              />
+            )}
+          </section>
 
           {cat && (
-            <section aria-label={`Transakce: ${pickedFullName}`} className="mx-auto mt-8 max-w-[900px]">
+            <section aria-label={`Transakce: ${pickedFullName}`} className="mt-4">
               <div className="mb-3 flex items-center gap-3 px-1">
                 {iconId ? (
                   <CategoryIcon categoryId={iconId} kind={kind} categories={state.categories} size={30} />
@@ -253,13 +249,10 @@ export function SpendingView({ kind }: { kind: Kind }) {
       {/* the month table is wider than the page column: let it use the whole window */}
       <section
         ref={tableRef}
-        aria-labelledby="pr-table"
-        className="relative left-1/2 mt-10 w-[calc(100vw-2rem)] max-w-[1800px] -translate-x-1/2 scroll-mt-16"
+        aria-label="Plán a realita"
+        className="relative left-1/2 mt-6 w-[calc(100vw-2rem)] max-w-[1800px] -translate-x-1/2 scroll-mt-16"
       >
-        <h2 id="pr-table" className="mb-3 text-lg font-semibold tracking-tight">
-          Plán a realita po měsících a čtvrtletích
-        </h2>
-        <PlanReality kind={kind} title="Plán a realita" />
+        <PlanReality kind={kind} title="Plán a realita po měsících a čtvrtletích" />
       </section>
     </div>
   );

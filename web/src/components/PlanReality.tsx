@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { EditableNumber, Empty, KpiStrip, Pct } from './widgets';
+import { EditableNumber, Empty, Pct } from './widgets';
 
 type View = 'quarters' | 'months';
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
@@ -58,21 +58,26 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <KpiStrip
-            cells={[
-              { label: 'Plán rok', value: fk(t.plan.realistic), sub: `${fk(t.monthlyPlan)} / měsíc` },
-              { label: 'Skutečnost YTD', value: fk(t.ytd), sub: `${closed} uzavřených měsíců` },
-              {
-                label: 'YTD / plán YTD',
-                value: fpct(t.ytdPR),
-                tone: Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'good' : 'bad') : 'neutral',
-              },
-              { label: 'Zbývá z plánu', value: fk(t.plan.realistic - t.ytd) },
-            ]}
-          />
-        </div>
+      {/* title + the four headline numbers on one line, to leave the screen to the table */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1">
+        <h2 className="text-base font-semibold tracking-tight">{title}</h2>
+        <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
+          {[
+            ['Plán rok', `${fk(t.plan.realistic)} (${fk(t.monthlyPlan)}/měs)`, ''],
+            ['Skutečnost YTD', `${fk(t.ytd)} · ${closed} měs.`, ''],
+            [
+              'YTD / plán YTD',
+              fpct(t.ytdPR),
+              Number.isFinite(t.ytdPR) ? ((t.ytdPR > 1) === higherIsBetter ? 'text-green' : 'text-red') : '',
+            ],
+            ['Zbývá z plánu', fk(t.plan.realistic - t.ytd), ''],
+          ].map(([label, value, tone]) => (
+            <div key={label} className="flex items-baseline gap-1.5">
+              <dt>{label}</dt>
+              <dd className={`font-medium tabular-nums text-foreground ${tone}`}>{value}</dd>
+            </div>
+          ))}
+        </dl>
         <div className="ml-auto inline-flex rounded-full bg-card p-0.5 text-xs" role="tablist" aria-label="Členění">
           {(['quarters', 'months'] as const).map((v) => (
             <button

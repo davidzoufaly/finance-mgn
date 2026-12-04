@@ -19,7 +19,7 @@ export function StackBar({ lines, categories, kind }: StackBarProps) {
       <div
         role="img"
         aria-label={segs.length ? `Podíl kategorií: ${label}` : 'Žádné útraty'}
-        className="mx-auto flex h-3.5 max-w-[760px] gap-0.5 overflow-hidden rounded-full bg-raised"
+        className="flex h-2 gap-0.5 overflow-hidden rounded-full bg-raised"
       >
         {segs.map((l) => (
           <Tooltip key={l.id}>
