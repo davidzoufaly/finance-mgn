@@ -19,18 +19,3 @@ export function planTrack(labels: readonly string[], values: readonly number[], 
     ];
   });
 }
-
-/** One sentence under the title, e.g. "97,9 % plánu YTD · zbývá 114,4 z ročního plánu". */
-export function planStory(ytd: number, planYtd: number, plan: number, higherIsBetter: boolean) {
-  const ratio = planYtd ? ytd / planYtd : Number.NaN;
-  const left = plan - ytd;
-  const good = Number.isFinite(ratio) && (higherIsBetter ? ratio >= 1 : ratio <= 1);
-  const rest = higherIsBetter
-    ? left > 0
-      ? { label: 'do ročního plánu chybí', value: left }
-      : { label: 'roční plán splněn, navíc', value: -left }
-    : left >= 0
-      ? { label: 'z ročního plánu zbývá', value: left }
-      : { label: 'roční plán překročen o', value: -left };
-  return { ratio, good, rest };
-}

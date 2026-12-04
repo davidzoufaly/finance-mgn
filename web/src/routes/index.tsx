@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow } from '../components/charts';
-import { ACTUAL, PLAN, planStory, planTrack } from '../lib/planTrack';
+import { ACTUAL, PLAN, planTrack } from '../lib/planTrack';
 import { Section } from '../components/shell/Section';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
@@ -25,8 +25,7 @@ function ChartGrid({ children }: { children: ReactNode }) {
 }
 
 /**
- * Plan vs. reality as a story: cumulative actual against a straight plan line, with one sentence
- * on top ("97,9 % plánu YTD · z ročního plánu zbývá 114,4").
+ * Plan vs. reality: cumulative actual against a straight plan line.
  */
 function PlanTrackBox({
   title,
@@ -34,9 +33,6 @@ function PlanTrackBox({
   values,
   done,
   plan,
-  planYtd,
-  ytd,
-  higherIsBetter = false,
   wide = false,
 }: {
   /** take two grid columns */
@@ -46,21 +42,11 @@ function PlanTrackBox({
   values: readonly number[];
   done: number;
   plan: number;
-  planYtd: number;
-  ytd: number;
-  higherIsBetter?: boolean;
 }) {
   const rows = planTrack(labels, values, plan, done);
-  const st = planStory(ytd, planYtd, plan, higherIsBetter);
   return (
     <div className={cn('min-w-0', wide && 'md:col-span-2')}>
     <ChartBox legend={[PLAN, ACTUAL]}>
-      <p className="mb-1 text-sm tabular-nums">
-        <span className={cn('font-semibold', Number.isFinite(st.ratio) ? (st.good ? 'text-green' : 'text-red') : 'text-muted-foreground')}>
-          {Number.isFinite(st.ratio) ? fpct(st.ratio) : '—'}
-        </span>{' '}
-        <span className="text-muted-foreground">plánu YTD</span>
-      </p>
       <Lines rows={rows} series={[PLAN, ACTUAL]} label={title} height={170} />
     </ChartBox>
     </div>
@@ -284,8 +270,6 @@ function OverviewPage() {
               values={o.monthly.map((m) => m.expenses)}
               done={closedMonths(year, now)}
               plan={o.expenses.plan}
-              planYtd={o.expenses.planYtd}
-              ytd={o.expenses.ytd}
             />
           </ChartGrid>
         </Section>
@@ -302,9 +286,6 @@ function OverviewPage() {
               values={o.monthly.map((m) => m.incomes)}
               done={closedMonths(year, now)}
               plan={o.incomes.plan}
-              planYtd={o.incomes.planYtd}
-              ytd={o.incomes.ytd}
-              higherIsBetter
             />
             <ChartBox legend={['Výdaje', 'Příjmy']}>
               <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" />
@@ -382,9 +363,6 @@ function OverviewPage() {
               values={g.quarters.map((v) => (Number.isFinite(v) ? v : 0))}
               done={g.quartersDone}
               plan={g.plan}
-              planYtd={(g.plan / 4) * g.quartersDone}
-              ytd={g.ytd}
-              higherIsBetter
             />
             <ChartBox title="Aktiva podle typu" legend={types.filter((t) => t.value > 0).map((t) => t.type)}>
               <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
