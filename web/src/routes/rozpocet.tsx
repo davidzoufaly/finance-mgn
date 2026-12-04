@@ -203,7 +203,7 @@ function BudgetPage() {
           />
         </Panel>
 
-        <Panel title="Měsíční rozdělení" aside={allocSum !== 1 ? <span className="text-red">součet {fpct(allocSum)}</span> : 'z volných zdrojů'}>
+        <Panel title="Měsíční rozdělení" aside={allocSum !== 1 ? <span className="text-red">součet {fpct(allocSum)}</span> : `z volných zdrojů ${fk(b.freeMonthly)}`}>
           {b.allocation.map((a) => (
             <Row
               key={a.id}
