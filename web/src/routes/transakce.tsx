@@ -5,6 +5,7 @@ import type { TransactionKind } from '../../shared/types.ts';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { CategoryIcon } from '@/components/tx/CategoryIcon';
 import { CategoryPicker } from '@/components/tx/CategoryPicker';
+import { YearHeatmap } from '@/components/tx/YearHeatmap';
 import { TxList } from '@/components/tx/TxList';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -70,6 +71,21 @@ function TransactionsPage() {
   }, [state.transactions, kind, search.category, search.month, search.q, catById]);
 
   const total = rows.reduce((a, t) => a + signedAmount(t.kind, t.amount), 0);
+
+  // heatmap: same category/search filter, but the whole year and its own kind (follows the kind filter)
+  const [heatPick, setHeatPick] = useState<'expense' | 'income'>('expense');
+  const heatKind = kind === 'income' || kind === 'expense' ? kind : heatPick;
+  const heatRows = useMemo(() => {
+    const needle = search.q?.toLowerCase();
+    return state.transactions.filter((t) => {
+      if (search.category) {
+        const c = t.categoryId ? catById.get(t.categoryId) : undefined;
+        if (t.categoryId !== search.category && c?.parentId !== search.category) return false;
+      }
+      if (needle && !`${t.description} ${t.note} ${t.bank} ${t.amount}`.toLowerCase().includes(needle)) return false;
+      return true;
+    });
+  }, [state.transactions, search.category, search.q, catById]);
   const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const pickedCategory = search.category ? catById.get(search.category) : undefined;
   const defaultKind: TransactionKind = kind === 'all' ? (pickedCategory?.kind ?? 'expense') : kind;
@@ -163,6 +179,17 @@ function TransactionsPage() {
           />
         </div>
       </div>
+
+      {kind !== 'investment' && (
+        <YearHeatmap
+          transactions={heatRows}
+          year={year}
+          kind={heatKind}
+          onKindChange={kind === 'all' ? setHeatPick : undefined}
+          month={search.month}
+          onPickMonth={(m) => setSearch({ month: m })}
+        />
+      )}
 
       <TxList transactions={rows} categories={state.categories} showQuickAdd defaults={defaults} empty={emptyState} />
     </div>
