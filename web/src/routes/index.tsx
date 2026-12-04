@@ -123,10 +123,13 @@ function OverviewPage() {
     () => savingsSeries(o.monthly.map((m, i) => ({ x: MONTHS_SHORT[i] ?? m.month, e: m.expenses, n: m.incomes }))),
     [o],
   );
-  const quarterly = useMemo(
-    () => savingsSeries(Q.map((q, i) => ({ x: q, e: o.expenses.quarters[i] ?? 0, n: o.incomes.quarters[i] ?? 0 }))),
-    [o],
-  );
+  // only finished quarters: a quarter in progress would look like a collapse
+  const quarterly = useMemo(() => {
+    const done = Math.floor(closedMonths(year, now) / 3);
+    return savingsSeries(
+      Q.slice(0, done).map((q, i) => ({ x: q, e: o.expenses.quarters[i] ?? 0, n: o.incomes.quarters[i] ?? 0 })),
+    );
+  }, [o, year, now]);
 
   // asset types: pie for the latest snapshot, stacked bars for year start + each quarter
   const types = o.netWorth.byType;

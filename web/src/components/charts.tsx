@@ -282,6 +282,7 @@ export function Lines({
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
     const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points: true } as const;
     const ratioValues = (ratio?.rows ?? []).map((r) => r.value).filter(Number.isFinite);
+    const values = rows.map((r) => r.value).filter(Number.isFinite);
     // spread labels of one x apart: highest above its point, lowest below, the middle one toward the bigger gap
     const ABOVE = -9;
     const BELOW = 15;
@@ -362,7 +363,13 @@ export function Lines({
       color: { domain: ratio ? [...series, ratio.series] : series },
       scales: {
         x: { scale: () => scalePoint().padding(0.3) },
-        y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+        // money axis from 0 (or below for losses), so a few close values don't look like big swings
+        y: {
+          scale: scaleLinear().domain([Math.min(0, ...values), Math.max(1, ...values)]),
+          nice: true,
+          grid: true,
+          axis: { ticks: { format } },
+        },
         // the % axis starts at 0 (or below for losses), so the ratio line sits apart from the money lines
         ...(ratio
           ? {
