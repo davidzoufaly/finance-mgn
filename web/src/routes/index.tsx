@@ -6,7 +6,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
 import { useFinance } from '../lib/api';
-import { type CategoryPick, closedMonths, type FlowKpis, MONTHS, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
+import { type CategoryPick, closedMonths, type FlowKpis, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
 import { fczk, fk, fpct, signed, fdate } from '../lib/format';
 import { cn } from '../lib/utils';
 import { useToday, useYear } from '../lib/year';
@@ -136,12 +136,6 @@ function OverviewPage() {
   const typeNames = [...new Set(typeBars.map((r) => r.series))];
 
 
-  // key card "Ušetřeno": the last closed month (the month in progress is only partly booked)
-  const closed = closedMonths(year, now);
-  const savedMonth = closed > 0 ? o.monthly[closed - 1] : undefined;
-  const savedMonthName = closed > 0 ? MONTHS[closed - 1] : undefined;
-  const savedTone = savedMonth ? ratioTone(savedMonth.savedRatio / s.goal, true) : 'neutral';
-
   const growthTone = ratioTone(g.ytdVsPlanYtd, true);
   // the year picker moves net worth to that year's last snapshot
   const netWorthDate = yearEndSnapshot(state.snapshots, year)?.date;
@@ -198,18 +192,18 @@ function OverviewPage() {
           tone={ratioTone(o.incomes.ytdVsPlanYtd, true)}
         />
         <KeyCard
-          label={savedMonthName ? `Ušetřeno ${savedMonthName.toLowerCase()}` : 'Ušetřeno za měsíc'}
-          value={savedMonth ? czk(savedMonth.saved) : '—'}
-          sub={`cíl ${fpct(s.goal)} příjmů · YTD ${fpct(s.savedRatioYtd)}`}
-          badge={savedMonth ? fpct(savedMonth.savedRatio) : undefined}
-          tone={savedTone}
+          label="Ušetřeno YTD"
+          value={czk(s.savedYtd)}
+          sub={`cíl ${fpct(s.goal)} příjmů · průměr ${czk(s.savedAvgM)} / měs.`}
+          badge={fpct(s.savedRatioYtd)}
+          tone={ratioTone(s.savedRatioYtd / s.goal, true)}
         />
         <KeyCard
-          label="Kategorie nad plánem YTD"
-          value={Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—'}
-          sub={b.topOverYtdAbs ? `nejvíc ${b.topOverYtdAbs.row.category.name} +${czk(b.topOverYtdAbs.value)}` : 'žádná nad plánem'}
-          tone={!Number.isFinite(b.overCountYtd) ? 'neutral' : b.overCountYtd > 0 ? 'bad' : 'good'}
-          badge={Number.isFinite(b.overCountQtd) ? `QTD ${b.overCountQtd}` : undefined}
+          label="Investice YTD"
+          value={czk(inv.ytd)}
+          sub={`plán ${czk(inv.plan)} · průměr ${czk(inv.avgM)} / měs.`}
+          badge={fpct(inv.ytdVsPlanYtd)}
+          tone={ratioTone(inv.ytdVsPlanYtd, true)}
         />
       </div>
 
