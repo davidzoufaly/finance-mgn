@@ -27,6 +27,18 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
   const now = useToday();
   const table = useMemo(() => planVsReality(state, kind, now), [state, kind, now]);
   const [view, setView] = useState<View>('months');
+  // Months are spelled out only for the current and previous quarter; older (and future) quarters
+  // show just their totals. A click on a quarter header opens/closes its months.
+  const thisQ = year < now.getFullYear() ? 3 : year > now.getFullYear() ? 0 : Math.floor(now.getMonth() / 3);
+  const [openQ, setOpenQ] = useState<Set<number>>(() => new Set([thisQ, thisQ - 1].filter((q) => q >= 0)));
+  const isOpen = (qi: number) => view === 'months' && openQ.has(qi);
+  const toggleQ = (qi: number) =>
+    setOpenQ((s) => {
+      const n = new Set(s);
+      if (n.has(qi)) n.delete(qi);
+      else n.add(qi);
+      return n;
+    });
   const savePlan = useSavePlan();
   const copyPlans = useCopyPlans();
   const higherIsBetter = kind === 'income';
@@ -99,9 +111,21 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 <th className="num px-2 py-1 font-medium" colSpan={planCols}>
                   Plán (tis.)
                 </th>
-                {Q.map((q) => (
-                  <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
-                    {q}
+                {Q.map((q, qi) => (
+                  <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={isOpen(qi) ? 5 : 2}>
+                    {view === 'months' ? (
+                      <button
+                        type="button"
+                        aria-expanded={isOpen(qi)}
+                        title={isOpen(qi) ? 'Skrýt měsíce' : 'Zobrazit měsíce'}
+                        onClick={() => toggleQ(qi)}
+                        className="rounded-full px-2 transition-colors hover:text-foreground"
+                      >
+                        {q} {isOpen(qi) ? '−' : '+'}
+                      </button>
+                    ) : (
+                      q
+                    )}
                   </th>
                 ))}
                 <th className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={2}>
@@ -120,13 +144,13 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 <th className="num px-2 pb-2">/měs</th>
                 {Q.map((q, qi) => (
                   <Fragment key={q}>
-                    {view === 'months' &&
+                    {isOpen(qi) &&
                       MONTHS.slice(qi * 3, qi * 3 + 3).map((m, i) => (
                         <th key={m} className={`num px-2 pb-2 ${i === 0 ? 'border-l border-separator' : ''}`}>
                           {MONTHS_SHORT[MONTHS.indexOf(m)]}
                         </th>
                       ))}
-                    <th className={`num px-2 pb-2 ${view === 'quarters' ? 'border-l border-separator' : ''}`}>real.</th>
+                    <th className={`num px-2 pb-2 ${!isOpen(qi) ? 'border-l border-separator' : ''}`}>real.</th>
                     <th className="num px-2 pb-2">p/r</th>
                   </Fragment>
                 ))}
@@ -207,7 +231,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     <td className="num px-2 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
                     {Q.map((q, qi) => (
                       <Fragment key={q}>
-                        {view === 'months' &&
+                        {isOpen(qi) &&
                           r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
                             <td
                               key={MONTHS[qi * 3 + i]}
@@ -216,7 +240,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                               {fk(m)}
                             </td>
                           ))}
-                        <td className={`num px-2 py-1 ${view === 'quarters' ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
+                        <td className={`num px-2 py-1 ${!isOpen(qi) ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
                           {fk(r.quarters[qi])}
                         </td>
                         <td className={`num px-2 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
