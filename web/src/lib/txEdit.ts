@@ -80,3 +80,10 @@ export function withField(
       return { ok: true, tx: { ...t, [field]: raw.trim() } };
   }
 }
+
+/** Index of `date` in days sorted newest first; a day without transactions → the next older one (else the oldest). */
+export function dayIndex(days: readonly string[], date: string): number {
+  if (days.length === 0) return -1;
+  const i = days.findIndex((d) => d <= date);
+  return i < 0 ? days.length - 1 : i;
+}

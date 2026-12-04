@@ -3,7 +3,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo
 import type { Category, Transaction, TransactionInput } from '../../../shared/types';
 import { useRemoveTransaction, useUpdateTransaction } from '@/lib/api';
 import { fczk } from '@/lib/format';
-import { groupByDay } from '@/lib/txEdit';
+import { dayIndex, groupByDay } from '@/lib/txEdit';
 import { cn } from '@/lib/utils';
 import { DEFAULT_BANKS, QuickAdd } from './QuickAdd';
 import { ROW_FIELDS, type RowField, TxRow, type TxRowActions } from './TxRow';
@@ -15,6 +15,8 @@ export interface TxListProps {
   defaults?: Partial<TransactionInput>;
   /** Replaces the default empty state. */
   empty?: ReactNode;
+  /** a day picked elsewhere (heatmap): scroll to it and make it glow briefly; a new `seq` repeats it */
+  reveal?: { date: string; seq: number };
 }
 
 const dayFmt = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -29,7 +31,7 @@ const DAY_GAP = 20;
  * Day-grouped, spreadsheet-like transaction list. Owns keyboard focus (↑/↓ between rows,
  * Enter edits, Delete removes) and the single field that is being edited.
  */
-export function TxList({ transactions, categories, showQuickAdd = false, defaults, empty }: TxListProps) {
+export function TxList({ transactions, categories, showQuickAdd = false, defaults, empty, reveal }: TxListProps) {
   const groups = useMemo(() => groupByDay(transactions), [transactions]);
   const order = useMemo(() => groups.flatMap((g) => g.items.map((t) => t.id)), [groups]);
   /** transaction id → index of its day */
@@ -75,6 +77,8 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
     getItemKey: (i) => groups[i]?.date ?? i,
     overscan: 4,
     scrollMargin,
+    // keep a scrolled-to day clear of the sticky top bar
+    scrollPaddingStart: 72,
     rangeExtractor: (range) => {
       const base = defaultRangeExtractor(range);
       return pinned === undefined || base.includes(pinned) ? base : [...base, pinned].toSorted((a, b) => a - b);
@@ -82,10 +86,34 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
   });
 
   // Latest values for the stable callbacks below (rows are memoised on `actions`).
-  const latest = useRef({ update, remove, order, groupOf, virtualizer });
+  const latest = useRef({ update, remove, order, groupOf, virtualizer, groups });
   useLayoutEffect(() => {
-    latest.current = { update, remove, order, groupOf, virtualizer };
+    latest.current = { update, remove, order, groupOf, virtualizer, groups };
   });
+
+  // reveal: wait two frames so a month filter set by the same click has narrowed the list first
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const { groups: gs, virtualizer: v } = latest.current;
+        const i = dayIndex(
+          gs.map((g) => g.date),
+          reveal.date,
+        );
+        if (i < 0) return;
+        v.scrollToIndex(i, { align: 'start' });
+        setFlash(gs[i]!.date);
+        timer = setTimeout(() => setFlash(null), 1600);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [reveal]);
 
   const actions = useMemo(() => {
     const neighbour = (id: number, dir: 1 | -1): number | null => {
@@ -204,7 +232,12 @@ export function TxList({ transactions, categories, showQuickAdd = false, default
               <span>{dayLabel(g.date)}</span>
               <span className={cn('tabular-nums', g.total > 0 && 'text-green')}>{dayTotal(g.total)}</span>
             </header>
-            <div className="flex flex-col gap-px rounded-[18px] bg-card p-1">
+            <div
+              className={cn(
+                'flex flex-col gap-px rounded-[18px] bg-card p-1 transition-shadow duration-700 ease-out',
+                flash === g.date && 'shadow-[0_0_0_2px_var(--color-blue)]',
+              )}
+            >
               {g.items.map((t) => (
                 <TxRow
                   key={t.id}

@@ -48,6 +48,8 @@ function TransactionsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const now = useToday();
   const [q, setQ] = useState(search.q ?? '');
+  // a day picked in the heatmap: the list scrolls to it and it glows briefly
+  const [reveal, setReveal] = useState<{ date: string; seq: number }>();
 
   const kind = search.kind ?? 'all';
   const setSearch = (patch: Partial<TxSearch>) => navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
@@ -208,9 +210,17 @@ function TransactionsPage() {
         kind={heatKind}
         month={search.month}
         onPickMonth={(m) => setSearch({ month: m })}
+        onPickDay={(date) => setReveal((r) => ({ date, seq: (r?.seq ?? 0) + 1 }))}
       />
 
-      <TxList transactions={rows} categories={state.categories} showQuickAdd defaults={defaults} empty={emptyState} />
+      <TxList
+        transactions={rows}
+        categories={state.categories}
+        showQuickAdd
+        defaults={defaults}
+        empty={emptyState}
+        reveal={reveal}
+      />
     </div>
   );
 }

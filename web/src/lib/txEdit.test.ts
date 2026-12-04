@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../../shared/types';
-import { groupByDay, parseAmount, parseNumber, withField } from './txEdit';
+import { dayIndex, groupByDay, parseAmount, parseNumber, withField } from './txEdit';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
@@ -86,5 +86,22 @@ describe('withField', () => {
     const r = withField(t, 'note', '  hi  ');
     expect(r).toMatchObject({ ok: true, tx: { note: 'hi' } });
     expect(t.note).toBe('');
+  });
+});
+
+describe('dayIndex', () => {
+  // days newest first, like the list
+  const days = ['2026-03-20', '2026-03-15', '2026-03-02'];
+  it('finds the picked day', () => {
+    expect(dayIndex(days, '2026-03-15')).toBe(1);
+  });
+  it('a day without transactions → the next older day', () => {
+    expect(dayIndex(days, '2026-03-10')).toBe(2);
+  });
+  it('older than every day → the oldest one', () => {
+    expect(dayIndex(days, '2026-03-01')).toBe(2);
+  });
+  it('no days → -1', () => {
+    expect(dayIndex([], '2026-03-01')).toBe(-1);
   });
 });

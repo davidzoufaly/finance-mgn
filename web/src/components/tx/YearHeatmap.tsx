@@ -34,12 +34,15 @@ export function YearHeatmap({
   kind,
   month,
   onPickMonth,
+  onPickDay,
 }: {
   transactions: readonly Transaction[];
   year: number;
   kind: HeatKind;
   month?: number;
   onPickMonth: (m: number | undefined) => void;
+  /** a day square was picked (not un-picked) */
+  onPickDay?: (date: string) => void;
 }) {
   // the single-colour heat: expenses, or investments when that's the filter (incomes have their own below)
   const exp = useMemo(
@@ -68,6 +71,7 @@ export function YearHeatmap({
     } else {
       setDay(date);
       onPickMonth(Number(date.slice(5, 7)));
+      onPickDay?.(date);
     }
   };
   const shownDay = day && month === Number(day.slice(5, 7)) ? day : null;
