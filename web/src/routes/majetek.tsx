@@ -385,7 +385,7 @@ function AssetsPage() {
                   </tr>
                   <SummaryRow label="Bez pohledávek a dluhů" value={fk(summary.withoutClaims)} />
                   <SummaryRow label="Kvartálně" value={signed(fk(summary.quarter), summary.quarter)} pct={summary.quarterPct} pctLabel="Q/Q" />
-                  <SummaryRow label="Rok na rok" value="" pct={summary.yoyPct} pctLabel="Y/Y" />
+                  <SummaryRow label="Meziročně" value="" pct={summary.yoyPct} pctLabel="Y/Y" />
                   <SummaryRow label="Od začátku roku" value={signed(fk(summary.ytd), summary.ytd)} pct={summary.ytdPct} />
                   <tr className="border-t-2 border-separator">
                     <td colSpan={2} className="py-2.5 font-bold">
