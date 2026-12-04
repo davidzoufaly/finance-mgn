@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { Snapshot, SnapshotInput, SnapshotItem, SnapshotSection } from '../../shared/types.ts';
 import { ChartBox, Lines, type SeriesRow } from '../components/charts';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Empty, Panel, Stat, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
-import { avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
+import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
 import { parseNumber } from '../lib/txEdit';
 import { useToday, useYear } from '../lib/year';
@@ -21,6 +21,34 @@ const spanText = (days: number): string => {
   const m = months % 12;
   return y ? `${y} r ${m} měs.` : `${m} měs.`;
 };
+
+/** % change vs the previous snapshot, green up / red down; empty when there's nothing to compare. */
+function Change({ now, before, last }: { now: number; before: number | undefined; last?: boolean }) {
+  const ch = before ? (now - before) / Math.abs(before) : Number.NaN;
+  return (
+    <td
+      className={`num w-20 py-2 text-xs ${last ? 'rounded-r-lg pr-2' : ''} ${ch > 0 ? 'text-green' : ch < 0 ? 'text-red' : 'text-muted-foreground'}`}
+    >
+      {Number.isFinite(ch) ? signed(fpct(ch), ch) : ''}
+    </td>
+  );
+}
+
+function SummaryRow({ label, value, pct, pctLabel }: { label: string; value: string; pct?: number; pctLabel?: string }) {
+  const ok = pct !== undefined && Number.isFinite(pct);
+  return (
+    <tr className="border-b border-separator/60">
+      <td colSpan={2} className="py-2 pr-3">
+        {label}
+        {pctLabel && <span className="ml-1.5 text-xs text-muted-foreground">{pctLabel}</span>}
+      </td>
+      <td className="num py-2 font-medium">{value}</td>
+      <td className={`num w-20 py-2 text-xs ${ok ? (pct > 0 ? 'text-green' : pct < 0 ? 'text-red' : '') : 'text-muted-foreground'}`}>
+        {ok ? signed(fpct(pct), pct) : pct === undefined ? '' : '—'}
+      </td>
+    </tr>
+  );
+}
 
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
@@ -182,6 +210,11 @@ function AssetsPage() {
     [sorted],
   );
 
+  // the sheet's asset blocks with subtotals, and its summary rows
+  const groups = assetGroups(selected);
+  const prevGroups = assetGroups(prev);
+  const summary = assetSummary(selected, snapshots);
+
   // when each whole million was reached, and how long a million takes on average
   const milestones = useMemo(() => millionMilestones(snapshots), [snapshots]);
   // gold dot on "Celkem" at the first snapshot at or above each million
@@ -330,22 +363,52 @@ function AssetsPage() {
             <Panel title="Aktiva" aside={prev ? `změna vs ${fdate(prev.date)}` : undefined}>
               <table className="w-full text-sm">
                 <tbody>
-                  {selected?.items
-                    .filter((i) => i.section === 'asset')
-                    .map((it) => {
-                      const pv = prevValue(it);
-                      const ch = pv ? (it.value - pv) / Math.abs(pv) : Number.NaN;
-                      return (
-                        <tr key={it.name} className="border-b border-separator/60 last:border-0">
-                          <td className="py-2.5 pr-3">{it.name}</td>
-                          <td className="py-2.5 pr-3 text-muted-foreground">{it.type}</td>
-                          <td className="num py-2.5 font-medium">{fk(it.value)}</td>
-                          <td className={`num w-20 py-2.5 text-xs ${ch > 0 ? 'text-green' : ch < 0 ? 'text-red' : 'text-muted-foreground'}`}>
-                            {Number.isFinite(ch) ? signed(fpct(ch), ch) : ''}
-                          </td>
+                  {groups.map((g) => {
+                    const pg = prevGroups.find((x) => x.key === g.key);
+                    return (
+                      <Fragment key={g.key}>
+                        <tr>
+                          <th colSpan={4} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground first:pt-1">
+                            {g.label}
+                          </th>
                         </tr>
-                      );
-                    })}
+                        {g.items.map((it) => {
+                          const pv = prevValue(it);
+                          return (
+                            <tr key={it.name} className="border-b border-separator/60">
+                              <td className="py-2 pr-3">{it.name}</td>
+                              <td className="py-2 pr-3 text-muted-foreground">{it.type}</td>
+                              <td className="num py-2 font-medium">{fk(it.value)}</td>
+                              <Change now={it.value} before={pv} />
+                            </tr>
+                          );
+                        })}
+                        <tr className="bg-raised/50">
+                          <td colSpan={2} className="rounded-l-lg py-2 pl-2 font-semibold">
+                            {g.key === 'claims' ? 'Dluhy − pohledávky' : `Celkem ${g.label.toLowerCase()}`}
+                          </td>
+                          <td className="num py-2 font-semibold">{fk(g.total)}</td>
+                          <Change now={g.total} before={pg?.total} last />
+                        </tr>
+                      </Fragment>
+                    );
+                  })}
+                  <tr>
+                    <th colSpan={4} className="pt-4 pb-1 text-left text-xs font-medium text-muted-foreground">
+                      Souhrn
+                    </th>
+                  </tr>
+                  <SummaryRow label="Bez pohledávek a dluhů" value={fk(summary.withoutClaims)} />
+                  <SummaryRow label="Kvartálně" value={signed(fk(summary.quarter), summary.quarter)} pct={summary.quarterPct} pctLabel="Q/Q" />
+                  <SummaryRow label="Rok na rok" value="" pct={summary.yoyPct} pctLabel="Y/Y" />
+                  <SummaryRow label="Od začátku roku" value={signed(fk(summary.ytd), summary.ytd)} pct={summary.ytdPct} />
+                  <tr className="border-t-2 border-separator">
+                    <td colSpan={2} className="py-2.5 font-bold">
+                      Aktiva celkem
+                    </td>
+                    <td className="num py-2.5 font-bold">{fk(summary.total)}</td>
+                    <td />
+                  </tr>
                 </tbody>
               </table>
             </Panel>

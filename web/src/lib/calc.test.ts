@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { allocationItems, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { allocationItems, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -173,6 +173,39 @@ describe('million milestones', () => {
     const ms = millionMilestones([snap(1, '2020-01-01', 900), snap(2, '2020-04-01', 1100), snap(3, '2020-07-01', 950), snap(4, '2020-10-01', 1200)]);
     expect(ms).toHaveLength(1);
     expect(ms[0]!.date < '2020-04-01').toBe(true);
+  });
+});
+
+describe('asset groups (progress tab blocks)', () => {
+  const s: Snapshot = {
+    id: 9,
+    date: '2026-10-01',
+    label: '',
+    items: [
+      { section: 'asset', name: 'Broker', type: 'akcie', value: 600 },
+      { section: 'asset', name: 'Flat', type: 'nemovitost', value: 300 },
+      { section: 'asset', name: 'Cash', type: 'cash', value: 100 },
+      { section: 'asset', name: 'Loan', type: 'závazkové vztahy', value: -20 },
+      { section: 'asset', name: 'Deposit', type: 'závazkové vztahy', value: 50 },
+      { section: 'property', name: 'Car', type: 'movitý', value: 99 },
+    ],
+  };
+  it('splits assets into liquid / real estate / claims, keeping item order, with subtotals', () => {
+    const g = assetGroups(s);
+    expect(g.map((x) => x.label)).toEqual(['Vysoká likvidita', 'Nemovitosti', 'Pohledávky a dluhy']);
+    expect(g[0]!.items.map((i) => i.name)).toEqual(['Broker', 'Cash']);
+    expect(g.map((x) => x.total)).toEqual([700, 300, 30]);
+  });
+  it('summarises like the sheet: without claims, quarterly, Y/Y and year-to-date', () => {
+    const snaps = [snap(1, '2025-10-01', 800), snap(2, '2026-01-01', 900), snap(3, '2026-07-01', 950), s];
+    const m = assetSummary(s, snaps);
+    expect(m.total).toBe(1030);
+    expect(m.withoutClaims).toBe(1000);
+    expect(m.quarter).toBe(80);
+    expect(m.quarterPct).toBeCloseTo(80 / 950);
+    expect(m.yoyPct).toBeCloseTo(1030 / 800 - 1);
+    expect(m.ytd).toBe(130);
+    expect(m.ytdPct).toBeCloseTo(1030 / 900 - 1);
   });
 });
 

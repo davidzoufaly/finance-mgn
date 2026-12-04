@@ -2,7 +2,7 @@
  * All the spreadsheet math, as pure functions. Units follow the sheet: thousands of CZK ("k").
  * `NaN` plays the role of the sheet's #N/A (render it as "—").
  */
-import type { AllocationItem, Category, FinanceState, Plan, Settings, Snapshot, Transaction } from '../../shared/types.ts';
+import type { AllocationItem, Category, FinanceState, Plan, Settings, Snapshot, SnapshotItem, Transaction } from '../../shared/types.ts';
 
 export const MONTHS = [
   'Leden',
@@ -211,6 +211,53 @@ export const quarterSnapshot = (snaps: Snapshot[], year: number, quarter: number
       return p.year === year && p.quarter === quarter;
     })
     .at(-1);
+
+export interface AssetGroup {
+  key: 'liquid' | 'realEstate' | 'claims';
+  label: string;
+  items: SnapshotItem[];
+  total: number;
+}
+
+/** The progress tab's blocks: high liquidity (rows 2–19), real estate, claims & debts ("dluhy - pohledávky"). */
+export const assetGroups = (s: Snapshot | undefined): AssetGroup[] => {
+  const assets = (s?.items ?? []).filter((i) => i.section === 'asset');
+  const group = (key: AssetGroup['key'], label: string, pick: (i: SnapshotItem) => boolean): AssetGroup => {
+    const items = assets.filter(pick);
+    return { key, label, items, total: sum(items.map((i) => i.value)) };
+  };
+  return [
+    group('liquid', 'Vysoká likvidita', (i) => !LOW_LIQUIDITY_TYPES.includes(i.type)),
+    group('realEstate', 'Nemovitosti', (i) => i.type === 'nemovitost'),
+    group('claims', 'Pohledávky a dluhy', (i) => i.type === 'závazkové vztahy'),
+  ];
+};
+
+/** The summary rows under the progress tab's asset block (E35–E43). */
+export const assetSummary = (s: Snapshot | undefined, snaps: Snapshot[]) => {
+  const total = snapshotTotals(s).assets;
+  const sorted = sortedSnapshots(snaps);
+  const prev = s ? sorted.filter((x) => x.date < s.date).at(-1) : undefined;
+  const p = s ? snapshotPeriod(s) : undefined;
+  const yearAgo = p ? quarterSnapshot(snaps, p.year - 1, p.quarter) : undefined;
+  const yearStart = p ? quarterSnapshot(snaps, p.year - 1, 4) : undefined;
+  const prevA = prev ? snapshotTotals(prev).assets : Number.NaN;
+  const agoA = yearAgo ? snapshotTotals(yearAgo).assets : Number.NaN;
+  const startA = yearStart ? snapshotTotals(yearStart).assets : Number.NaN;
+  return {
+    total,
+    /** "bez pohl. a dl." */
+    withoutClaims: total - snapshotTotals(s).receivables,
+    /** "kvartálně" and "Q/Q" */
+    quarter: total - prevA,
+    quarterPct: div(total - prevA, prevA),
+    /** "Y/Y": same quarter a year earlier */
+    yoyPct: div(total - agoA, agoA),
+    /** "od začátku roku" (+ %) */
+    ytd: total - startA,
+    ytdPct: div(total - startA, startA),
+  };
+};
 
 export interface Milestone {
   /** 1, 2, 3 … million CZK */
