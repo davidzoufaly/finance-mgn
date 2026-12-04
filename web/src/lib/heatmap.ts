@@ -35,7 +35,7 @@ const leveller = (values: number[]) => {
   };
 };
 
-export function yearHeat(txs: readonly Transaction[], year: number, kind: 'expense' | 'income'): YearHeat {
+export function yearHeat(txs: readonly Transaction[], year: number, kind: Transaction['kind']): YearHeat {
   const byDay = new Map<string, { total: number; count: number }>();
   for (const t of txs) {
     if (t.kind !== kind || !t.date.startsWith(`${year}-`)) continue;

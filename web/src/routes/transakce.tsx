@@ -77,7 +77,7 @@ function TransactionsPage() {
 
   // heatmap: same category/search filter, but the whole year and its own kind (follows the kind filter)
   // the kind filter at the top decides: one colour, or both split (Vše)
-  const heatKind = kind === 'income' || kind === 'expense' ? kind : 'both';
+  const heatKind = kind === 'all' ? 'both' : kind;
   const heatRows = useMemo(() => {
     const needle = search.q?.toLowerCase();
     return state.transactions.filter((t) => {
@@ -202,15 +202,13 @@ function TransactionsPage() {
         </div>
       </div>
 
-      {kind !== 'investment' && (
-        <YearHeatmap
-          transactions={heatRows}
-          year={year}
-          kind={heatKind}
-          month={search.month}
-          onPickMonth={(m) => setSearch({ month: m })}
-        />
-      )}
+      <YearHeatmap
+        transactions={heatRows}
+        year={year}
+        kind={heatKind}
+        month={search.month}
+        onPickMonth={(m) => setSearch({ month: m })}
+      />
 
       <TxList transactions={rows} categories={state.categories} showQuickAdd defaults={defaults} empty={emptyState} />
     </div>

@@ -5,15 +5,14 @@ import { fczk, fdate } from '@/lib/format';
 import { type HeatCell, yearHeat } from '@/lib/heatmap';
 import { cn } from '@/lib/utils';
 
-export type HeatKind = 'expense' | 'income' | 'both';
+export type HeatKind = 'expense' | 'income' | 'investment' | 'both';
 type Level = HeatCell['level'];
 
 const STRENGTH: Record<Level, number> = { 0: 0, 1: 25, 2: 45, 3: 70, 4: 100 };
-/** Expenses red, incomes green; level 0 is the quiet grey of an empty day. */
-const tone = (k: 'expense' | 'income', l: Level) =>
-  l === 0
-    ? 'var(--color-raised)'
-    : `color-mix(in oklab, var(--color-${k === 'expense' ? 'red' : 'green'}) ${STRENGTH[l]}%, var(--color-raised))`;
+/** Expenses red, incomes green, investments purple (blue is the pick outline); level 0 is the quiet grey of an empty day. */
+const HUE = { expense: 'red', income: 'green', investment: 'purple' } as const;
+const tone = (k: keyof typeof HUE, l: Level) =>
+  l === 0 ? 'var(--color-raised)' : `color-mix(in oklab, var(--color-${HUE[k]}) ${STRENGTH[l]}%, var(--color-raised))`;
 /** One colour, or (both) a diagonal split: incomes top-left, expenses bottom-right. */
 const fill = (kind: HeatKind, inc: Level, exp: Level): CSSProperties =>
   kind === 'both'
@@ -42,7 +41,11 @@ export function YearHeatmap({
   month?: number;
   onPickMonth: (m: number | undefined) => void;
 }) {
-  const exp = useMemo(() => yearHeat(transactions, year, 'expense'), [transactions, year]);
+  // the single-colour heat: expenses, or investments when that's the filter (incomes have their own below)
+  const exp = useMemo(
+    () => yearHeat(transactions, year, kind === 'investment' ? 'investment' : 'expense'),
+    [transactions, year, kind],
+  );
   const inc = useMemo(() => yearHeat(transactions, year, 'income'), [transactions, year]);
   const incByDate = useMemo(() => new Map(inc.weeks.flat().flatMap((c) => (c ? [[c.date, c] as const] : []))), [inc]);
 
@@ -202,8 +205,10 @@ function WeekColumn({
         if (!c) return <span key={`x${i}`} className="aspect-square w-full" />;
         const n = incomeOf(c.date);
         const parts = [
-          kind !== 'expense' && n?.count ? `příjmy ${fczk(n.total)} (${n.count} ${plural(n.count)})` : '',
-          kind !== 'income' && c.count ? `výdaje ${fczk(c.total)} (${c.count} ${plural(c.count)})` : '',
+          (kind === 'income' || kind === 'both') && n?.count ? `příjmy ${fczk(n.total)} (${n.count} ${plural(n.count)})` : '',
+          kind !== 'income' && c.count
+            ? `${kind === 'investment' ? 'investice' : 'výdaje'} ${fczk(c.total)} (${c.count} ${plural(c.count)})`
+            : '',
         ].filter(Boolean);
         return (
           <button

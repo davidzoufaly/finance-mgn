@@ -45,3 +45,11 @@ describe('yearHeat', () => {
     expect(yearHeat(txs, 2026, 'income').months[0]!.total).toBe(5000);
   });
 });
+
+describe('yearHeat for investments', () => {
+  it('sums investment days only', () => {
+    const h = yearHeat([tx(1, 'investment', 2000, '2026-02-02'), tx(2, 'expense', 50, '2026-02-02')], 2026, 'investment');
+    expect(cellOf(h, '2026-02-02')).toMatchObject({ total: 2000, count: 1 });
+    expect(h.months[1]!.total).toBe(2000);
+  });
+});
