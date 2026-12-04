@@ -230,7 +230,7 @@ function BudgetPage() {
                       onClick={() => toggleDisposable(x.category.id)}
                       className={cn(
                         'ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-colors',
-                        on ? 'bg-green/15 text-green' : 'bg-raised text-muted-foreground hover:text-foreground',
+                        on ? 'bg-blue/15 text-blue' : 'bg-raised text-muted-foreground hover:text-foreground',
                       )}
                     >
                       disp.
