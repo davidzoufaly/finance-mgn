@@ -73,15 +73,6 @@ function KeyCard({ label, value, sub, badge, tone }: { label: string; value: Rea
   );
 }
 
-function SavedRatioRow({ children }: { children: ReactNode }) {
-  return (
-    <div className="mt-2 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground tabular-nums">
-      <span className="font-medium">Poměr ušetřeno:</span>
-      {children}
-    </div>
-  );
-}
-
 // helper tab rows 1–5 / 7–11, 1:1: a 0 is #N/A (a gap); ušetřeno = příjmy − výdaje, poměr = ušetřeno / příjmy
 const savingsSeries = (points: { x: string; e: number; n: number }[]) => {
   const rows: SeriesRow[] = [];
@@ -144,7 +135,6 @@ function OverviewPage() {
   }, [state.snapshots, year]);
   const typeNames = [...new Set(typeBars.map((r) => r.series))];
 
-  const savedRatioRow = o.monthly.filter((m) => m.expenses !== 0 || m.incomes !== 0);
 
   // key card "Ušetřeno": the last closed month (the month in progress is only partly booked)
   const closed = closedMonths(year, now);
@@ -299,34 +289,6 @@ function OverviewPage() {
               { label: 'Cíl ušetřeno / Poměr ušetřeno YTD', value: fpct(s.goalGap), tone: signTone(s.goalGap) },
             ]}
           />
-          <div className="grid gap-2.5 xl:grid-cols-2">
-            <ChartBox title="Po měsících" legend={SAVINGS_LEGEND}>
-              <Lines rows={monthly.rows} ratio={monthly.ratio} series={SAVINGS} label="Výdaje, příjmy a úspory po měsících" />
-              <SavedRatioRow>
-                {savedRatioRow.map((m) => (
-                  <span key={m.month} className={m.savedRatio >= s.goal ? 'text-green' : 'text-red'}>
-                    {MONTHS_SHORT[MONTHS.indexOf(m.month as (typeof MONTHS)[number])]} {fpct(m.savedRatio)}
-                  </span>
-                ))}
-              </SavedRatioRow>
-            </ChartBox>
-            <ChartBox title="Po čtvrtletích" legend={SAVINGS_LEGEND}>
-              <Lines rows={quarterly.rows} ratio={quarterly.ratio} series={SAVINGS} label="Výdaje, příjmy a úspory po čtvrtletích" />
-              <SavedRatioRow>
-                {Q.map((q, i) => {
-                  const e = o.expenses.quarters[i] ?? 0;
-                  const n = o.incomes.quarters[i] ?? 0;
-                  if (!e && !n) return null;
-                  const r = 1 - e / n;
-                  return (
-                    <span key={q} className={r >= s.goal ? 'text-green' : 'text-red'}>
-                      {q} {fpct(r)}
-                    </span>
-                  );
-                })}
-              </SavedRatioRow>
-            </ChartBox>
-          </div>
         </Section>
 
         <Section note={UNIT} id="prehled-investice" title="Investice" summary={czk(inv.ytd)}>
