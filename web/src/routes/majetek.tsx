@@ -21,12 +21,20 @@ const spanText = (days: number): string => {
   return y ? `${y} r ${m} měs.` : `${m} měs.`;
 };
 
+/**
+ * Group total rows are highlighted, yet their text lines up with the rows above: the cells carry no
+ * extra padding and the highlight reaches 8px past both ends as a same-coloured shadow.
+ */
+// written out in full: Tailwind only sees literal class names
+const HL_LEFT = 'shadow-[-8px_0_0_0_color-mix(in_oklab,var(--color-raised)_50%,transparent)]';
+const HL_RIGHT = 'shadow-[8px_0_0_0_color-mix(in_oklab,var(--color-raised)_50%,transparent)]';
+
 /** % change vs the previous snapshot, green up / red down; empty when there's nothing to compare. */
 function Change({ now, before, last }: { now: number; before: number | undefined; last?: boolean }) {
   const ch = before ? (now - before) / Math.abs(before) : Number.NaN;
   return (
     <td
-      className={`num w-20 py-2 text-xs ${last ? 'rounded-r-lg pr-2' : ''} ${ch > 0 ? 'text-green' : ch < 0 ? 'text-red' : 'text-muted-foreground'}`}
+      className={`num w-20 py-2 text-xs ${last ? `rounded-r-lg bg-raised/50 ${HL_RIGHT}` : ''} ${ch > 0 ? 'text-green' : ch < 0 ? 'text-red' : 'text-muted-foreground'}`}
     >
       {Number.isFinite(ch) ? signed(fpct(ch), ch) : ''}
     </td>
@@ -364,11 +372,11 @@ function AssetsPage() {
                             <AddRow onClick={() => addItem('asset', GROUP_TYPE[g.key])} />
                           </td>
                         </tr>
-                        <tr className="bg-raised/50">
-                          <td colSpan={2} className="rounded-l-lg py-2 pl-2 font-semibold">
+                        <tr>
+                          <td colSpan={2} className={`rounded-l-lg bg-raised/50 py-2 font-semibold ${HL_LEFT}`}>
                             {g.key === 'claims' ? 'Dluhy − pohledávky' : `Celkem ${g.label.toLowerCase()}`}
                           </td>
-                          <td className="num py-2 font-semibold">{fk(g.total)}</td>
+                          <td className="num bg-raised/50 py-2 font-semibold">{fk(g.total)}</td>
                           <Change now={g.total} before={pg?.total} last />
                         </tr>
                       </Fragment>
