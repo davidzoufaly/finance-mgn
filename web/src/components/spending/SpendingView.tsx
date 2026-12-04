@@ -63,7 +63,13 @@ export function SpendingView({ kind }: { kind: Kind }) {
 
   const tab = search.tab ?? 'prehled';
   const thisYear = today.getFullYear();
-  const defaultMonth = year < thisYear ? 12 : year > thisYear ? 1 : today.getMonth() + 1;
+  // Open on the latest month that has any data of this kind; a year without data falls back to the calendar.
+  const latestWithData = state.transactions.reduce(
+    (m, t) => (t.kind === kind ? Math.max(m, Number(t.date.slice(5, 7))) : m),
+    0,
+  );
+  const defaultMonth =
+    latestWithData || (year < thisYear ? 12 : year > thisYear ? 1 : today.getMonth() + 1);
   const month = search.month ?? defaultMonth;
   const period = useMemo<Period>(
     () => (search.period === 'year' ? { kind: 'year' } : { kind: 'month', month }),
