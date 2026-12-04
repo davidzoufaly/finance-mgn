@@ -1,18 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Fragment, useMemo, useState } from 'react';
-import type { Snapshot, SnapshotInput, SnapshotItem, SnapshotSection } from '../../shared/types.ts';
+import type { Snapshot, SnapshotItem } from '../../shared/types.ts';
 import { ChartBox, Lines, type SeriesRow } from '../components/charts';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { InlineField } from '@/components/tx/InlineField';
 import { NativeSelect } from '@/components/ui/native-select';
-import { Empty, Panel, Stat, Tile } from '../components/widgets';
+import { EditableNumber, Empty, Panel, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
 import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
-import { parseNumber } from '../lib/txEdit';
 import { useToday, useYear } from '../lib/year';
 
 /** 257 days → "8 měs.", 400 days → "1 r 1 měs." */
@@ -58,6 +57,35 @@ interface SmallKpi {
   tone?: 'good' | 'neutral';
 }
 
+/** The type a new row gets in each asset block. */
+const GROUP_TYPE = { liquid: 'cash', realEstate: 'nemovitost', claims: 'závazkové vztahy' } as const;
+
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Smazat ${label}`}
+      title="Smazat položku"
+      onClick={onClick}
+      className="shrink-0 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-red focus-visible:opacity-100"
+    >
+      <Trash2 className="size-3.5" />
+    </button>
+  );
+}
+
+function AddRow({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="my-1 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+    >
+      <Plus className="size-3.5" /> Přidat
+    </button>
+  );
+}
+
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
 const TYPES = ['akcie', 'cash', 'valuty', 'krypto', 'zlato', 'nemovitost', 'závazkové vztahy'];
@@ -67,127 +95,6 @@ const periodLabel = (s: Pick<Snapshot, 'date'>) => {
   return `${p.year}-Q${p.quarter}`;
 };
 
-/** Value kept as typed (Czech comma, empty while editing); parsed only on save. */
-type DraftItem = Omit<SnapshotItem, 'value'> & { value: string };
-type Draft = Omit<SnapshotInput, 'items'> & { id?: number; items: DraftItem[] };
-
-/** The value as the user types it back: Czech comma. */
-const draftValue = (n: number) => String(n).replace('.', ',');
-
-function Editor({ initial, onDone }: { initial: SnapshotInput & { id?: number }; onDone: () => void }) {
-  const [s, setS] = useState<Draft>(() => ({
-    ...initial,
-    items: initial.items.map((it) => ({ ...it, value: draftValue(it.value) })),
-  }));
-  const [invalid, setInvalid] = useState(false);
-  const save = useSaveSnapshot();
-  const setItem = (idx: number, patch: Partial<DraftItem>) =>
-    setS((p) => ({ ...p, items: p.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)) }));
-  const add = (section: SnapshotSection) =>
-    setS((p) => ({ ...p, items: [...p.items, { section, name: '', type: section === 'asset' ? 'cash' : 'movitý', value: '' }] }));
-  const remove = (idx: number) => setS((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }));
-  const parsed = s.items.map((it) => parseNumber(it.value));
-  const t = snapshotTotals({ id: 0, ...s, items: s.items.map((it, i) => ({ ...it, value: parsed[i] ?? 0 })) });
-
-  const section = (sec: SnapshotSection, title: string) => (
-    <Panel
-      title={title}
-      aside={
-        <Button type="button" variant="ghost" size="xs" onClick={() => add(sec)}>
-          <Plus /> řádek
-        </Button>
-      }
-      className="pb-3"
-    >
-      <div className="space-y-2 pt-1">
-        {s.items.map((it, i) =>
-          it.section !== sec ? null : (
-            // biome-ignore lint: index is the identity while editing
-            <div key={i} className="flex items-center gap-2">
-              <Input aria-label="Název" className="flex-1" value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
-              {sec === 'asset' && (
-                <NativeSelect aria-label="Typ" className="w-40" value={it.type} onChange={(e) => setItem(i, { type: e.target.value })}>
-                  {[...new Set([...TYPES, it.type])].map((ty) => (
-                    <option key={ty}>{ty}</option>
-                  ))}
-                </NativeSelect>
-              )}
-              <Input
-                aria-label="Hodnota v tisících"
-                inputMode="decimal"
-                className="num w-28"
-                value={it.value}
-                aria-invalid={invalid && parsed[i] === null}
-                onChange={(e) => setItem(i, { value: e.target.value })}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Odebrat"
-                className="text-muted-foreground hover:text-red"
-                onClick={() => remove(i)}
-              >
-                <X />
-              </Button>
-            </div>
-          ),
-        )}
-      </div>
-    </Panel>
-  );
-
-  return (
-    <form
-      className="space-y-2.5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const items: SnapshotItem[] = [];
-        for (const [i, it] of s.items.entries()) {
-          const value = parsed[i];
-          if (value === null || value === undefined) {
-            setInvalid(true);
-            return;
-          }
-          items.push({ ...it, value });
-        }
-        setInvalid(false);
-        save.mutate({ ...s, items }, { onSuccess: onDone });
-      }}
-    >
-      <div className="flex flex-wrap items-end gap-4 rounded-[18px] bg-card p-4">
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Datum
-          <Input type="date" className="w-auto [color-scheme:dark]" value={s.date} onChange={(e) => setS({ ...s, date: e.target.value })} required />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Popisek
-          <Input className="w-32" value={s.label} onChange={(e) => setS({ ...s, label: e.target.value })} />
-        </label>
-        <div className="ml-auto flex gap-6 text-right">
-          <Stat label="Aktiva" value={fk(t.assets)} />
-          <Stat label="Movitý" value={fk(t.property)} />
-          <Stat label="Celkem" value={fk(t.netWorth)} />
-        </div>
-      </div>
-      <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
-        {section('asset', 'Aktiva (tis. Kč)')}
-        {section('property', 'Movitý majetek')}
-      </div>
-      <div className="flex gap-2 pt-2">
-        <Button type="submit" disabled={save.isPending}>
-          Uložit snapshot
-        </Button>
-        <Button type="button" variant="ghost" onClick={onDone}>
-          Zrušit
-        </Button>
-      </div>
-      {invalid && parsed.includes(null) && <p className="text-sm text-red">Neplatná hodnota – zadej číslo (např. 1,5).</p>}
-      {save.error && <p className="text-sm text-red">{save.error.message}</p>}
-    </form>
-  );
-}
-
 function AssetsPage() {
   const year = useYear();
   const { snapshots } = useFinance(year);
@@ -195,7 +102,7 @@ function AssetsPage() {
   const now = useToday();
   const sorted = useMemo(() => snapshots.toSorted((a, b) => b.date.localeCompare(a.date)), [snapshots]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [editing, setEditing] = useState<(SnapshotInput & { id?: number }) | null>(null);
+  const save = useSaveSnapshot();
 
   const selected = sorted.find((s) => s.id === selectedId) ?? sorted[0];
   const prev = selected ? sorted[sorted.indexOf(selected) + 1] : undefined;
@@ -240,20 +147,40 @@ function AssetsPage() {
   const lastMs = milestones.at(-1);
   const prevMs = milestones.at(-2);
 
+  // everything edits in place, like the rest of the app: each change saves the whole snapshot
+  const saveSelected = (patch: Partial<Pick<Snapshot, 'date' | 'label' | 'items'>>) => {
+    if (!selected) return;
+    const next = { ...selected, ...patch };
+    save.mutate({ id: selected.id, date: next.date, label: next.label, items: next.items });
+  };
+  const items = selected?.items ?? [];
+  const patchItem = (i: number, patch: Partial<SnapshotItem>) =>
+    saveSelected({ items: items.map((it, j) => (j === i ? { ...it, ...patch } : it)) });
+  const removeItem = (i: number) => {
+    const it = items[i];
+    if (it && confirm(`Smazat „${it.name}“ z tohoto snapshotu?`)) saveSelected({ items: items.filter((_, j) => j !== i) });
+  };
+  const addItem = (section: SnapshotItem['section'], type: string) => {
+    let n = 1;
+    while (items.some((it) => it.name === `Nová položka${n > 1 ? ` ${n}` : ''}`)) n++;
+    saveSelected({ items: [...items, { section, type, name: `Nová položka${n > 1 ? ` ${n}` : ''}`, value: 0 }] });
+  };
+  const rename = (i: number, raw: string) => {
+    const name = raw.trim();
+    if (!name) return 'Zadej název.';
+    if (items.some((it, j) => j !== i && it.section === items[i]?.section && it.name === name)) return 'Tento název už tu je.';
+    if (name !== items[i]?.name) patchItem(i, { name });
+    return null;
+  };
+  /** A new snapshot is a copy of the latest one, dated today; you then just change what moved. */
   const newSnapshot = () => {
     const base = sorted[0];
     const d = now.toISOString().slice(0, 10);
-    setEditing({ date: d, label: periodLabel({ date: d }), items: base ? base.items.map((i) => ({ ...i })) : [] });
-  };
-
-  if (editing) {
-    return (
-      <div>
-        <PageHeader title={editing.id ? 'Upravit snapshot' : 'Nový snapshot'} kicker="Majetek" />
-        <Editor initial={editing} onDone={() => setEditing(null)} />
-      </div>
+    save.mutate(
+      { date: d, label: periodLabel({ date: d }), items: base ? base.items.map((i) => ({ ...i })) : [] },
+      { onSuccess: (r) => setSelectedId((r as { id: number }).id) },
     );
-  }
+  };
 
   const prevValue = (it: SnapshotItem) => prev?.items.find((p) => p.section === it.section && p.name === it.name)?.value;
 
@@ -290,9 +217,21 @@ function AssetsPage() {
             </Button>
             {selected && (
               <>
-                <Button variant="ghost" size="sm" onClick={() => setEditing({ ...selected })}>
-                  <Pencil /> Upravit
-                </Button>
+                <span className="ml-1 text-sm text-muted-foreground">datum</span>
+                <InlineField
+                  key={selected.id}
+                  value={selected.date}
+                  display={<span className="tabular-nums">{fdate(selected.date)}</span>}
+                  type="date"
+                  label="Datum snapshotu"
+                  tabbable
+                  className="text-sm"
+                  onCommit={(raw) => {
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Neplatné datum.';
+                    if (raw !== selected.date) saveSelected({ date: raw, label: periodLabel({ date: raw }) });
+                    return null;
+                  }}
+                />
                 <Button
                   variant="ghost"
                   size="sm"
@@ -395,15 +334,48 @@ function AssetsPage() {
                         </tr>
                         {g.items.map((it) => {
                           const pv = prevValue(it);
+                          const i = items.indexOf(it);
                           return (
-                            <tr key={it.name} className="border-b border-separator/60">
-                              <td className="py-2 pr-3">{it.name}</td>
-                              <td className="py-2 pr-3 text-muted-foreground">{it.type}</td>
-                              <td className="num py-2 font-medium">{fk(it.value)}</td>
+                            <tr key={`${i}-${it.name}`} className="group border-b border-separator/60">
+                              <td className="py-1.5 pr-3">
+                                <span className="flex items-center gap-1">
+                                  <InlineField
+                                    value={it.name}
+                                    display={<span className="truncate">{it.name}</span>}
+                                    type="text"
+                                    label={`Název ${it.name}`}
+                                    tabbable
+                                    onCommit={(raw) => rename(i, raw)}
+                                  />
+                                  <RemoveButton label={it.name} onClick={() => removeItem(i)} />
+                                </span>
+                              </td>
+                              <td className="py-1.5 pr-3">
+                                <select
+                                  aria-label={`Typ ${it.name}`}
+                                  value={it.type}
+                                  onChange={(e) => patchItem(i, { type: e.target.value })}
+                                  className="-ml-1 cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-muted-foreground outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-blue [color-scheme:dark]"
+                                >
+                                  {[...new Set([...TYPES, it.type])].map((ty) => (
+                                    <option key={ty} value={ty}>
+                                      {ty}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                              <td className="num py-1.5 font-medium">
+                                <EditableNumber label={`Hodnota ${it.name}`} value={it.value} format={fk} onSave={(n) => patchItem(i, { value: n })} />
+                              </td>
                               <Change now={it.value} before={pv} />
                             </tr>
                           );
                         })}
+                        <tr>
+                          <td colSpan={4} className="pt-1">
+                            <AddRow onClick={() => addItem('asset', GROUP_TYPE[g.key])} />
+                          </td>
+                        </tr>
                         <tr className="bg-raised/50">
                           <td colSpan={2} className="rounded-l-lg py-2 pl-2 font-semibold">
                             {g.key === 'claims' ? 'Dluhy − pohledávky' : `Celkem ${g.label.toLowerCase()}`}
@@ -455,14 +427,27 @@ function AssetsPage() {
                 </div>
               </Panel>
               <Panel title="Movitý majetek">
-                {selected?.items
-                  .filter((i) => i.section === 'property')
-                  .map((it) => (
-                    <div key={it.name} className="flex justify-between gap-3 border-b border-separator/60 py-2.5 text-sm last:border-0">
-                      <span>{it.name}</span>
-                      <span className="font-medium tabular-nums">{fk(it.value)}</span>
+                {items.map((it, i) =>
+                  it.section !== 'property' ? null : (
+                    <div key={`${i}-${it.name}`} className="group flex items-center justify-between gap-3 border-b border-separator/60 py-1.5 text-sm">
+                      <span className="flex min-w-0 items-center gap-1">
+                        <InlineField
+                          value={it.name}
+                          display={<span className="truncate">{it.name}</span>}
+                          type="text"
+                          label={`Název ${it.name}`}
+                          tabbable
+                          onCommit={(raw) => rename(i, raw)}
+                        />
+                        <RemoveButton label={it.name} onClick={() => removeItem(i)} />
+                      </span>
+                      <span className="font-medium">
+                        <EditableNumber label={`Hodnota ${it.name}`} value={it.value} format={fk} onSave={(n) => patchItem(i, { value: n })} />
+                      </span>
                     </div>
-                  ))}
+                  ),
+                )}
+                <AddRow onClick={() => addItem('property', 'movitý')} />
               </Panel>
             </div>
           </div>
