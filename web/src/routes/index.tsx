@@ -199,7 +199,7 @@ function OverviewPage() {
       <section aria-label="Čisté jmění" className="mb-6 text-center">
         <p className="text-[13px] text-muted-foreground">
           Čisté jmění
-          {netWorthDate && <span className="tabular-nums"> · stav k {fdate(netWorthDate)}</span>}
+          {netWorthDate && <span className="tabular-nums"> · {fdate(netWorthDate)}</span>}
         </p>
         <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{czk(o.netWorth.netWorth)}</p>
         <p className={cn('text-[13px] tabular-nums', toneClass[growthTone])}>
