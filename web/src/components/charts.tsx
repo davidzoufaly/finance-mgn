@@ -64,7 +64,7 @@ const tip = (
     const first = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
     return {
       title: first ? title(first.datum as Record<string, unknown>) : '',
-      rows: points.map((p) => ({ ...row(p.datum as Record<string, unknown>, p), color: p.color, active: p === ctx.primaryPoint })),
+      rows: points.map((p) => ({ ...row(p.datum as Record<string, unknown>, p), color: p.color })),
     };
   },
 });
@@ -84,7 +84,7 @@ const tipAllSeries = (all: readonly SeriesRow[], series: readonly string[], valu
       title: hovered.x,
       rows: series.flatMap((name, i) => {
         const r = here.find((h) => h.series === name);
-        return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})`, active: name === hovered.series }] : [];
+        return r ? [{ label: name, value: value(r), color: `var(--ts-chart-${i + 1})` }] : [];
       }),
     };
   },
