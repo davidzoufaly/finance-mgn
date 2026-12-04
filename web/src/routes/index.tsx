@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow, VBars } from '../components/charts';
+import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow } from '../components/charts';
+import { ACTUAL, PLAN, planStory, planTrack } from '../lib/planTrack';
 import { Section } from '../components/shell/Section';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
@@ -16,12 +17,56 @@ export const Route = createFileRoute('/')({ component: OverviewPage });
 /** Unit of the tiles and charts inside sections (the hero, cards and section summaries are in Kč). */
 const UNIT = 'v tis. Kč';
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
-const pctAxis = (v: number) => fpct(v).replace(',0', '');
 /** overview numbers are in thousands of CZK; the hero, key cards and section headers show whole CZK */
 const czk = (k: number) => fczk(k * 1000);
 
 function ChartGrid({ children }: { children: ReactNode }) {
   return <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+}
+
+/**
+ * Plan vs. reality as a story: cumulative actual against a straight plan line, with one sentence
+ * on top ("97,9 % plánu k dnešku · z ročního plánu zbývá 114,4").
+ */
+function PlanTrackBox({
+  title,
+  labels,
+  values,
+  done,
+  plan,
+  planYtd,
+  ytd,
+  higherIsBetter = false,
+  wide = false,
+}: {
+  /** take two grid columns */
+  wide?: boolean;
+  title: string;
+  labels: readonly string[];
+  values: readonly number[];
+  done: number;
+  plan: number;
+  planYtd: number;
+  ytd: number;
+  higherIsBetter?: boolean;
+}) {
+  const rows = planTrack(labels, values, plan, done);
+  const st = planStory(ytd, planYtd, plan, higherIsBetter);
+  return (
+    <div className={cn('min-w-0', wide && 'md:col-span-2')}>
+    <ChartBox title={title} legend={[PLAN, ACTUAL]}>
+      <p className="mb-1 text-sm tabular-nums">
+        <span className={cn('font-semibold', Number.isFinite(st.ratio) ? (st.good ? 'text-green' : 'text-red') : 'text-muted-foreground')}>
+          {Number.isFinite(st.ratio) ? fpct(st.ratio) : '—'}
+        </span>{' '}
+        <span className="text-muted-foreground">plánu k dnešku</span>
+        <span className="text-muted-foreground"> · {st.rest.label} </span>
+        <span className="font-medium">{fk(st.rest.value)}</span>
+      </p>
+      <Lines rows={rows} series={[PLAN, ACTUAL]} label={title} height={170} />
+    </ChartBox>
+    </div>
+  );
 }
 
 const flowCells = (name: string, k: FlowKpis, higherIsBetter: boolean): Kpi[] => [
@@ -38,16 +83,6 @@ const flowCells = (name: string, k: FlowKpis, higherIsBetter: boolean): Kpi[] =>
 
 const flowCharts = (name: string, k: FlowKpis) => ({
   quarters: Q.map((q, i) => ({ label: `${name} ${q}`, value: k.quarters[i] ?? 0 })),
-  plan: [
-    { label: 'plán', value: k.plan },
-    { label: 'plán YTD', value: k.planYtd },
-    { label: 'YTD', value: k.ytd },
-  ],
-  ratios: [
-    { label: 'QTD/plán QTD', value: k.qtdVsPlanQtd },
-    { label: 'YTD/plán', value: k.ytdVsPlan },
-    { label: 'YTD/plán YTD', value: k.ytdVsPlanYtd },
-  ],
 });
 
 const pickCell = (label: string, p: CategoryPick | undefined, fmt: (n: number) => string): Kpi => ({
@@ -244,12 +279,16 @@ function OverviewPage() {
             <ChartBox title="Po čtvrtletích">
               <HBars rows={exp.quarters} label="Výdaje po čtvrtletích" />
             </ChartBox>
-            <ChartBox title="Plán vs YTD">
-              <VBars rows={exp.plan} label="Výdaje plán vs YTD" />
-            </ChartBox>
-            <ChartBox title="Vůči plánu">
-              <VBars rows={exp.ratios} label="Výdaje vůči plánu" format={pctAxis} tipFormat={fpct} />
-            </ChartBox>
+            <PlanTrackBox
+              wide
+              title="Výdaje proti plánu"
+              labels={MONTHS_SHORT}
+              values={o.monthly.map((m) => m.expenses)}
+              done={closedMonths(year, now)}
+              plan={o.expenses.plan}
+              planYtd={o.expenses.planYtd}
+              ytd={o.expenses.ytd}
+            />
           </ChartGrid>
         </Section>
 
@@ -259,9 +298,16 @@ function OverviewPage() {
             <ChartBox title="Po čtvrtletích">
               <HBars rows={inc.quarters} label="Příjmy po čtvrtletích" />
             </ChartBox>
-            <ChartBox title="Plán vs YTD">
-              <VBars rows={inc.plan} label="Příjmy plán vs YTD" />
-            </ChartBox>
+            <PlanTrackBox
+              title="Příjmy proti plánu"
+              labels={MONTHS_SHORT}
+              values={o.monthly.map((m) => m.incomes)}
+              done={closedMonths(year, now)}
+              plan={o.incomes.plan}
+              planYtd={o.incomes.planYtd}
+              ytd={o.incomes.ytd}
+              higherIsBetter
+            />
             <ChartBox title="Příjmy vs. výdaje po čtvrtletích" legend={['Výdaje', 'Příjmy']}>
               <GroupedBars rows={quarterVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po čtvrtletích" />
             </ChartBox>
@@ -331,15 +377,16 @@ function OverviewPage() {
             <ChartBox title="Růst po čtvrtletích">
               <HBars rows={Q.map((q, i) => ({ label: `Růst ${q}`, value: g.quarters[i] ?? 0 }))} label="Růst po čtvrtletích" />
             </ChartBox>
-            <ChartBox title="Růst plán vs YTD">
-              <VBars
-                rows={[
-                  { label: 'Růst plán', value: g.plan },
-                  { label: 'Růst YTD', value: g.ytd },
-                ]}
-                label="Růst plán vs YTD"
-              />
-            </ChartBox>
+            <PlanTrackBox
+              title="Růst majetku proti cíli"
+              labels={Q}
+              values={g.quarters.map((v) => (Number.isFinite(v) ? v : 0))}
+              done={g.quartersDone}
+              plan={g.plan}
+              planYtd={(g.plan / 4) * g.quartersDone}
+              ytd={g.ytd}
+              higherIsBetter
+            />
             <ChartBox title="Aktiva podle typu" legend={types.filter((t) => t.value > 0).map((t) => t.type)}>
               <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
             </ChartBox>
