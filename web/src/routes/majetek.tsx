@@ -194,14 +194,11 @@ function AssetsPage() {
         <Empty title="Zatím žádný snapshot">
           Snapshot = stav účtů a majetku k datu. Ideálně jednou za čtvrtletí.
           <div className="mt-3">
-            <Button
-              size="sm"
-              onClick={newSnapshot}
-              disabled={pastYear}
-              title={pastYear ? `Prohlížíš ${year}: nový snapshot vznikne s dnešním datem, přepni na ${now.getFullYear()}` : undefined}
-            >
-              <Plus /> Nový snapshot
-            </Button>
+            {!pastYear && (
+              <Button size="sm" onClick={newSnapshot}>
+                <Plus /> Nový snapshot
+              </Button>
+            )}
           </div>
         </Empty>
       ) : (
@@ -219,15 +216,13 @@ function AssetsPage() {
                 </option>
               ))}
             </NativeSelect>
-            <Button
-              size="sm"
-              onClick={newSnapshot}
-              disabled={pastYear}
-              title={pastYear ? `Prohlížíš ${year}: nový snapshot vznikne s dnešním datem, přepni na ${now.getFullYear()}` : undefined}
-            >
-              <Plus /> Nový snapshot
-            </Button>
-            {selected && (
+            {!pastYear && (
+              <Button size="sm" onClick={newSnapshot}>
+                <Plus /> Nový snapshot
+              </Button>
+            )}
+            {/* only this year's snapshots can be deleted; past years are closed */}
+            {selected && snapshotPeriod(selected).year === now.getFullYear() && (
               <>
                 <Button
                   variant="ghost"
