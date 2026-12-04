@@ -332,7 +332,24 @@ export function PlanReality({
                               key={MONTHS[qi * 3 + i]}
                               className={`num px-1.5 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-muted-foreground/50' : 'text-muted-foreground'}`}
                             >
-                              {fk(m)}
+                              {m === 0 ? (
+                                fk(m)
+                              ) : (
+                                // a month cell opens its transactions (category + month; Celkem = all of the kind)
+                                <Link
+                                  to="/transakce"
+                                  search={(prev) => ({
+                                    year: (prev as { year?: number }).year,
+                                    kind,
+                                    category: isTotal ? undefined : r.category.id,
+                                    month: qi * 3 + i + 1,
+                                  })}
+                                  title={`Transakce: ${isTotal ? 'vše' : r.category.name} · ${MONTHS[qi * 3 + i]}`}
+                                  className="rounded px-0.5 underline-offset-2 hover:bg-raised hover:text-foreground hover:underline"
+                                >
+                                  {fk(m)}
+                                </Link>
+                              )}
                             </td>
                           ))}
                         <td className={`num px-1.5 py-1 ${!isOpen(qi) ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
