@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { EditableNumber, Empty, Pct } from './widgets';
 
-type View = 'quarters' | 'months';
 const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
 
 function prCell(r: number, higherIsBetter: boolean) {
@@ -26,12 +25,11 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
   const state = useFinance(year);
   const now = useToday();
   const table = useMemo(() => planVsReality(state, kind, now), [state, kind, now]);
-  const [view, setView] = useState<View>('months');
   // Months are spelled out only for the current and previous quarter; older (and future) quarters
   // show just their totals. A click on a quarter header opens/closes its months.
   const thisQ = year < now.getFullYear() ? 3 : year > now.getFullYear() ? 0 : Math.floor(now.getMonth() / 3);
   const [openQ, setOpenQ] = useState<Set<number>>(() => new Set([thisQ, thisQ - 1].filter((q) => q >= 0)));
-  const isOpen = (qi: number) => view === 'months' && openQ.has(qi);
+  const isOpen = (qi: number) => openQ.has(qi);
   const toggleQ = (qi: number) =>
     setOpenQ((s) => {
       const n = new Set(s);
@@ -78,20 +76,6 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
             </div>
           ))}
         </dl>
-        <div className="ml-auto inline-flex rounded-full bg-card p-0.5 text-xs" role="tablist" aria-label="Členění">
-          {(['quarters', 'months'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={`rounded-full px-3 py-1 transition-colors duration-150 ease-out ${view === v ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {v === 'quarters' ? 'Čtvrtletí' : 'Měsíce'}
-            </button>
-          ))}
-        </div>
       </div>
 
       {!hasPlans && (
@@ -118,19 +102,15 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 </th>
                 {Q.map((q, qi) => (
                   <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={isOpen(qi) ? 5 : 2}>
-                    {view === 'months' ? (
-                      <button
-                        type="button"
-                        aria-expanded={isOpen(qi)}
-                        title={isOpen(qi) ? 'Skrýt měsíce' : 'Zobrazit měsíce'}
-                        onClick={() => toggleQ(qi)}
-                        className="rounded-full px-2 transition-colors hover:text-foreground"
-                      >
-                        {q} {isOpen(qi) ? '−' : '+'}
-                      </button>
-                    ) : (
-                      q
-                    )}
+                    <button
+                      type="button"
+                      aria-expanded={isOpen(qi)}
+                      title={isOpen(qi) ? 'Skrýt měsíce' : 'Zobrazit měsíce'}
+                      onClick={() => toggleQ(qi)}
+                      className="rounded-full px-2 transition-colors hover:text-foreground"
+                    >
+                      {q} {isOpen(qi) ? '−' : '+'}
+                    </button>
                   </th>
                 ))}
                 <th className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={2}>
