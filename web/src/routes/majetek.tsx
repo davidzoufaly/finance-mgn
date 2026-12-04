@@ -188,6 +188,14 @@ function AssetsPage() {
     () => milestones.map((m) => ({ value: m.million * 1000, label: `${m.million} mil.` })),
     [milestones],
   );
+  // gold dot on "Celkem" at the first snapshot at or above each million
+  const millionMarkers = useMemo(() => {
+    const asc = sorted.toReversed();
+    return milestones.flatMap((m) => {
+      const s = asc.find((x) => snapshotTotals(x).netWorth >= m.million * 1000);
+      return s ? [{ x: periodLabel(s), value: snapshotTotals(s).netWorth, label: `${m.million}M` }] : [];
+    });
+  }, [milestones, sorted]);
   const avgDays = avgDaysPerMillion(milestones);
   const lastMs = milestones.at(-1);
   const prevMs = milestones.at(-2);
@@ -246,6 +254,7 @@ function AssetsPage() {
               label="Vývoj čistého jmění"
               height={320}
               refLines={millionLines}
+              markers={millionMarkers}
             />
           </ChartBox>
 

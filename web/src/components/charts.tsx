@@ -203,6 +203,8 @@ export function GroupedBars({
 }
 
 const pctTick = (v: number) => `${Math.round(v * 100)} %`;
+/** milestone colour (Apple yellow) */
+const GOLD = '#ffd60a';
 
 /**
  * Hovering anywhere over a month/quarter selects the whole column: a guide (line or band) cuts
@@ -248,6 +250,7 @@ export function Lines({
   labels = false,
   tipFormat = kczk,
   refLines,
+  markers,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -258,8 +261,10 @@ export function Lines({
   /** print each point's value next to it */
   labels?: boolean;
   tipFormat?: Fmt;
-  /** horizontal reference lines (e.g. every million), labelled at the right end */
+  /** horizontal reference lines (e.g. every million), labelled at the left end */
   refLines?: readonly { value: number; label: string }[];
+  /** highlighted points with a label (e.g. where a million was first crossed) */
+  markers?: readonly { x: string; value: number; label: string }[];
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
@@ -283,16 +288,36 @@ export function Lines({
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
         ...(refLines?.length
           ? [
-              ruleY(refLines, { y: 'value', stroke: '#8e8e93', strokeOpacity: 0.35, strokeDasharray: '3 4' }),
+              ruleY(refLines, { y: 'value', stroke: GOLD, strokeOpacity: 0.45, strokeWidth: 1, strokeDasharray: '4 4' }),
+              // labels on the left end, where the lines are still low and don't cover them
               text(refLines, {
-                x: () => rows.at(-1)?.x ?? '',
+                x: () => rows[0]?.x ?? '',
                 y: 'value',
                 text: 'label',
                 key: (d) => `ref|${d.value}`,
-                fill: '#8e8e93',
+                fill: GOLD,
                 fontSize: 10,
-                anchor: 'end',
+                fontWeight: 600,
+                anchor: 'start',
+                dx: -4,
                 dy: -5,
+              }),
+            ]
+          : []),
+        ...(markers?.length
+          ? [
+              dot(markers, { x: 'x', y: 'value', key: (d) => `mk|${d.label}`, r: 5, fill: GOLD, stroke: '#1c1c1e', strokeWidth: 2 }),
+              text(markers, {
+                x: 'x',
+                y: 'value',
+                text: 'label',
+                key: (d) => `mkt|${d.label}`,
+                fill: GOLD,
+                fontSize: 10,
+                fontWeight: 600,
+                anchor: 'end',
+                dx: -8,
+                dy: -8,
               }),
             ]
           : []),
@@ -334,7 +359,7 @@ export function Lines({
         (r) => (ratio && r.series === ratio.series ? fpct(r.value) : tipFormat(r.value)),
       ),
     });
-  }, [rows, series, format, ratio, labels, tipFormat, refLines]);
+  }, [rows, series, format, ratio, labels, tipFormat, refLines, markers]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
