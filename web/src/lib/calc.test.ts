@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { allocationItems, avgDaysPerMillion, budget, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { allocationItems, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -153,6 +153,18 @@ describe('million milestones', () => {
     const ms = millionMilestones(big);
     expect(avgDaysPerMillion(ms)).toBeCloseTo(daysBetween(ms[0]!.date, ms[2]!.date) / 2, 0);
     expect(avgDaysPerMillion(ms.slice(0, 1))).toBeNaN();
+  });
+  it('lists how long each million took (from the previous one)', () => {
+    const ms = [
+      { million: 1, date: '2020-01-01' },
+      { million: 2, date: '2020-03-01' },
+      { million: 3, date: '2021-03-01' },
+    ];
+    expect(millionGaps(ms)).toEqual([
+      { million: 2, from: '2020-01-01', to: '2020-03-01', days: 60 },
+      { million: 3, from: '2020-03-01', to: '2021-03-01', days: 365 },
+    ]);
+    expect(millionGaps(ms.slice(0, 1))).toEqual([]);
   });
   it('ignores a million already reached at the first snapshot (its date is unknown)', () => {
     expect(millionMilestones([snap(1, '2020-01-01', 1500), snap(2, '2021-01-01', 2500)]).map((m) => m.million)).toEqual([2]);

@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Empty, Panel, Stat, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
-import { avgDaysPerMillion, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
+import { avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
 import { parseNumber } from '../lib/txEdit';
 import { useToday, useYear } from '../lib/year';
@@ -193,6 +193,9 @@ function AssetsPage() {
     });
   }, [milestones, sorted]);
   const avgDays = avgDaysPerMillion(milestones);
+  const gaps = millionGaps(milestones);
+  const fastest = gaps.reduce<(typeof gaps)[number] | undefined>((a, g) => (!a || g.days < a.days ? g : a), undefined);
+  const slowest = gaps.reduce<(typeof gaps)[number] | undefined>((a, g) => (!a || g.days > a.days ? g : a), undefined);
   const lastMs = milestones.at(-1);
   const prevMs = milestones.at(-2);
 
@@ -239,6 +242,17 @@ function AssetsPage() {
                 label={`Poslední milion (${lastMs!.million}.)`}
                 value={prevMs ? spanText((Date.parse(lastMs!.date) - Date.parse(prevMs.date)) / 864e5) : '—'}
                 sub={`dosaženo ${fdate(lastMs!.date)}`}
+              />
+              <Tile
+                label={fastest ? `Nejkratší milion (${fastest.million}.)` : 'Nejkratší milion'}
+                value={fastest ? spanText(fastest.days) : '—'}
+                sub={fastest ? `${fdate(fastest.from)} → ${fdate(fastest.to)}` : undefined}
+                tone={fastest ? 'good' : 'neutral'}
+              />
+              <Tile
+                label={slowest ? `Nejdelší milion (${slowest.million}.)` : 'Nejdelší milion'}
+                value={slowest ? spanText(slowest.days) : '—'}
+                sub={slowest ? `${fdate(slowest.from)} → ${fdate(slowest.to)}` : undefined}
               />
             </div>
           )}

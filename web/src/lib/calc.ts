@@ -243,6 +243,15 @@ export const millionMilestones = (snaps: Snapshot[]): Milestone[] => {
   return out;
 };
 
+/** How long each million took: days from the previous milestone (the first one has no "from"). */
+export const millionGaps = (ms: readonly Milestone[]) =>
+  ms.slice(1).map((m, i) => ({
+    million: m.million,
+    from: ms[i]!.date,
+    to: m.date,
+    days: Math.round((Date.parse(m.date) - Date.parse(ms[i]!.date)) / DAY),
+  }));
+
 /** Average days between consecutive million milestones; NaN with fewer than two. */
 export const avgDaysPerMillion = (ms: readonly Milestone[]): number => {
   if (ms.length < 2) return Number.NaN;
