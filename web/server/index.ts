@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import type { Category, FinanceState, Plan, Settings, SnapshotInput, TransactionInput } from '../shared/types.ts';
+import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
 
 const app = new Hono().basePath('/api');
@@ -66,7 +67,9 @@ app.get('/state', (c) => {
     categories,
     plans: repo.listPlans(year),
     transactions: repo.listTransactions(year),
-    snapshots: repo.listSnapshots(),
+    // the app feels "at the end of the selected year": only snapshots closing that year or earlier
+    // (1.1.2026 still closes 2025), so charts, milestones and budget stop there too
+    snapshots: repo.listSnapshots().filter((s) => snapshotPeriod(s).year <= year),
     settings: settingsFor(year, categories),
   };
   return c.json(state);

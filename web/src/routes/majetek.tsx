@@ -103,6 +103,8 @@ function AssetsPage() {
   const sorted = useMemo(() => snapshots.toSorted((a, b) => b.date.localeCompare(a.date)), [snapshots]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const save = useSaveSnapshot();
+  // a past year is a closed book: a new snapshot (dated today) would not belong to it
+  const pastYear = year < now.getFullYear();
 
   const selected = sorted.find((s) => s.id === selectedId) ?? sorted[0];
   const prev = selected ? sorted[sorted.indexOf(selected) + 1] : undefined;
@@ -192,7 +194,12 @@ function AssetsPage() {
         <Empty title="Zatím žádný snapshot">
           Snapshot = stav účtů a majetku k datu. Ideálně jednou za čtvrtletí.
           <div className="mt-3">
-            <Button size="sm" onClick={newSnapshot}>
+            <Button
+              size="sm"
+              onClick={newSnapshot}
+              disabled={pastYear}
+              title={pastYear ? `Prohlížíš ${year}: nový snapshot vznikne s dnešním datem, přepni na ${now.getFullYear()}` : undefined}
+            >
               <Plus /> Nový snapshot
             </Button>
           </div>
@@ -212,7 +219,12 @@ function AssetsPage() {
                 </option>
               ))}
             </NativeSelect>
-            <Button size="sm" onClick={newSnapshot}>
+            <Button
+              size="sm"
+              onClick={newSnapshot}
+              disabled={pastYear}
+              title={pastYear ? `Prohlížíš ${year}: nový snapshot vznikne s dnešním datem, přepni na ${now.getFullYear()}` : undefined}
+            >
               <Plus /> Nový snapshot
             </Button>
             {selected && (
