@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
 import { useFinance } from '../lib/api';
-import { type CategoryPick, closedMonths, type FlowKpis, MONTHS_SHORT, overview, yearEndSnapshot } from '../lib/calc';
+import { type CategoryPick, closedMonths, type FlowKpis, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
 import { fczk, fk, fpct, signed, fdate } from '../lib/format';
 import { cn } from '../lib/utils';
 import { useToday, useYear } from '../lib/year';
@@ -157,8 +157,18 @@ function OverviewPage() {
     );
   }, [o, year, now]);
 
-  // asset types for the pie (year-end snapshot)
+  // asset types: pie for the latest snapshot, stacked bars for year start + each quarter
   const types = o.netWorth.byType;
+  const typeBars = useMemo<SeriesRow[]>(() => {
+    const points = [
+      { x: `${year - 1}-Q4`, snap: quarterSnapshot(state.snapshots, year - 1, 4) },
+      ...Q.map((q, i) => ({ x: `${year}-${q}`, snap: quarterSnapshot(state.snapshots, year, i + 1) })),
+    ];
+    return points
+      .filter((p) => p.snap)
+      .flatMap((p) => snapshotTotals(p.snap).byType.filter((t) => t.value > 0).map((t) => ({ x: p.x, series: t.type, value: t.value })));
+  }, [state.snapshots, year]);
+  const typeNames = [...new Set(typeBars.map((r) => r.series))];
 
 
   const growthTone = ratioTone(g.ytdVsPlanYtd, true);
@@ -382,6 +392,9 @@ function OverviewPage() {
               <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
             </ChartBox>
           </ChartGrid>
+          <ChartBox legend={typeNames}>
+            <GroupedBars rows={typeBars} series={typeNames} label="Aktiva podle typu po čtvrtletích" height={150} stacked />
+          </ChartBox>
         </Section>
 
         <Section
