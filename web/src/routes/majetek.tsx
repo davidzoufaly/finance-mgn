@@ -219,17 +219,17 @@ function AssetsPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Majetek"
-        actions={
-          <Button onClick={newSnapshot}>
-            <Plus /> Nový snapshot
-          </Button>
-        }
-      />
+      <PageHeader title="Majetek" />
 
       {sorted.length === 0 ? (
-        <Empty title="Zatím žádný snapshot">Snapshot = stav účtů a majetku k datu. Ideálně jednou za čtvrtletí.</Empty>
+        <Empty title="Zatím žádný snapshot">
+          Snapshot = stav účtů a majetku k datu. Ideálně jednou za čtvrtletí.
+          <div className="mt-3">
+            <Button size="sm" onClick={newSnapshot}>
+              <Plus /> Nový snapshot
+            </Button>
+          </div>
+        </Empty>
       ) : (
         <div className="space-y-2.5">
           {milestones.length > 0 && (
@@ -259,6 +259,9 @@ function AssetsPage() {
           </ChartBox>
 
           <div className="flex flex-wrap items-center gap-2 pt-4">
+            <Button size="sm" onClick={newSnapshot}>
+              <Plus /> Nový snapshot
+            </Button>
             <NativeSelect
               aria-label="Snapshot"
               className="w-auto"
