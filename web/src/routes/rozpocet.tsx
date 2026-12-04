@@ -203,6 +203,93 @@ function BudgetPage() {
           />
         </Panel>
 
+        <Panel title="Příjmy měsíčně" aside="plán / 12 · klikni na číslo nebo „disp.“">
+          {b.incomeMonthly.map((x) => {
+            const on = s.disposableIncomeIds.includes(x.category.id);
+            return (
+              <Row
+                simple
+                key={x.category.id}
+                label={
+                  <span className="flex min-w-0 items-center gap-2">
+                    <InlineField
+                      value={x.category.name}
+                      display={<span className="truncate">{x.category.name}</span>}
+                      type="text"
+                      label="Název příjmu"
+                      tabbable
+                      onCommit={(raw) => {
+                        const name = raw.trim();
+                        if (!name) return 'Zadej název.';
+                        if (name !== x.category.name) renameIncome(x.category.id, name);
+                        return null;
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      title={on ? 'Počítá se do disponibilních příjmů' : 'Nepočítá se do disponibilních příjmů'}
+                      onClick={() => toggleDisposable(x.category.id)}
+                      className={cn(
+                        'ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                        on ? 'bg-green/15 text-green' : 'bg-raised text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      disp.
+                    </button>
+                    {!usedIncome.has(x.category.id) && (
+                      <button
+                        type="button"
+                        aria-label={`Smazat ${x.category.name}`}
+                        title="Smazat příjem (jen bez transakcí v tomto roce)"
+                        onClick={() => {
+                          if (confirm(`Smazat příjem „${x.category.name}“ pro rok ${year}?`))
+                            deleteCategory.mutate({ year, id: x.category.id });
+                        }}
+                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-raised hover:text-red"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </span>
+                }
+                value={
+                  <EditableNumber
+                    label={`${x.category.name} měsíčně`}
+                    value={x.value}
+                    format={fk}
+                    onSave={(n) => setIncomeMonthly(x.category.id, n)}
+                    className="text-foreground"
+                  />
+                }
+              />
+            );
+          })}
+          <AddButton onClick={addIncome}>Přidat příjem</AddButton>
+          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalIncomeM)} />
+        </Panel>
+
+        <Panel title="Výdaje měsíčně" aside="plán / 12 · upravit v plánu výdajů">
+          {b.expenseMonthly.map((x) => (
+            <Row
+              simple
+              key={x.category.id}
+              label={
+                <Link
+                  to="/vydaje"
+                  search={(prev) => ({ ...prev, tab: 'plan', row: x.category.id })}
+                  className="group inline-flex items-center gap-1 hover:text-blue"
+                >
+                  <span className="mr-1 text-muted-foreground">{x.category.id}</span>
+                  {x.category.name}
+                  <ChevronRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                </Link>
+              }
+              value={fk(x.value)}
+            />
+          ))}
+          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalExpenseM)} />
+        </Panel>
         <Panel title="Měsíční rozdělení" aside={allocSum !== 1 ? <span className="text-red">součet {fpct(allocSum)}</span> : `z volných zdrojů ${fk(b.freeMonthly)}`}>
           {b.allocation.map((a) => (
             <Row
@@ -299,93 +386,6 @@ function BudgetPage() {
           />
         </Panel>
 
-        <Panel title="Příjmy měsíčně" aside="plán / 12 · klikni na číslo nebo „disp.“">
-          {b.incomeMonthly.map((x) => {
-            const on = s.disposableIncomeIds.includes(x.category.id);
-            return (
-              <Row
-                simple
-                key={x.category.id}
-                label={
-                  <span className="flex min-w-0 items-center gap-2">
-                    <InlineField
-                      value={x.category.name}
-                      display={<span className="truncate">{x.category.name}</span>}
-                      type="text"
-                      label="Název příjmu"
-                      tabbable
-                      onCommit={(raw) => {
-                        const name = raw.trim();
-                        if (!name) return 'Zadej název.';
-                        if (name !== x.category.name) renameIncome(x.category.id, name);
-                        return null;
-                      }}
-                    />
-                    <button
-                      type="button"
-                      aria-pressed={on}
-                      title={on ? 'Počítá se do disponibilních příjmů' : 'Nepočítá se do disponibilních příjmů'}
-                      onClick={() => toggleDisposable(x.category.id)}
-                      className={cn(
-                        'ml-2 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-colors',
-                        on ? 'bg-green/15 text-green' : 'bg-raised text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      disp.
-                    </button>
-                    {!usedIncome.has(x.category.id) && (
-                      <button
-                        type="button"
-                        aria-label={`Smazat ${x.category.name}`}
-                        title="Smazat příjem (jen bez transakcí v tomto roce)"
-                        onClick={() => {
-                          if (confirm(`Smazat příjem „${x.category.name}“ pro rok ${year}?`))
-                            deleteCategory.mutate({ year, id: x.category.id });
-                        }}
-                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-raised hover:text-red"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
-                  </span>
-                }
-                value={
-                  <EditableNumber
-                    label={`${x.category.name} měsíčně`}
-                    value={x.value}
-                    format={fk}
-                    onSave={(n) => setIncomeMonthly(x.category.id, n)}
-                    className="text-foreground"
-                  />
-                }
-              />
-            );
-          })}
-          <AddButton onClick={addIncome}>Přidat příjem</AddButton>
-          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalIncomeM)} />
-        </Panel>
-
-        <Panel title="Výdaje měsíčně" aside="plán / 12 · upravit v plánu výdajů">
-          {b.expenseMonthly.map((x) => (
-            <Row
-              simple
-              key={x.category.id}
-              label={
-                <Link
-                  to="/vydaje"
-                  search={(prev) => ({ ...prev, tab: 'plan', row: x.category.id })}
-                  className="group inline-flex items-center gap-1 hover:text-blue"
-                >
-                  <span className="mr-1 text-muted-foreground">{x.category.id}</span>
-                  {x.category.name}
-                  <ChevronRight className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
-                </Link>
-              }
-              value={fk(x.value)}
-            />
-          ))}
-          <Row simple label={<span className="font-semibold">Celkem</span>} value={fk(b.totalExpenseM)} />
-        </Panel>
       </div>
       <p className="mt-3 px-1 text-[11px] text-muted-foreground">Čísla v tisících Kč.</p>
     </div>
