@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { Fragment, useMemo, useState } from 'react';
 import type { Snapshot, SnapshotItem } from '../../shared/types.ts';
-import { ChartBox, GroupedBars, Lines, type SeriesRow } from '../components/charts';
+import { ChartBox, Lines, type SeriesRow } from '../components/charts';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { InlineField } from '@/components/tx/InlineField';
 import { NativeSelect } from '@/components/ui/native-select';
 import { EditableNumber, Empty, Panel, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
-import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals } from '../lib/calc';
+import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals, waterfall } from '../lib/calc';
 import { fdate, fk, fpct, signed } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
 
@@ -28,6 +28,41 @@ const spanText = (days: number): string => {
 // written out in full: Tailwind only sees literal class names
 const HL_LEFT = 'shadow-[-8px_0_0_0_color-mix(in_oklab,var(--color-raised)_50%,transparent)]';
 const HL_RIGHT = 'shadow-[8px_0_0_0_color-mix(in_oklab,var(--color-raised)_50%,transparent)]';
+
+/**
+ * The picked snapshot's assets as a waterfall: one row per type, biggest first, each bar starting where
+ * the previous one ended, so the last one reaches the total (bottom row).
+ */
+function TypeWaterfall({ parts }: { parts: readonly { type: string; value: number }[] }) {
+  const { total, steps } = waterfall(parts);
+  if (total <= 0) return null;
+  const pct = (v: number) => `${(v / total) * 100}%`;
+  // the charts' palette, in its order (see .chart in index.css)
+  const COLORS = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)', '#8e8e93'];
+  return (
+    <div className="space-y-2 pt-1.5 text-sm">
+      {steps.map((s, i) => (
+        <div key={s.type} className="grid grid-cols-[8rem_minmax(0,1fr)_8.5rem] items-center gap-3">
+          <span className="truncate">{s.type}</span>
+          <span className="relative h-2.5 rounded-full bg-raised">
+            <span
+              className="absolute inset-y-0 rounded-full"
+              style={{ left: pct(s.start), width: pct(s.value), background: COLORS[i % COLORS.length] }}
+            />
+          </span>
+          <span className="text-right tabular-nums">
+            {fk(s.value)} <span className="text-muted-foreground">· {fpct(s.value / total)}</span>
+          </span>
+        </div>
+      ))}
+      <div className="grid grid-cols-[8rem_minmax(0,1fr)_8.5rem] items-center gap-3 border-t border-separator/60 pt-2 font-semibold">
+        <span>Celkem</span>
+        <span className="relative h-2.5 rounded-full bg-foreground/70" />
+        <span className="text-right tabular-nums">{fk(total)}</span>
+      </div>
+    </div>
+  );
+}
 
 /** % change vs the previous snapshot, green up / red down; empty when there's nothing to compare. */
 function Change({ now, before, last }: { now: number; before: number | undefined; last?: boolean }) {
@@ -132,19 +167,6 @@ function AssetsPage() {
         }),
     [sorted],
   );
-  // "Podle typu": one stacked column per period (its latest snapshot), pieces by asset type
-  const typeRows = useMemo<SeriesRow[]>(() => {
-    const latestPerPeriod = new Map<string, Snapshot>();
-    for (const s of sorted.toReversed()) latestPerPeriod.set(periodLabel(s), s);
-    return [...latestPerPeriod].flatMap(([x, s]) =>
-      snapshotTotals(s)
-        .byType.filter((b) => b.value > 0)
-        .toSorted((a, b) => a.value - b.value)
-        .map((b) => ({ x, series: b.type, value: b.value })),
-    );
-  }, [sorted]);
-  // colour order of the latest snapshot (biggest type first), as on the overview chart
-  const typeNames = useMemo(() => [...new Set(typeRows.toReversed().map((r) => r.series))], [typeRows]);
 
   // the sheet's asset blocks with subtotals, and its summary rows
   const groups = assetGroups(selected);
@@ -415,9 +437,9 @@ function AssetsPage() {
               </table>
             </Panel>
             <div className="space-y-2.5">
-              <ChartBox title="Podle typu" legend={typeNames}>
-                <GroupedBars rows={typeRows} series={typeNames} label="Aktiva podle typu" height={220} stacked />
-              </ChartBox>
+              <Panel title="Podle typu" className="pb-3">
+                <TypeWaterfall parts={t.byType} />
+              </Panel>
               <Panel title="Movitý majetek">
                 {/* biggest first; `i` stays the item's index in the snapshot for edits */}
                 {items

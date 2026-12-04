@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { accountMonthly, allocationItems, openForQuarter, planChange, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { accountMonthly, allocationItems, openForQuarter, waterfall, planChange, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 import type { PRRow } from './calc';
 import type { Plan } from '../../shared/types.ts';
 
@@ -282,5 +282,22 @@ describe('openForQuarter', () => {
   it('no quarter picked leaves the table as it is', () => {
     const open = new Set([2]);
     expect(openForQuarter(open, undefined)).toBe(open);
+  });
+});
+
+describe('waterfall', () => {
+  it('biggest first, each step starts where the previous ended', () => {
+    const w = waterfall([
+      { type: 'cash', value: 2 },
+      { type: 'akcie', value: 5 },
+      { type: 'zlato', value: 0 },
+      { type: 'krypto', value: 3 },
+    ]);
+    expect(w.total).toBe(10);
+    expect(w.steps).toEqual([
+      { type: 'akcie', value: 5, start: 0 },
+      { type: 'krypto', value: 3, start: 5 },
+      { type: 'cash', value: 2, start: 8 },
+    ]);
   });
 });

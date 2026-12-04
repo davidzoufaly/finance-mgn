@@ -718,3 +718,20 @@ export const overview = (state: FinanceState, today: Date): Overview => {
     }),
   };
 };
+
+/** Waterfall of positive parts, biggest first: each step starts where the previous one ended. */
+export function waterfall(parts: readonly { type: string; value: number }[]): {
+  total: number;
+  steps: { type: string; value: number; start: number }[];
+} {
+  let start = 0;
+  const steps = parts
+    .filter((p) => p.value > 0)
+    .toSorted((a, b) => b.value - a.value)
+    .map((p) => {
+      const step = { type: p.type, value: p.value, start };
+      start += p.value;
+      return step;
+    });
+  return { total: start, steps };
+}
