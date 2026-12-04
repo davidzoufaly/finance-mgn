@@ -237,7 +237,7 @@ function OverviewPage() {
         </ChartBox>
       </div>
 
-      <div className="space-y-2.5">
+      <div className="space-y-8">
         <Section note={UNIT} id="prehled-vydaje" title="Výdaje" summary={czk(o.expenses.ytd)}>
           <KpiStrip cells={flowCells('Výdaje', o.expenses, false)} />
           <ChartGrid>
