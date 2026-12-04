@@ -1,4 +1,6 @@
 import { Link } from '@tanstack/react-router';
+import { ArrowUpRight } from 'lucide-react';
+import { InlineField } from '@/components/tx/InlineField';
 import { Fragment, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
 import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan } from '../lib/api';
@@ -40,6 +42,8 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
   const allOpen = Q.every((_, qi) => openQ.has(qi));
   const toggleAll = () => setOpenQ(allOpen ? new Set() : new Set(Q.map((_, qi) => qi)));
   const savePlan = useSavePlan();
+  const saveCategory = useSaveCategory();
+  const renameCategory = (c: Category, name: string) => saveCategory.mutate({ ...c, name, year });
   const copyPlans = useCopyPlans();
   const higherIsBetter = kind === 'income';
   const isExpense = kind === 'expense';
@@ -161,7 +165,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 const rowCls = isTotal
                   ? 'border-t-2 border-separator font-bold'
                   : parentish
-                    ? 'border-t border-separator bg-card-group font-semibold'
+                    ? 'group border-t border-separator bg-card-group font-semibold'
                     : 'group border-t border-border hover:bg-card-hover';
                 // sticky cells are opaque, so they repeat the row's fill (and its hover) themselves
                 const stickyBg = isTotal ? 'bg-card' : parentish ? 'bg-card-group' : 'bg-card group-hover:bg-card-hover';
@@ -175,13 +179,31 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                       {isTotal ? (
                         'Celkem'
                       ) : (
-                        <Link
-                          to="/transakce"
-                          search={{ kind, category: r.category.id }}
-                          className={`hover:text-blue ${parentish ? '' : 'pl-3'}`}
-                        >
-                          {r.category.name}
-                        </Link>
+                        // click the name to rename it; the arrow opens its transactions
+                        <span className={`flex min-w-0 items-center gap-1 ${parentish ? '' : 'pl-3'}`}>
+                          <InlineField
+                            value={r.category.name}
+                            display={<span className="truncate">{r.category.name}</span>}
+                            type="text"
+                            label={`Název kategorie ${r.category.id}`}
+                            tabbable
+                            onCommit={(raw) => {
+                              const name = raw.trim();
+                              if (!name) return 'Zadej název.';
+                              if (name !== r.category.name) renameCategory(r.category, name);
+                              return null;
+                            }}
+                          />
+                          <Link
+                            to="/transakce"
+                            search={{ kind, category: r.category.id }}
+                            aria-label={`Transakce: ${r.category.name}`}
+                            title="Transakce"
+                            className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-blue focus-visible:opacity-100"
+                          >
+                            <ArrowUpRight className="size-3.5" />
+                          </Link>
+                        </span>
                       )}
                     </td>
                     <td className="num px-2 py-1">
@@ -256,7 +278,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
         </Card>
       )}
       <p className="mt-3 text-xs text-muted-foreground">
-        Čísla v tisících Kč. Plán uprav kliknutím na číslo. p/r = skutečnost / plán za období. Klik na kategorii ukáže transakce.
+        Čísla v tisících Kč. Plán uprav kliknutím na číslo. p/r = skutečnost / plán za období. Klik na název kategorii přejmenuje, šipka vedle ukáže transakce.
       </p>
 
       <CategoryEditor kind={kind} categories={state.categories} />
