@@ -2,7 +2,7 @@
  * All the spreadsheet math, as pure functions. Units follow the sheet: thousands of CZK ("k").
  * `NaN` plays the role of the sheet's #N/A (render it as "—").
  */
-import type { Category, FinanceState, Plan, Settings, Snapshot, Transaction } from '../../shared/types.ts';
+import type { AllocationItem, Category, FinanceState, Plan, Settings, Snapshot, Transaction } from '../../shared/types.ts';
 
 export const MONTHS = [
   'Leden',
@@ -304,7 +304,7 @@ export interface Budget {
   /** H16 */ savedYearly: number;
   /** H17 */ realisticGrowth: number;
   /** H18 */ freeMonthly: number;
-  allocation: { key: keyof Settings['allocation']; label: string; pct: number; value: number }[];
+  allocation: (AllocationItem & { value: number })[];
   /** yearly investment plan (overview "Investice plán") */
   investPlan: number;
   /** H24 */ yearlyIncome: number;
@@ -333,6 +333,19 @@ export const dateDiff = (from: Date, to: Date) => {
   }
   return { years, months, days };
 };
+
+const LEGACY_ALLOCATION: { key: keyof Settings['allocation']; label: string }[] = [
+  { key: 'cash', label: 'Ponechat v cash' },
+  { key: 'btc', label: 'Bitcoin' },
+  { key: 'gold', label: 'Zlato' },
+  { key: 'etf', label: 'ETF a BRK' },
+  { key: 'stocks', label: 'Stock picking' },
+];
+
+/** The editable monthly split; old data (fixed five buckets) is converted on the fly. */
+export const allocationItems = (settings: Settings): AllocationItem[] =>
+  settings.allocations ??
+  LEGACY_ALLOCATION.map(({ key, label }) => ({ id: key, label, pct: settings.allocation[key] ?? 0, invest: key !== 'cash' }));
 
 export const budget = (
   exp: PRTable,
@@ -370,19 +383,7 @@ export const budget = (
   const yearPlanExp = exp.total.plan.realistic;
   const landPlanYear = exp.rows.find((r) => r.category.id === settings.landCategoryId)?.plan.realistic ?? 0;
 
-  const allocLabels: Record<keyof Settings['allocation'], string> = {
-    cash: 'Ponechat v cash',
-    btc: 'Bitcoin',
-    gold: 'Zlato',
-    etf: 'ETF a BRK',
-    stocks: 'Stock picking',
-  };
-  const allocation = (Object.keys(allocLabels) as (keyof Settings['allocation'])[]).map((key) => ({
-    key,
-    label: allocLabels[key],
-    pct: settings.allocation[key],
-    value: H18 * settings.allocation[key],
-  }));
+  const allocation = allocationItems(settings).map((a) => ({ ...a, value: H18 * a.pct }));
   const targetLabels: Record<keyof Settings['assetTargets'], string> = {
     gold: 'Cíl na zlato',
     btc: 'Cíl na BTC',
@@ -418,7 +419,7 @@ export const budget = (
     realisticGrowth: H17,
     freeMonthly: H18,
     allocation,
-    investPlan: sum(allocation.filter((a) => a.key !== 'cash').map((a) => a.value)) * 12,
+    investPlan: sum(allocation.filter((a) => a.invest).map((a) => a.value)) * 12,
     yearlyIncome: H24,
     yearlyGrowthGoal: H25,
     missingToGoal: H25 - H16,

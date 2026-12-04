@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
-import type { Settings } from '../../shared/types.ts';
+import type { AllocationItem, Settings } from '../../shared/types.ts';
+import { InlineField } from '@/components/tx/InlineField';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { EditableNumber, Panel, Tile } from '../components/widgets';
-import { useFinance, useSavePlan, useSaveSettings } from '../lib/api';
-import { budget, planVsReality } from '../lib/calc';
+import { useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
+import { allocationItems, budget, planVsReality } from '../lib/calc';
 import { fk, fk0, fpct, signed } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
 
@@ -43,6 +44,18 @@ function Row({
       <div className="num font-medium">{value}</div>
       {!simple && <div className="num col-span-2 text-xs text-muted-foreground sm:col-span-1">{extra}</div>}
     </div>
+  );
+}
+
+function AddButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="my-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+    >
+      <Plus className="size-3.5" /> {children}
+    </button>
   );
 }
 
@@ -82,7 +95,39 @@ function BudgetPage() {
     savePlan.mutate({ year, categoryId, realistic: y, negative: y, positive: y });
   };
   const landOptions = state.categories.filter((c) => c.kind === 'expense' && c.parentId === null);
-  const allocSum = Object.values(s.allocation).reduce((a, x) => a + x, 0);
+  // monthly split: always saved as the full editable list
+  const items = allocationItems(s);
+  const allocSum = items.reduce((a, x) => a + x.pct, 0);
+  const setItems = (next: AllocationItem[]) => set({ allocations: next });
+  const patchItem = (id: string, patch: Partial<AllocationItem>) =>
+    setItems(items.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  const addItem = () => {
+    let n = items.length + 1;
+    while (items.some((i) => i.id === `a${n}`)) n++;
+    setItems([...items, { id: `a${n}`, label: 'Nová položka', pct: 0, invest: true }]);
+  };
+  const removeItem = (id: string) => setItems(items.filter((i) => i.id !== id));
+
+  // income categories of this year: add / rename / delete (delete only without transactions this year)
+  const saveCategory = useSaveCategory();
+  const deleteCategory = useDeleteCategory();
+  const incomeCats = state.categories.filter((c) => c.kind === 'income');
+  const usedIncome = new Set(state.transactions.filter((t) => t.kind === 'income').map((t) => t.categoryId));
+  const renameIncome = (id: string, name: string) => {
+    const c = incomeCats.find((x) => x.id === id);
+    if (c) saveCategory.mutate({ ...c, name, year });
+  };
+  const addIncome = () => {
+    const n = Math.max(0, ...incomeCats.map((c) => Number(c.id.replace(/^INC_/, '')) || 0)) + 1;
+    saveCategory.mutate({
+      year,
+      id: `INC_${n}`,
+      kind: 'income',
+      parentId: null,
+      name: 'Nový příjem',
+      sort: Math.max(0, ...incomeCats.map((c) => c.sort)) + 1,
+    });
+  };
 
   return (
     <div>
@@ -152,13 +197,55 @@ function BudgetPage() {
         <Panel title="Měsíční rozdělení" aside={allocSum !== 1 ? <span className="text-red">součet {fpct(allocSum)}</span> : 'z volných zdrojů'}>
           {b.allocation.map((a) => (
             <Row
-              key={a.key}
-              label={a.label}
+              key={a.id}
+              label={
+                <span className="flex min-w-0 items-center gap-2">
+                  <InlineField
+                    value={a.label}
+                    display={<span className="truncate">{a.label}</span>}
+                    type="text"
+                    label="Název položky"
+                    tabbable
+                    onCommit={(raw) => {
+                      const name = raw.trim();
+                      if (!name) return 'Zadej název.';
+                      if (name !== a.label) patchItem(a.id, { label: name });
+                      return null;
+                    }}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={a.invest}
+                    title={a.invest ? 'Investice: počítá se do investičního plánu' : 'Zůstává v cash: nepočítá se do investičního plánu'}
+                    onClick={() => patchItem(a.id, { invest: !a.invest })}
+                    className={cn(
+                      'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium transition-colors',
+                      a.invest ? 'bg-blue/15 text-blue' : 'bg-raised text-muted-foreground hover:text-foreground',
+                    )}
+                  >
+                    {a.invest ? 'investice' : 'cash'}
+                  </button>
+                </span>
+              }
               value={fk(a.value)}
-              extra={pctEdit(a.pct, (n) => set({ allocation: { ...s.allocation, [a.key]: n } }), a.label)}
+              extra={
+                <span className="inline-flex items-center gap-2">
+                  {pctEdit(a.pct, (n) => patchItem(a.id, { pct: n }), a.label)}
+                  <button
+                    type="button"
+                    aria-label={`Smazat ${a.label}`}
+                    title="Smazat položku"
+                    onClick={() => removeItem(a.id)}
+                    className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-raised hover:text-red"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </span>
+              }
             />
           ))}
-          <Row label="Investiční plán za rok" hint="vše kromě cash × 12" value={fk(b.investPlan)} />
+          <AddButton onClick={addItem}>Přidat položku</AddButton>
+          <Row label="Investiční plán za rok" hint="položky „investice“ × 12" value={fk(b.investPlan)} />
         </Panel>
 
         <Panel title="Důchod a rezervy">
@@ -211,8 +298,20 @@ function BudgetPage() {
                 simple
                 key={x.category.id}
                 label={
-                  <>
-                    {x.category.name}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <InlineField
+                      value={x.category.name}
+                      display={<span className="truncate">{x.category.name}</span>}
+                      type="text"
+                      label="Název příjmu"
+                      tabbable
+                      onCommit={(raw) => {
+                        const name = raw.trim();
+                        if (!name) return 'Zadej název.';
+                        if (name !== x.category.name) renameIncome(x.category.id, name);
+                        return null;
+                      }}
+                    />
                     <button
                       type="button"
                       aria-pressed={on}
@@ -225,7 +324,21 @@ function BudgetPage() {
                     >
                       disp.
                     </button>
-                  </>
+                    {!usedIncome.has(x.category.id) && (
+                      <button
+                        type="button"
+                        aria-label={`Smazat ${x.category.name}`}
+                        title="Smazat příjem (jen bez transakcí v tomto roce)"
+                        onClick={() => {
+                          if (confirm(`Smazat příjem „${x.category.name}“ pro rok ${year}?`))
+                            deleteCategory.mutate({ year, id: x.category.id });
+                        }}
+                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-raised hover:text-red"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </span>
                 }
                 value={
                   <EditableNumber
@@ -239,6 +352,7 @@ function BudgetPage() {
               />
             );
           })}
+          <AddButton onClick={addIncome}>Přidat příjem</AddButton>
         </Panel>
 
         <Panel title="Výdaje měsíčně" aside="plán / 12 · upravit v plánu výdajů">

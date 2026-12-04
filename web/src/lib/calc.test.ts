@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { allocationItems, budget, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -110,6 +110,28 @@ describe('budget', () => {
     expect(b.saveGoalWithLand).toBeCloseTo((100 * 0.5 - 2) / 100);
     expect(b.cutExpensesBy).toBeCloseTo(100 * 0.5 - (87 + 2));
     expect(b.yearlyGrowthGoal).toBeCloseTo(250);
+  });
+});
+
+describe('allocation', () => {
+  it('turns the old fixed split into a list; cash is kept, the rest invested', () => {
+    const items = allocationItems(DEFAULT_SETTINGS);
+    expect(items.map((i) => i.label)).toEqual(['Ponechat v cash', 'Bitcoin', 'Zlato', 'ETF a BRK', 'Stock picking']);
+    expect(items.map((i) => i.invest)).toEqual([false, true, true, true, true]);
+    expect(items[0]!.pct).toBe(0.5);
+  });
+  it('budget uses a custom list: names, shares and only invested items in the yearly plan', () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      allocations: [
+        { id: 'a', label: 'Rezerva', pct: 0.4, invest: false },
+        { id: 'b', label: 'ETF', pct: 0.6, invest: true },
+      ],
+    };
+    const b = budget(planVsReality(state, 'expense', july), planVsReality(state, 'income', july), state.snapshots, 2026, settings, july);
+    expect(b.allocation.map((a) => a.label)).toEqual(['Rezerva', 'ETF']);
+    expect(b.allocation[1]!.value).toBeCloseTo(b.freeMonthly * 0.6);
+    expect(b.investPlan).toBeCloseTo(b.freeMonthly * 0.6 * 12);
   });
 });
 

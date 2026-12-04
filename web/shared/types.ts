@@ -69,13 +69,24 @@ export interface Settings {
   reserveMonths: number;
   /** YYYY-MM-DD */
   quitDate: string;
+  /** @deprecated fixed split of the old sheet; kept for old data. Use `allocations`. */
   allocation: { cash: number; btc: number; gold: number; etf: number; stocks: number };
+  /** Monthly split of free money: editable list. `invest: false` stays in cash (not in the yearly invest plan). */
+  allocations?: AllocationItem[];
   assetTargets: { gold: number; btc: number; cash: number };
   /**
    * Per-year choices of which categories play a role (ids differ between years).
    * Server-side storage; clients get `landCategoryId` / `disposableIncomeIds` already resolved for the year.
    */
   byYear?: Record<string, { landCategoryId?: string; disposableIncomeIds?: string[] }>;
+}
+
+export interface AllocationItem {
+  id: string;
+  label: string;
+  /** share of free money, 0–1 */
+  pct: number;
+  invest: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
