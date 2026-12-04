@@ -49,6 +49,13 @@ function isValidDate(raw: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d;
 }
 
+/** Investments may be negative (a sale returns money): "-63 661" → −63661. Never 0. */
+export function parseInvestmentAmount(input: string): number | null {
+  const m = input.trim().match(/^[-−]\s*(.*)$/);
+  const n = parseAmount(m ? (m[1] ?? '') : input);
+  return n === null ? null : m ? -n : n;
+}
+
 export type TxField = 'date' | 'description' | 'amount' | 'bank' | 'categoryId' | 'note';
 
 export function withField(
@@ -62,7 +69,7 @@ export function withField(
         ? { ok: true, tx: { ...t, date: raw } }
         : { ok: false, error: 'Neplatné datum.' };
     case 'amount': {
-      const amount = parseAmount(raw);
+      const amount = t.kind === 'investment' ? parseInvestmentAmount(raw) : parseAmount(raw);
       return amount === null
         ? { ok: false, error: 'Neplatná částka.' }
         : { ok: true, tx: { ...t, amount } };

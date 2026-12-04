@@ -20,31 +20,85 @@ export const DB_PATH = process.env.FINANCE_DB ?? resolve(here, '../data/finance.
 mkdirSync(dirname(DB_PATH), { recursive: true });
 export const db = new DatabaseSync(DB_PATH);
 
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
+db.exec('PRAGMA journal_mode = WAL;');
 
+type Row = Record<string, unknown>;
+
+/**
+ * Categories are per year: the sheet reuses ids (e.g. "H") with different meanings across years.
+ * v1 had a global `categories(id)`; migrate it in place, assigning existing categories to the
+ * year their plans/transactions belong to.
+ */
+const migrate = () => {
+  const cols = db.prepare("SELECT name FROM pragma_table_info('categories')").all() as Row[];
+  if (cols.length === 0 || cols.some((c) => c.name === 'year')) return;
+  const yr = db
+    .prepare(
+      `SELECT COALESCE((SELECT MAX(year) FROM plans),
+                       (SELECT MAX(CAST(substr(date, 1, 4) AS INTEGER)) FROM transactions),
+                       CAST(strftime('%Y', 'now') AS INTEGER)) AS y`,
+    )
+    .get() as Row;
+  const year = Number(yr.y);
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN');
+  try {
+    db.exec(`
+      ALTER TABLE categories RENAME TO categories_v1;
+      ALTER TABLE plans RENAME TO plans_v1;
+      ALTER TABLE transactions RENAME TO transactions_v1;
+      DROP INDEX IF EXISTS tx_date;
+    `);
+    createTables();
+    db.prepare(
+      `INSERT INTO categories (year, id, kind, parent_id, name, sort)
+       SELECT ?, id, kind, parent_id, name, sort FROM categories_v1`,
+    ).run(year);
+    // plans of other years (if any) need their categories too
+    db.exec(`
+      INSERT OR IGNORE INTO categories (year, id, kind, parent_id, name, sort)
+      SELECT p.year, c.id, c.kind, c.parent_id, c.name, c.sort
+      FROM (SELECT DISTINCT year FROM plans_v1) p CROSS JOIN categories_v1 c;
+      INSERT INTO plans SELECT year, category_id, realistic, negative, positive FROM plans_v1;
+      INSERT INTO transactions SELECT id, kind, category_id, amount, date, bank, description, note FROM transactions_v1;
+      DROP TABLE plans_v1; DROP TABLE transactions_v1; DROP TABLE categories_v1;
+    `);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+};
+
+function createTables() {
+  db.exec(`
   CREATE TABLE IF NOT EXISTS categories (
-    id TEXT PRIMARY KEY,
+    year INTEGER NOT NULL,
+    id TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
-    parent_id TEXT REFERENCES categories(id),
+    parent_id TEXT,
     name TEXT NOT NULL,
-    sort INTEGER NOT NULL DEFAULT 0
+    sort INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (year, id)
   );
 
   CREATE TABLE IF NOT EXISTS plans (
     year INTEGER NOT NULL,
-    category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+    category_id TEXT NOT NULL,
     realistic REAL NOT NULL DEFAULT 0,
     negative REAL NOT NULL DEFAULT 0,
     positive REAL NOT NULL DEFAULT 0,
-    PRIMARY KEY (year, category_id)
+    PRIMARY KEY (year, category_id),
+    FOREIGN KEY (year, category_id) REFERENCES categories(year, id) ON DELETE CASCADE
   );
 
+  -- category_id refers to categories(year = year of date, id); checked in the API
   CREATE TABLE IF NOT EXISTS transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL CHECK (kind IN ('expense', 'income', 'investment')),
-    category_id TEXT REFERENCES categories(id),
+    category_id TEXT,
     amount REAL NOT NULL,
     date TEXT NOT NULL,
     bank TEXT NOT NULL DEFAULT '',
@@ -74,8 +128,11 @@ db.exec(`
     value TEXT NOT NULL
   );
 `);
+}
 
-type Row = Record<string, unknown>;
+migrate();
+createTables();
+db.exec('PRAGMA foreign_keys = ON;');
 
 const toCategory = (r: Row): Category => ({
   id: String(r.id),
@@ -117,26 +174,51 @@ export const tx = <T>(fn: () => T): T => {
   }
 };
 
-// ---------- categories ----------
-export const listCategories = (): Category[] =>
-  db.prepare('SELECT * FROM categories ORDER BY kind, sort, id').all().map(toCategory);
+// ---------- categories (per year) ----------
+export const listCategories = (year: number): Category[] =>
+  db.prepare('SELECT * FROM categories WHERE year = ? ORDER BY kind, sort, id').all(year).map(toCategory);
 
-export const upsertCategory = (c: Category) =>
+export const categoryYears = (): number[] =>
+  (db.prepare('SELECT DISTINCT year FROM categories ORDER BY year').all() as Row[]).map((r) => Number(r.year));
+
+export const hasCategory = (year: number, id: string): boolean =>
+  !!db.prepare('SELECT 1 FROM categories WHERE year = ? AND id = ?').get(year, id);
+
+export const upsertCategory = (year: number, c: Category) =>
   db
     .prepare(
-      `INSERT INTO categories (id, kind, parent_id, name, sort) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, parent_id = excluded.parent_id,
+      `INSERT INTO categories (year, id, kind, parent_id, name, sort) VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(year, id) DO UPDATE SET kind = excluded.kind, parent_id = excluded.parent_id,
        name = excluded.name, sort = excluded.sort`,
     )
-    .run(c.id, c.kind, c.parentId, c.name, c.sort);
+    .run(year, c.id, c.kind, c.parentId, c.name, c.sort);
 
-export const deleteCategory = (id: string) => {
-  const used = db.prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id = ?').get(id) as Row;
-  const children = db.prepare('SELECT COUNT(*) AS n FROM categories WHERE parent_id = ?').get(id) as Row;
+export const deleteCategory = (year: number, id: string) => {
+  const used = db
+    .prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id = ? AND date >= ? AND date <= ?')
+    .get(id, `${year}-01-01`, `${year}-12-31`) as Row;
+  const children = db.prepare('SELECT COUNT(*) AS n FROM categories WHERE year = ? AND parent_id = ?').get(year, id) as Row;
   if (Number(used.n) > 0 || Number(children.n) > 0) {
     throw new Error('Kategorie se používá (transakce nebo podkategorie).');
   }
-  db.prepare('DELETE FROM categories WHERE id = ?').run(id);
+  db.prepare('DELETE FROM categories WHERE year = ? AND id = ?').run(year, id);
+};
+
+/** Copy the category list of `from` into `to` (ids already in `to` are kept). */
+export const copyCategories = (from: number, to: number) =>
+  db
+    .prepare(
+      `INSERT OR IGNORE INTO categories (year, id, kind, parent_id, name, sort)
+       SELECT ?, id, kind, parent_id, name, sort FROM categories WHERE year = ?`,
+    )
+    .run(to, from);
+
+/** A year with no categories yet inherits them from the closest earlier year (else the closest later one). */
+export const ensureCategories = (year: number) => {
+  const years = categoryYears();
+  if (years.length === 0 || years.includes(year)) return;
+  const source = years.filter((y) => y < year).at(-1) ?? years[0];
+  if (source !== undefined) copyCategories(source, year);
 };
 
 // ---------- plans ----------
@@ -153,12 +235,13 @@ export const upsertPlan = (p: Plan) =>
     .run(p.year, p.categoryId, p.realistic, p.negative, p.positive);
 
 export const copyPlans = (from: number, to: number) =>
-  db
-    .prepare(
+  tx(() => {
+    copyCategories(from, to);
+    db.prepare(
       `INSERT OR IGNORE INTO plans (year, category_id, realistic, negative, positive)
        SELECT ?, category_id, realistic, negative, positive FROM plans WHERE year = ?`,
-    )
-    .run(to, from);
+    ).run(to, from);
+  });
 
 // ---------- transactions ----------
 export const listTransactions = (year: number): Transaction[] =>
@@ -250,7 +333,7 @@ export const listYears = (): number[] => {
   const rows = db
     .prepare(
       `SELECT DISTINCT CAST(substr(date, 1, 4) AS INTEGER) AS y FROM transactions
-       UNION SELECT DISTINCT year FROM plans ORDER BY y DESC`,
+       UNION SELECT DISTINCT year FROM plans UNION SELECT DISTINCT year FROM categories ORDER BY y DESC`,
     )
     .all() as Row[];
   return rows.map((r) => Number(r.y));

@@ -43,9 +43,13 @@ export const useCopyPlans = () =>
   useMut(({ from, to }: { from: number; to: number }) => call('POST', `/plans/${to}/copy-from/${from}`));
 
 export const useSaveCategory = () =>
-  useMut((c: Category) => call('PUT', `/categories/${encodeURIComponent(c.id)}`, c));
+  useMut(({ year, ...c }: Category & { year: number }) =>
+    call('PUT', `/categories/${year}/${encodeURIComponent(c.id)}`, c),
+  );
 export const useDeleteCategory = () =>
-  useMut((id: string) => call('DELETE', `/categories/${encodeURIComponent(id)}`));
+  useMut(({ year, id }: { year: number; id: string }) =>
+    call('DELETE', `/categories/${year}/${encodeURIComponent(id)}`),
+  );
 
 export const useSaveSnapshot = () =>
   useMut(({ id, ...s }: SnapshotInput & { id?: number }) =>

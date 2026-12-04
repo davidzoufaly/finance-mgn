@@ -12,10 +12,17 @@ const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 
 const parseTransaction = (b: Partial<TransactionInput>): TransactionInput => {
   if (!b.kind || !['expense', 'income', 'investment'].includes(b.kind)) throw new Error('Neplatný typ.');
-  if (typeof b.amount !== 'number' || !Number.isFinite(b.amount) || b.amount <= 0)
-    throw new Error('Částka musí být kladné číslo.');
+  if (typeof b.amount !== 'number' || !Number.isFinite(b.amount) || b.amount === 0)
+    throw new Error('Částka musí být nenulové číslo.');
+  // investments may be negative (a sale); expenses and incomes may not
+  if (b.kind !== 'investment' && b.amount < 0) throw new Error('Částka musí být kladné číslo.');
   if (!isDate(b.date)) throw new Error('Neplatné datum.');
   if (b.kind !== 'investment' && !b.categoryId) throw new Error('Chybí kategorie.');
+  if (b.kind !== 'investment' && b.categoryId) {
+    const year = Number((b.date as string).slice(0, 4));
+    repo.ensureCategories(year);
+    if (!repo.hasCategory(year, b.categoryId)) throw new Error(`Kategorie ${b.categoryId} v roce ${year} neexistuje.`);
+  }
   return {
     kind: b.kind,
     categoryId: b.categoryId ?? null,
@@ -27,17 +34,33 @@ const parseTransaction = (b: Partial<TransactionInput>): TransactionInput => {
   };
 };
 
+/**
+ * Settings name the "land" category by id, but ids mean different things in different years
+ * (2026 "H" = Pozemek, 2025 "H" = Ostatní). Resolve it per year by the name it has in the
+ * latest year; a year without such a category simply has no land category.
+ */
+const settingsFor = (year: number, categories: Category[]): Settings => {
+  const s = repo.getSettings();
+  const latest = repo.categoryYears().at(-1);
+  if (latest === undefined || latest === year) return s;
+  const name = repo.listCategories(latest).find((x) => x.id === s.landCategoryId)?.name.toLowerCase();
+  const here = name ? categories.find((x) => x.kind === 'expense' && x.name.toLowerCase() === name) : undefined;
+  return { ...s, landCategoryId: here?.id ?? '' };
+};
+
 app.get('/state', (c) => {
   const year = Number(c.req.query('year')) || new Date().getFullYear();
+  repo.ensureCategories(year);
   const years = repo.listYears();
+  const categories = repo.listCategories(year);
   const state: FinanceState = {
     year,
     years: years.includes(year) ? years : [year, ...years].toSorted((a, b) => b - a),
-    categories: repo.listCategories(),
+    categories,
     plans: repo.listPlans(year),
     transactions: repo.listTransactions(year),
     snapshots: repo.listSnapshots(),
-    settings: repo.getSettings(),
+    settings: settingsFor(year, categories),
   };
   return c.json(state);
 });
@@ -57,14 +80,14 @@ app.delete('/transactions/:id', (c) => {
 });
 
 // categories
-app.put('/categories/:id', async (c) => {
+app.put('/categories/:year/:id', async (c) => {
   const b = (await c.req.json()) as Category;
   if (!b.name?.trim()) throw new Error('Chybí název.');
-  repo.upsertCategory({ ...b, id: c.req.param('id') });
+  repo.upsertCategory(Number(c.req.param('year')), { ...b, id: c.req.param('id') });
   return c.json({ ok: true });
 });
-app.delete('/categories/:id', (c) => {
-  repo.deleteCategory(c.req.param('id'));
+app.delete('/categories/:year/:id', (c) => {
+  repo.deleteCategory(Number(c.req.param('year')), c.req.param('id'));
   return c.json({ ok: true });
 });
 
@@ -114,7 +137,10 @@ app.delete('/snapshots/:id', (c) => {
 
 // settings
 app.put('/settings', async (c) => {
-  repo.saveSettings((await c.req.json()) as Settings);
+  // category references in settings are per-year-resolved on read; never overwrite them from a client
+  const stored = repo.getSettings();
+  const b = (await c.req.json()) as Settings;
+  repo.saveSettings({ ...b, landCategoryId: stored.landCategoryId, disposableIncomeIds: stored.disposableIncomeIds });
   return c.json({ ok: true });
 });
 

@@ -53,6 +53,17 @@ describe('groupByDay', () => {
   });
 });
 
+describe('investment amounts', () => {
+  it('allow negatives (sales) only for investments', () => {
+    const inv = tx({ kind: 'investment', categoryId: null });
+    expect(withField(inv, 'amount', '-63 661')).toMatchObject({ ok: true, tx: { amount: -63661 } });
+    expect(withField(inv, 'amount', '− 1 284,50')).toMatchObject({ ok: true, tx: { amount: -1284.5 } });
+    expect(withField(inv, 'amount', '7 700')).toMatchObject({ ok: true, tx: { amount: 7700 } });
+    expect(withField(inv, 'amount', '-0')).toEqual({ ok: false, error: 'Neplatná částka.' });
+    expect(withField(tx({}), 'amount', '-500')).toEqual({ ok: false, error: 'Neplatná částka.' });
+  });
+});
+
 describe('withField', () => {
   it('validates date', () => {
     expect(withField(tx({}), 'date', '2026-02-03')).toMatchObject({ ok: true });

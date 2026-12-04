@@ -2,9 +2,14 @@
  * One-time (re-runnable) import from the "My Finance" Google Sheet into local SQLite.
  *
  *   npm run import:sheet -- [--sheet <spreadsheetId>] [--yes]
+ *       Replaces ALL data in the local DB (categories, plans, transactions, snapshots, settings).
+ *
+ *   npm run import:sheet -- --sheet <spreadsheetId> --merge [--year 2025]
+ *       Adds/replaces ONE year from an older yearly sheet: that year's categories, plans and
+ *       transactions. Other years, snapshots and settings are left alone. Category ids are per
+ *       year, so a sheet that reuses ids with other meanings is fine.
  *
  * Uses ../service-account.json and GOOGLE_SHEET_ID_PROD from ../.env (same as the ETL).
- * Replaces ALL data in the local DB.
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -26,7 +31,12 @@ const ROOT = resolve(import.meta.dirname, '../..');
 config({ path: resolve(ROOT, '.env'), quiet: true });
 
 const { values: args } = parseArgs({
-  options: { sheet: { type: 'string' }, yes: { type: 'boolean', default: false } },
+  options: {
+    sheet: { type: 'string' },
+    yes: { type: 'boolean', default: false },
+    merge: { type: 'boolean', default: false },
+    year: { type: 'string' },
+  },
 });
 
 const spreadsheetId = args.sheet ?? process.env.GOOGLE_SHEET_ID_PROD;
@@ -98,7 +108,8 @@ const parseIncomeCategories = (grid: Grid, year: number) => {
 // ---------- transactions ----------
 const parseTransactions = (grid: Grid, kind: TransactionInput['kind']): TransactionInput[] =>
   grid
-    .filter((row) => num(row[1]) > 0 && isSerialDate(row[2]))
+    // investments may be negative (sales); expenses/incomes must be positive
+    .filter((row) => (kind === 'investment' ? num(row[1]) !== 0 : num(row[1]) > 0) && isSerialDate(row[2]))
     .map((row) => ({
       kind,
       categoryId: kind === 'investment' ? null : str(row[0]) || null,
@@ -196,8 +207,78 @@ const parseSettings = (g: Grid): Settings => {
 };
 
 // ---------- run ----------
-const main = async () => {
-  const existing = repo.listCategories().length;
+const transactionsFrom = (expenses: Grid, incomes: Grid, investments: Grid) => [
+  ...parseTransactions(expenses, 'expense'),
+  ...parseTransactions(incomes, 'income'),
+  ...parseTransactions(investments, 'investment'),
+];
+
+/** Unknown category ids in transactions -> placeholder categories so nothing is lost. */
+const orphansOf = (txs: TransactionInput[], categories: Category[]) => {
+  const known = new Set(categories.map((c) => c.id));
+  return [...new Set(txs.map((t) => t.categoryId).filter((id): id is string => !!id && !known.has(id)))];
+};
+
+const writeCategories = (year: number, categories: Category[], orphans: string[]) => {
+  for (const c of categories) repo.upsertCategory(year, c);
+  orphans.forEach((id, i) =>
+    repo.upsertCategory(year, {
+      id,
+      kind: id.startsWith('INC_') ? 'income' : 'expense',
+      parentId: null,
+      name: `? ${id}`,
+      sort: 1000 + i,
+    }),
+  );
+};
+
+const summary = (year: number, cats: Category[], orphans: string[], txs: TransactionInput[]) =>
+  `  year:          ${year}
+  categories:    ${cats.filter((c) => c.kind === 'expense').length} expense, ${cats.filter((c) => c.kind === 'income').length} income${orphans.length ? ` (+${orphans.length} unknown: ${orphans.join(', ')})` : ''}
+  transactions:  ${txs.filter((t) => t.kind === 'expense').length} expenses, ${txs.filter((t) => t.kind === 'income').length} incomes, ${txs.filter((t) => t.kind === 'investment').length} investments`;
+
+const mergeYear = async () => {
+  console.log('Reading sheet…');
+  const [helper, expPlan, incPlan, expenses, incomes, investments] = await Promise.all([
+    read('helper!H7'),
+    read("'exp. p/r'!A3:E60"),
+    read("'inc. p/r'!A3:C12"),
+    read('expenses!A:E'),
+    read('incomes!A:E'),
+    read('investments!A:F'),
+  ]);
+  const year = Number(args.year) || num(helper[0]?.[0]);
+  if (!year) throw new Error('Cannot tell the sheet\'s year: pass --year <yyyy>.');
+
+  const exp = parseExpenseCategories(expPlan, year);
+  const inc = parseIncomeCategories(incPlan, year);
+  const cats = [...exp.categories, ...inc.categories];
+  const all = transactionsFrom(expenses, incomes, investments);
+  const txs = all.filter((t) => t.date.startsWith(`${year}-`));
+  const skipped = all.length - txs.length;
+  const orphans = orphansOf(txs, cats);
+
+  const existing = repo.listTransactions(year).length;
+  if (existing > 0 && !args.yes) {
+    console.error(`Local DB already has ${existing} transactions in ${year}. Re-run with --yes to REPLACE that year.`);
+    process.exit(1);
+  }
+
+  repo.tx(() => {
+    repo.db.prepare('DELETE FROM transactions WHERE date >= ? AND date <= ?').run(`${year}-01-01`, `${year}-12-31`);
+    repo.db.prepare('DELETE FROM plans WHERE year = ?').run(year);
+    repo.db.prepare('DELETE FROM categories WHERE year = ?').run(year);
+    writeCategories(year, cats, orphans);
+    for (const p of [...exp.plans, ...inc.plans]) repo.upsertPlan(p);
+    for (const t of txs) repo.insertTransaction(t);
+  });
+
+  console.log(`Merged into ${repo.DB_PATH}
+${summary(year, cats, orphans, txs)}${skipped ? `\n  skipped:       ${skipped} rows dated outside ${year}` : ''}`);
+};
+
+const replaceAll = async () => {
+  const existing = repo.categoryYears().length;
   if (existing > 0 && !args.yes) {
     console.error('Local DB already has data. Re-run with --yes to WIPE it and re-import.');
     process.exit(1);
@@ -217,38 +298,23 @@ const main = async () => {
       read('budgeting!A1:J33'),
     ]);
 
-  const year = num(helper[0]?.[0]) || new Date().getFullYear();
+  const year = Number(args.year) || num(helper[0]?.[0]) || new Date().getFullYear();
   const exp = parseExpenseCategories(expPlan, year);
   const inc = parseIncomeCategories(incPlan, year);
-  const txs = [
-    ...parseTransactions(expenses, 'expense'),
-    ...parseTransactions(incomes, 'income'),
-    ...parseTransactions(investments, 'investment'),
-  ];
+  const cats = [...exp.categories, ...inc.categories];
+  const txs = transactionsFrom(expenses, incomes, investments);
 
   const current = parseSnapshots(progress);
   const seen = new Set(current.map((s) => s.date));
   const snapshots = [...parseSnapshots(progressOld).filter((s) => !seen.has(s.date)), ...current];
   const settings = parseSettings(budgeting);
-
-  // unknown category ids in transactions -> create placeholder so FK holds
-  const known = new Set([...exp.categories, ...inc.categories].map((c) => c.id));
-  const orphans = [...new Set(txs.map((t) => t.categoryId).filter((id): id is string => !!id && !known.has(id)))];
+  const orphans = orphansOf(txs, cats);
 
   repo.tx(() => {
     repo.db.exec(
       'DELETE FROM snapshot_items; DELETE FROM snapshots; DELETE FROM transactions; DELETE FROM plans; DELETE FROM categories;',
     );
-    for (const c of [...exp.categories, ...inc.categories]) repo.upsertCategory(c);
-    orphans.forEach((id, i) =>
-      repo.upsertCategory({
-        id,
-        kind: id.startsWith('INC_') ? 'income' : 'expense',
-        parentId: null,
-        name: `? ${id}`,
-        sort: 1000 + i,
-      }),
-    );
+    writeCategories(year, cats, orphans);
     for (const p of [...exp.plans, ...inc.plans]) repo.upsertPlan(p);
     for (const t of txs) repo.insertTransaction(t);
     for (const s of snapshots) repo.insertSnapshot(s);
@@ -256,10 +322,10 @@ const main = async () => {
   });
 
   console.log(`Imported into ${repo.DB_PATH}
-  year:          ${year}
-  categories:    ${exp.categories.length} expense, ${inc.categories.length} income${orphans.length ? ` (+${orphans.length} unknown: ${orphans.join(', ')})` : ''}
-  transactions:  ${txs.filter((t) => t.kind === 'expense').length} expenses, ${txs.filter((t) => t.kind === 'income').length} incomes, ${txs.filter((t) => t.kind === 'investment').length} investments
+${summary(year, cats, orphans, txs)}
   snapshots:     ${snapshots.length} (${snapshots.map((s) => s.date).toSorted()[0]} → ${snapshots.map((s) => s.date).toSorted().at(-1)})`);
 };
+
+const main = () => (args.merge ? mergeYear() : replaceAll());
 
 await main();

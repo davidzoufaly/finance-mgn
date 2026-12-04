@@ -246,6 +246,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
 }
 
 function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: Category[] }) {
+  const year = useYear();
   const save = useSaveCategory();
   const del = useDeleteCategory();
   const mine = categories.filter((c) => c.kind === kind);
@@ -268,6 +269,7 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
             if (!id.trim() || !name.trim()) return;
             save.mutate(
               {
+                year,
                 id: id.trim(),
                 kind,
                 parentId: parentId || null,
@@ -318,7 +320,7 @@ function CategoryEditor({ kind, categories }: { kind: CategoryKind; categories: 
                 type="button"
                 className="text-xs text-muted-foreground transition-colors duration-150 hover:text-red"
                 onClick={() => {
-                  if (confirm(`Smazat kategorii ${c.id} · ${c.name}?`)) del.mutate(c.id);
+                  if (confirm(`Smazat kategorii ${c.id} · ${c.name}?`)) del.mutate({ year, id: c.id });
                 }}
               >
                 smazat

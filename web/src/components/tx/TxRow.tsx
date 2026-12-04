@@ -43,7 +43,11 @@ const NOOP: TxRowActions = { focus() {}, start() {}, done() {}, tab() {}, save()
 const shortDate = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric' });
 
 export const amountInput = (n: number) => String(n).replace('.', ',');
-export const signedAmount = (tx: Transaction) => `${tx.kind === 'income' ? '+' : '−'}${fczk(tx.amount)}`;
+/** Money in is "+", money out "−". Income is in; expenses and investment buys are out; a sale (negative investment) is in. */
+export const signedAmount = (tx: Transaction) => {
+  const into = tx.kind === 'income' || tx.amount < 0;
+  return `${into ? '+' : '−'}${fczk(Math.abs(tx.amount))}`;
+};
 
 export const TxRow = memo(function TxRow({
   tx,
@@ -142,7 +146,7 @@ export const TxRow = memo(function TxRow({
           type="amount"
           label="Částka"
           value={amountInput(tx.amount)}
-          display={<span className={cn('num', tx.kind === 'income' && 'text-green')}>{signedAmount(tx)}</span>}
+          display={<span className={cn('num', (tx.kind === 'income' || tx.amount < 0) && 'text-green')}>{signedAmount(tx)}</span>}
           className="items-end text-right text-[15px] font-semibold tabular-nums"
           inputClassName="w-32 text-right"
         />
