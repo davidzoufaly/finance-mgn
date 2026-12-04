@@ -71,4 +71,13 @@ describe('categoryStyle', () => {
     expect(categoryStyle(null, cats, 'investment')).toEqual({ color: '#64d2ff', icon: TrendingUp });
     expect(categoryStyle('A', cats, 'investment')).toEqual({ color: '#64d2ff', icon: TrendingUp });
   });
+  it('matches very short names exactly ("L" → heart), without catching words that merely contain the letter', async () => {
+    const { Heart } = await import('lucide-react');
+    const shortNames = [
+      { id: 'INC_4', kind: 'income' as const, parentId: null, name: 'L', sort: 0 },
+      { id: 'I', kind: 'expense' as const, parentId: null, name: 'Ostatní', sort: 0 },
+    ];
+    expect(categoryStyle('INC_4', shortNames).icon).toBe(Heart);
+    expect(categoryStyle('I', shortNames).icon).toBe(Shapes);
+  });
 });

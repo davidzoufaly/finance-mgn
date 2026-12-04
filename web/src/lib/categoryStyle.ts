@@ -1,5 +1,5 @@
 import {
-  Award, Baby, Bike, Car, Circle, CircleHelp, Gift, GraduationCap, HandCoins, HeartPulse, Home,
+  Award, Baby, Bike, Car, Circle, CircleHelp, Gift, GraduationCap, HandCoins, Heart, HeartPulse, Home,
   KeyRound, PartyPopper, PiggyBank, Plane, Receipt, Shapes, Shirt, ShoppingCart, Trees, TrendingUp,
   User, Wallet, Warehouse,
   type LucideIcon,
@@ -35,6 +35,11 @@ const KEYWORDS: [string[], LucideIcon][] = [
   [['dividend'], PiggyBank],
 ];
 
+/** Whole-name matches for short names a "contains" keyword can't target safely (e.g. "L"). */
+const EXACT: Record<string, LucideIcon> = {
+  l: Heart,
+};
+
 const normalize = (s: string) =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -52,6 +57,6 @@ export function categoryStyle(
     .toSorted((a, b) => a.sort - b.sort || a.id.localeCompare(b.id));
   const idx = Math.max(0, parents.findIndex((c) => c.id === top.id));
   const name = normalize(top.name);
-  const icon = KEYWORDS.find(([keys]) => keys.some((k) => name.includes(k)))?.[1] ?? Circle;
+  const icon = EXACT[name.trim()] ?? KEYWORDS.find(([keys]) => keys.some((k) => name.includes(k)))?.[1] ?? Circle;
   return { color: PALETTE[idx % PALETTE.length] ?? PALETTE[0], icon };
 }
