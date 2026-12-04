@@ -26,7 +26,7 @@ function ChartGrid({ children }: { children: ReactNode }) {
 
 /**
  * Plan vs. reality as a story: cumulative actual against a straight plan line, with one sentence
- * on top ("97,9 % plánu k dnešku · z ročního plánu zbývá 114,4").
+ * on top ("97,9 % plánu YTD · z ročního plánu zbývá 114,4").
  */
 function PlanTrackBox({
   title,
@@ -59,7 +59,7 @@ function PlanTrackBox({
         <span className={cn('font-semibold', Number.isFinite(st.ratio) ? (st.good ? 'text-green' : 'text-red') : 'text-muted-foreground')}>
           {Number.isFinite(st.ratio) ? fpct(st.ratio) : '—'}
         </span>{' '}
-        <span className="text-muted-foreground">plánu k dnešku</span>
+        <span className="text-muted-foreground">plánu YTD</span>
         <span className="text-muted-foreground"> · {st.rest.label} </span>
         <span className="font-medium">{fk(st.rest.value)}</span>
       </p>

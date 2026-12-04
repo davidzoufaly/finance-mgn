@@ -20,7 +20,7 @@ export function planTrack(labels: readonly string[], values: readonly number[], 
   });
 }
 
-/** One sentence under the title, e.g. "97,9 % plánu k dnešku · zbývá 114,4 z ročního plánu". */
+/** One sentence under the title, e.g. "97,9 % plánu YTD · zbývá 114,4 z ročního plánu". */
 export function planStory(ytd: number, planYtd: number, plan: number, higherIsBetter: boolean) {
   const ratio = planYtd ? ytd / planYtd : Number.NaN;
   const left = plan - ytd;
