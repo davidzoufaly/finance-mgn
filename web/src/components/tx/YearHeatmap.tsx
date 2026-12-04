@@ -1,6 +1,5 @@
 import { type CSSProperties, useMemo, useState } from 'react';
 import type { Transaction } from '../../../shared/types.ts';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MONTHS, MONTHS_SHORT } from '@/lib/calc';
 import { fczk, fdate } from '@/lib/format';
 import { type HeatCell, yearHeat } from '@/lib/heatmap';
@@ -34,15 +33,12 @@ export function YearHeatmap({
   transactions,
   year,
   kind,
-  onKindChange,
   month,
   onPickMonth,
 }: {
   transactions: readonly Transaction[];
   year: number;
   kind: HeatKind;
-  /** set when the page isn't already filtered to one kind */
-  onKindChange?: (k: HeatKind) => void;
   month?: number;
   onPickMonth: (m: number | undefined) => void;
 }) {
@@ -77,21 +73,6 @@ export function YearHeatmap({
     <section aria-label="Kalendář transakcí" className="mb-4 rounded-[18px] bg-card px-4 pt-3 pb-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 className="text-xs font-medium text-muted-foreground">Kalendář {year}</h2>
-        {onKindChange && (
-          <Tabs value={kind} onValueChange={(v) => onKindChange(v as HeatKind)}>
-            <TabsList className="h-7">
-              <TabsTrigger value="both" className="px-2.5 text-xs">
-                Obojí
-              </TabsTrigger>
-              <TabsTrigger value="expense" className="px-2.5 text-xs">
-                Výdaje
-              </TabsTrigger>
-              <TabsTrigger value="income" className="px-2.5 text-xs">
-                Příjmy
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
         <span className="ml-auto flex items-center gap-3 text-[10.5px] text-muted-foreground">
           {kind === 'both' && (
             <span className="flex items-center gap-2">
