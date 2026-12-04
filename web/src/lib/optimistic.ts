@@ -30,3 +30,8 @@ export function applyAccountToggle(state: FinanceState, id: string): FinanceStat
   const accountCategoryIds = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
   return { ...state, settings: { ...state.settings, accountCategoryIds } };
 }
+
+/** Saves `value` (k) as the year's original expense plan. */
+export function applyInitialPlan(state: FinanceState, value: number): FinanceState {
+  return { ...state, settings: { ...state.settings, initialExpensePlan: value } };
+}

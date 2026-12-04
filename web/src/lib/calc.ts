@@ -67,6 +67,12 @@ export function accountMonthly(rows: readonly PRRow[], ids: readonly string[]): 
   return rows.reduce((acc, r) => (!r.isParent && ids.includes(r.category.id) ? acc + r.monthlyPlan : acc), 0);
 }
 
+/** Headline numbers for the plan: the saved original, current − original, and negative − positive (all k). */
+export function planChange(plan: Plan, initial: number | undefined): { initial?: number; change?: number; spread: number } {
+  const spread = plan.negative - plan.positive;
+  return initial === undefined ? { spread } : { initial, change: plan.realistic - initial, spread };
+}
+
 export interface PRTable {
   rows: PRRow[];
   total: PRRow;

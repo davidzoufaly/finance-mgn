@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FinanceState, Transaction } from '../../shared/types';
-import { applyAccountToggle, applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic';
+import { applyAccountToggle, applyInitialPlan, applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 1, kind: 'expense', categoryId: 'A', amount: 100, date: '2026-01-01',
@@ -64,5 +64,13 @@ describe('applyAccountToggle', () => {
   });
   it('works when the setting is missing', () => {
     expect(applyAccountToggle(withMarks(undefined), 'A1').settings.accountCategoryIds).toEqual(['A1']);
+  });
+});
+
+describe('applyInitialPlan', () => {
+  it('sets the original and keeps other settings', () => {
+    const s = applyInitialPlan(withMarks(['A1']), 1050);
+    expect(s.settings.initialExpensePlan).toBe(1050);
+    expect(s.settings.accountCategoryIds).toEqual(['A1']);
   });
 });

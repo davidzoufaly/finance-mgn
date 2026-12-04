@@ -5,9 +5,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
 import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
-import { accountMonthly, closedMonths, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
-import { fk, fpct } from '../lib/format';
-import { applyAccountToggle } from '../lib/optimistic';
+import { accountMonthly, closedMonths, planChange, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
+import { fk, fpct, signed } from '../lib/format';
+import { applyAccountToggle, applyInitialPlan } from '../lib/optimistic';
 import { useToday, useYear } from '../lib/year';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -124,6 +124,16 @@ export function PlanReality({
     qc.setQueryData(key, next);
     saveSettings.mutate({ ...next.settings, year });
   };
+  // the year's original plan (one number): saved from the orange dot in Celkem, compared in the headline
+  const pc = planChange(t.plan, state.settings.initialExpensePlan);
+  const saveInitial = async () => {
+    if (pc.initial !== undefined && !confirm(`Přepsat původní plán ${fk(pc.initial)}?`)) return;
+    const key = ['state', year];
+    await qc.cancelQueries({ queryKey: key });
+    const next = applyInitialPlan(qc.getQueryData<typeof state>(key) ?? state, t.plan.realistic);
+    qc.setQueryData(key, next);
+    saveSettings.mutate({ ...next.settings, year });
+  };
 
   return (
     <div>
@@ -141,6 +151,13 @@ export function PlanReality({
             ],
             ['Zbývá z plánu', fk(t.plan.realistic - t.ytd), ''],
             ...(isExpense ? [['Na účet měsíčně', fk(accountMonthly(table.rows, marked)), '']] : []),
+            ...(isExpense && pc.initial !== undefined && pc.change !== undefined
+              ? [
+                  ['Původní plán', fk(pc.initial), ''],
+                  ['Změna', signed(fk(pc.change), pc.change), pc.change > 0 ? 'text-red' : pc.change < 0 ? 'text-green' : ''],
+                ]
+              : []),
+            ...(isExpense ? [['Neg. − poz.', fk(pc.spread), '']] : []),
           ].map(([label, value, tone]) => (
             <div key={label} className="flex items-baseline gap-1.5">
               <dt>{label}</dt>
@@ -306,6 +323,21 @@ export function PlanReality({
                           format={fk}
                           onSave={(n) => save(r, { realistic: n })}
                         />
+                      ) : isTotal && isExpense ? (
+                        <button
+                          type="button"
+                          aria-pressed={pc.initial !== undefined}
+                          aria-label="Uložit jako původní plán"
+                          title="Uložit jako původní plán"
+                          onClick={() => void saveInitial()}
+                          className="inline-flex items-center gap-1.5 rounded px-0.5 tabular-nums transition-colors hover:text-orange focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange"
+                        >
+                          <span
+                            aria-hidden
+                            className={`size-1.5 rounded-full border border-orange ${pc.initial !== undefined ? 'bg-orange' : ''}`}
+                          />
+                          {fk(r.plan.realistic)}
+                        </button>
                       ) : (
                         fk(r.plan.realistic)
                       )}

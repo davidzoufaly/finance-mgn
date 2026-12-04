@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS, type FinanceState, type Snapshot } from '../../shared/types.ts';
-import { accountMonthly, allocationItems, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
+import { accountMonthly, allocationItems, planChange, assetGroups, assetSummary, avgDaysPerMillion, budget, millionGaps, millionMilestones, closedMonths, dateDiff, growth, overview, planVsReality, snapshotPeriod, snapshotTotals, yearEndSnapshot } from './calc';
 import type { PRRow } from './calc';
+import type { Plan } from '../../shared/types.ts';
 
 const snap = (id: number, date: string, assets: number, property = 0): Snapshot => ({
   id,
@@ -249,5 +250,22 @@ describe('accountMonthly', () => {
   });
   it('is 0 with no marks', () => {
     expect(accountMonthly([prRow('A1', 32.3)], [])).toBe(0);
+  });
+});
+
+const plan = { realistic: 1114.5, negative: 1300, positive: 938 } as Plan;
+
+describe('planChange', () => {
+  it('change = current − original, spread = negative − positive', () => {
+    const r = planChange(plan, 1050);
+    expect(r.initial).toBe(1050);
+    expect(r.change).toBeCloseTo(64.5);
+    expect(r.spread).toBeCloseTo(362);
+  });
+  it('no original → only the spread', () => {
+    expect(planChange(plan, undefined)).toEqual({ spread: 362 });
+  });
+  it('original of 0 still counts as saved', () => {
+    expect(planChange(plan, 0).change).toBeCloseTo(1114.5);
   });
 });
