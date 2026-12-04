@@ -99,7 +99,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 <th className="num px-2 py-1 font-medium" colSpan={planCols}>
                   Plán (tis.)
                 </th>
-                {Q.map((q, qi) => (
+                {Q.map((q) => (
                   <th key={q} className="border-l border-separator px-2 py-1 text-center font-medium" colSpan={view === 'months' ? 5 : 2}>
                     {q}
                   </th>
@@ -118,7 +118,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                   </>
                 )}
                 <th className="num px-2 pb-2">/měs</th>
-                {Q.map((q, qi) => (
+                {Q.map((q) => (
                   <Fragment key={q}>
                     {view === 'months' &&
                       MONTHS.slice(qi * 3, qi * 3 + 3).map((m, i) => (
@@ -205,7 +205,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                       </>
                     )}
                     <td className="num px-2 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
-                    {Q.map((q, qi) => (
+                    {Q.map((q) => (
                       <Fragment key={q}>
                         {view === 'months' &&
                           r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
