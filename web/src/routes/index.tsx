@@ -90,6 +90,22 @@ function SavedRatioRow({ children }: { children: ReactNode }) {
   );
 }
 
+// helper tab rows 1–5 / 7–11, 1:1: a 0 is #N/A (a gap); ušetřeno = příjmy − výdaje, poměr = ušetřeno / příjmy
+const savingsSeries = (points: { x: string; e: number; n: number }[]) => {
+  const rows: SeriesRow[] = [];
+  const ratio: SeriesRow[] = [];
+  for (const { x, e, n } of points) {
+    const ex = e === 0 ? Number.NaN : e;
+    const nx = n === 0 ? Number.NaN : n;
+    const saved = nx - ex;
+    rows.push({ x, series: 'Výdaje', value: ex }, { x, series: 'Příjmy', value: nx }, { x, series: 'Ušetřeno', value: saved });
+    ratio.push({ x, series: 'Poměr ušetřeno', value: saved / nx });
+  }
+  return { rows, ratio: { series: 'Poměr ušetřeno', rows: ratio } };
+};
+const SAVINGS = ['Výdaje', 'Příjmy', 'Ušetřeno'];
+const SAVINGS_LEGEND = [...SAVINGS, 'Poměr ušetřeno'];
+
 function OverviewPage() {
   const year = useYear();
   const state = useFinance(year);
@@ -111,47 +127,12 @@ function OverviewPage() {
     [o],
   );
 
-  // up-front chart: příjmy vs. výdaje by month
-  const monthVs = useMemo<SeriesRow[]>(
-    () =>
-      o.monthly.flatMap((m, i) => {
-        const x = MONTHS_SHORT[i] ?? m.month;
-        return [
-          { x, series: 'Výdaje', value: m.expenses },
-          { x, series: 'Příjmy', value: m.incomes },
-        ];
-      }),
+  const monthly = useMemo(
+    () => savingsSeries(o.monthly.map((m, i) => ({ x: MONTHS_SHORT[i] ?? m.month, e: m.expenses, n: m.incomes }))),
     [o],
   );
-
-  // helper tab rows 1–5: monthly výdaje / příjmy / ušetřeno (months without data are gaps)
-  const monthly = useMemo<SeriesRow[]>(
-    () =>
-      o.monthly.flatMap((m, i) => {
-        const has = m.expenses !== 0 || m.incomes !== 0;
-        const x = MONTHS_SHORT[i] ?? m.month;
-        return [
-          { x, series: 'Výdaje', value: has ? m.expenses : Number.NaN },
-          { x, series: 'Příjmy', value: has ? m.incomes : Number.NaN },
-          { x, series: 'Ušetřeno', value: has ? m.saved : Number.NaN },
-        ];
-      }),
-    [o],
-  );
-
-  // helper tab rows 7–11: the same per quarter
-  const quarterly = useMemo<SeriesRow[]>(
-    () =>
-      Q.flatMap((q, i) => {
-        const e = o.expenses.quarters[i] ?? 0;
-        const n = o.incomes.quarters[i] ?? 0;
-        const has = e !== 0 || n !== 0;
-        return [
-          { x: q, series: 'Výdaje', value: has ? e : Number.NaN },
-          { x: q, series: 'Příjmy', value: has ? n : Number.NaN },
-          { x: q, series: 'Ušetřeno', value: has ? n - e : Number.NaN },
-        ];
-      }),
+  const quarterly = useMemo(
+    () => savingsSeries(Q.map((q, i) => ({ x: q, e: o.expenses.quarters[i] ?? 0, n: o.incomes.quarters[i] ?? 0 }))),
     [o],
   );
 
@@ -227,8 +208,14 @@ function OverviewPage() {
       </div>
 
       <div className="mb-6">
-        <ChartBox title="Příjmy vs. výdaje po měsících" legend={['Výdaje', 'Příjmy']}>
-          <GroupedBars rows={monthVs} series={['Výdaje', 'Příjmy']} label="Příjmy vs. výdaje po měsících" height={200} />
+        <ChartBox title="Po měsících (tis. Kč, poměr ušetřeno vpravo)" legend={SAVINGS_LEGEND}>
+          <Lines
+            rows={monthly.rows}
+            ratio={monthly.ratio}
+            series={SAVINGS}
+            label="Výdaje, příjmy, ušetřeno a poměr ušetřeno po měsících"
+            height={240}
+          />
         </ChartBox>
       </div>
 
@@ -279,8 +266,8 @@ function OverviewPage() {
             ]}
           />
           <div className="grid gap-2.5 xl:grid-cols-2">
-            <ChartBox title="Po měsících" legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
-              <Lines rows={monthly} series={['Výdaje', 'Příjmy', 'Ušetřeno']} label="Výdaje, příjmy a úspory po měsících" />
+            <ChartBox title="Po měsících" legend={SAVINGS_LEGEND}>
+              <Lines rows={monthly.rows} ratio={monthly.ratio} series={SAVINGS} label="Výdaje, příjmy a úspory po měsících" />
               <SavedRatioRow>
                 {savedRatioRow.map((m) => (
                   <span key={m.month} className={m.savedRatio >= s.goal ? 'text-green' : 'text-red'}>
@@ -289,8 +276,8 @@ function OverviewPage() {
                 ))}
               </SavedRatioRow>
             </ChartBox>
-            <ChartBox title="Po čtvrtletích" legend={['Výdaje', 'Příjmy', 'Ušetřeno']}>
-              <Lines rows={quarterly} series={['Výdaje', 'Příjmy', 'Ušetřeno']} label="Výdaje, příjmy a úspory po čtvrtletích" />
+            <ChartBox title="Po čtvrtletích" legend={SAVINGS_LEGEND}>
+              <Lines rows={quarterly.rows} ratio={quarterly.ratio} series={SAVINGS} label="Výdaje, příjmy a úspory po čtvrtletích" />
               <SavedRatioRow>
                 {Q.map((q, i) => {
                   const e = o.expenses.quarters[i] ?? 0;

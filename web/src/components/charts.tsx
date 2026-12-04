@@ -112,38 +112,44 @@ export function GroupedBars({
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
-/** Lines over ordered categories. */
+const pctTick = (v: number) => `${Math.round(v * 100)} %`;
+
+/**
+ * Lines over ordered categories. `ratio` adds one more line on its own % axis on the right
+ * (the sheet's "Poměr ušetřeno" on the secondary axis). Non-finite values are gaps, like #N/A.
+ */
 export function Lines({
   rows,
   series,
   label,
   height = 220,
   format = fk0,
+  ratio,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
   label: string;
   height?: number;
   format?: Fmt;
+  ratio?: { series: string; rows: readonly SeriesRow[] };
 }) {
-  const definition = useMemo(
-    () =>
-      defineChart({
-        marks: [
-          lineY(
-            rows.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null })),
-            { x: 'x', y: 'value', z: 'series', color: 'series', key: (d) => `${d.x}|${d.series}`, points: true },
-          ),
-        ],
-        color: { domain: series },
-        scales: {
-          x: { scale: () => scalePoint().padding(0.3) },
-          y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
-        },
-        tooltip,
-      }),
-    [rows, series, format],
-  );
+  const definition = useMemo(() => {
+    const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
+    const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points: true } as const;
+    return defineChart({
+      marks: [
+        lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
+        ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
+      ],
+      color: { domain: ratio ? [...series, ratio.series] : series },
+      scales: {
+        x: { scale: () => scalePoint().padding(0.3) },
+        y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
+        ...(ratio ? { ratio: { channel: 'y', side: 'right', scale: scaleLinear, nice: true, axis: { ticks: { format: pctTick } } } } : {}),
+      },
+      tooltip,
+    });
+  }, [rows, series, format, ratio]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
