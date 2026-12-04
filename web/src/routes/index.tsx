@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { type Bar, ChartBox, GroupedBars, HBars, Lines, Pie, type SeriesRow, VBars } from '../components/charts';
 import { Section } from '../components/shell/Section';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
 import { useFinance } from '../lib/api';
@@ -151,6 +152,22 @@ function OverviewPage() {
   const growthTone = ratioTone(g.ytdVsPlanYtd, true);
   // the year picker moves net worth to that year's last snapshot
   const netWorthDate = yearEndSnapshot(state.snapshots, year)?.date;
+  // main chart granularity (the sheet has both), remembered between visits
+  const [byQuarter, setByQuarterState] = useState(() => {
+    try {
+      return localStorage.getItem('prehled-chart') === 'q';
+    } catch {
+      return false;
+    }
+  });
+  const setByQuarter = (q: boolean) => {
+    setByQuarterState(q);
+    try {
+      localStorage.setItem('prehled-chart', q ? 'q' : 'm');
+    } catch {
+      // private mode: don't remember
+    }
+  };
 
   return (
     <div>
@@ -204,12 +221,29 @@ function OverviewPage() {
       </div>
 
       <div className="mb-6">
-        <ChartBox title="Po měsících (tis. Kč, poměr ušetřeno vpravo)" legend={SAVINGS_LEGEND}>
+        <ChartBox
+          title={`${byQuarter ? 'Po čtvrtletích' : 'Po měsících'} (tis. Kč, poměr ušetřeno vpravo)`}
+          legend={SAVINGS_LEGEND}
+          actions={
+            <Tabs value={byQuarter ? 'q' : 'm'} onValueChange={(v) => setByQuarter(v === 'q')}>
+              <TabsList className="h-7">
+                <TabsTrigger value="m" className="px-2.5 text-xs">
+                  Měsíce
+                </TabsTrigger>
+                <TabsTrigger value="q" className="px-2.5 text-xs">
+                  Čtvrtletí
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          }
+        >
+          {/* key: a fresh chart per granularity, so axes and labels don't animate between them */}
           <Lines
-            rows={monthly.rows}
-            ratio={monthly.ratio}
+            key={byQuarter ? 'q' : 'm'}
+            rows={(byQuarter ? quarterly : monthly).rows}
+            ratio={(byQuarter ? quarterly : monthly).ratio}
             series={SAVINGS}
-            label="Výdaje, příjmy, ušetřeno a poměr ušetřeno po měsících"
+            label={`Výdaje, příjmy, ušetřeno a poměr ušetřeno po ${byQuarter ? 'čtvrtletích' : 'měsících'}`}
             height={300}
             labels
           />

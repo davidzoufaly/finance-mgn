@@ -22,10 +22,21 @@ export interface Bar {
 }
 
 /** Chart on a Wallet card, with an optional title and legend. */
-export function ChartBox({ title, legend, children }: { title?: string; legend?: string[]; children: ReactNode }) {
+export function ChartBox({
+  title,
+  legend,
+  actions,
+  children,
+}: {
+  title?: string;
+  legend?: string[];
+  /** controls on the right of the title row (e.g. a period switch) */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="chart min-w-0 rounded-[18px] bg-card p-4">
-      {(title || legend) && (
+      {(title || legend || actions) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
           {legend?.map((s, i) => (
@@ -34,6 +45,7 @@ export function ChartBox({ title, legend, children }: { title?: string; legend?:
               {s}
             </span>
           ))}
+          {actions && <span className="ml-auto">{actions}</span>}
         </div>
       )}
       {children}
@@ -269,6 +281,7 @@ export function Lines({
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
     const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points: true } as const;
+    const ratioValues = (ratio?.rows ?? []).map((r) => r.value).filter(Number.isFinite);
     // spread labels of one x apart: highest above its point, lowest below, the middle one toward the bigger gap
     const ABOVE = -9;
     const BELOW = 15;
@@ -350,7 +363,18 @@ export function Lines({
       scales: {
         x: { scale: () => scalePoint().padding(0.3) },
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
-        ...(ratio ? { ratio: { channel: 'y', side: 'right', scale: scaleLinear, nice: true, axis: { ticks: { format: pctTick } } } } : {}),
+        // the % axis starts at 0 (or below for losses), so the ratio line sits apart from the money lines
+        ...(ratio
+          ? {
+              ratio: {
+                channel: 'y',
+                side: 'right',
+                scale: scaleLinear().domain([Math.min(0, ...ratioValues), Math.max(0.01, ...ratioValues)]),
+                nice: true,
+                axis: { ticks: { format: pctTick } },
+              },
+            }
+          : {}),
       },
       ...COLUMN_FOCUS,
       tooltip: tipAllSeries(
