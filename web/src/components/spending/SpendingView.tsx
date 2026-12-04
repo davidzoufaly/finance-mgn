@@ -25,6 +25,8 @@ export interface SpendingSearch {
   month?: number;
   quarter?: number;
   cat?: string;
+  /** category id to scroll to in the plan table (links from Rozpočet) */
+  row?: string;
 }
 
 /** Shared `validateSearch` for /vydaje and /prijmy. */
@@ -37,6 +39,7 @@ export const validateSpendingSearch = (s: Record<string, unknown>): SpendingSear
     month: Number.isInteger(m) && m >= 1 && m <= 12 ? m : undefined,
     quarter: Number.isInteger(q) && q >= 1 && q <= 4 ? q : undefined,
     cat: typeof s.cat === 'string' && s.cat ? s.cat : undefined,
+    row: typeof s.row === 'string' && s.row ? s.row : undefined,
   };
 };
 
@@ -63,11 +66,22 @@ export function SpendingView({ kind }: { kind: Kind }) {
   const setSearch = (patch: Partial<SpendingSearch>) =>
     void navigate({ to: PATHS[kind], search: (s) => ({ ...s, ...patch }), replace: true });
 
-  // `?tab=plan` (old links, Rozpočet) jumps straight to the table
+  // `?tab=plan` jumps to the table; `?row=D` to that category's row, which flashes briefly
   const tableRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (search.tab === 'plan') tableRef.current?.scrollIntoView({ block: 'start' });
-  }, [search.tab]);
+    if (!search.row && search.tab !== 'plan') return;
+    // wait a moment: the router restores scroll to the top right after navigation
+    const go = window.setTimeout(() => {
+      const el = search.row ? document.getElementById(`pr-row-${search.row}`) : null;
+      if (el) {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        el.classList.remove('row-flash');
+        void el.offsetWidth; // restart the animation
+        el.classList.add('row-flash');
+      } else tableRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }, 120);
+    return () => window.clearTimeout(go);
+  }, [search.tab, search.row]);
   const thisYear = today.getFullYear();
   // Open on the latest month that has any data of this kind; a year without data falls back to the calendar.
   const latestWithData = state.transactions.reduce(

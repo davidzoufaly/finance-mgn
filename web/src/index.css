@@ -118,3 +118,10 @@
   color: var(--color-muted-foreground);
   font-size: 11px;
 }
+
+/* a table row reached from a link flashes once */
+@keyframes row-flash {
+  0%, 35% { background-color: color-mix(in oklab, var(--color-blue) 28%, transparent); }
+  100% { background-color: transparent; }
+}
+.row-flash, .row-flash > td { animation: row-flash 1.8s ease-out; }

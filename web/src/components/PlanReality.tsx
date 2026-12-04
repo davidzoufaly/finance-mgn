@@ -176,7 +176,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 const stickyBg = isTotal ? 'bg-card' : parentish ? 'bg-card-group' : 'bg-card group-hover:bg-card-hover';
                 const editable = !parentish && !isTotal;
                 return (
-                  <tr key={r.category.id} className={rowCls}>
+                  <tr key={r.category.id} id={`pr-row-${r.category.id}`} className={rowCls}>
                     <td className={`sticky left-0 z-10 w-12 px-2 py-1 text-muted-foreground ${stickyBg}`}>
                       {isTotal ? '' : r.category.id}
                     </td>

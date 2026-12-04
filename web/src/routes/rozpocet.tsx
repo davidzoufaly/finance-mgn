@@ -372,7 +372,7 @@ function BudgetPage() {
               label={
                 <Link
                   to="/vydaje"
-                  search={(prev) => ({ ...prev, tab: 'plan' })}
+                  search={(prev) => ({ ...prev, tab: 'plan', row: x.category.id })}
                   className="group inline-flex items-center gap-1 hover:text-blue"
                 >
                   <span className="mr-1 text-muted-foreground">{x.category.id}</span>
