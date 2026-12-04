@@ -305,11 +305,10 @@ export function SpendingView({ kind }: { kind: Kind }) {
           )}
         </>
 
-      {/* the month table is wider than the page column: let it use the whole window */}
       <section
         ref={tableRef}
         aria-label="Plán a realita"
-        className="relative left-1/2 mt-6 w-[calc(100vw-2rem)] max-w-[1800px] -translate-x-1/2 scroll-mt-16"
+        className="mt-6 scroll-mt-16"
       >
         <PlanReality kind={kind} title="Plán a realita po měsících a čtvrtletích" />
       </section>

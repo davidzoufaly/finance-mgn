@@ -38,7 +38,7 @@ function YearPicker() {
 export function Nav() {
   return (
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur">
-      <div className="mx-auto grid max-w-[1100px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
+      <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
         <Link to="/" className="text-sm font-semibold">
           My Finance
         </Link>

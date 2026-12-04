@@ -22,7 +22,7 @@ function RootLayout() {
   return (
     <div className="min-h-dvh">
       <Nav />
-      <main className="mx-auto max-w-[1100px] px-4 pb-10 pt-2">
+      <main className="mx-auto max-w-[1320px] px-4 pb-10 pt-2">
         <Suspense fallback={<p className="text-muted-foreground">Načítám…</p>}>
           <Outlet />
         </Suspense>

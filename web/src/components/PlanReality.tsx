@@ -112,7 +112,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     {allOpen ? '−' : '+'}
                   </button>
                 </th>
-                <th className="num px-2 py-1 font-medium" colSpan={planCols}>
+                <th className="num px-1.5 py-1 font-medium" colSpan={planCols}>
                   Plán (tis.)
                 </th>
                 {Q.map((q, qi) => (
@@ -134,28 +134,28 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
               </tr>
               <tr className="text-[11px] font-medium text-muted-foreground">
                 <th className="sticky left-0 z-10 bg-card px-2 pb-2" colSpan={2} />
-                <th className="num px-2 pb-2">real.</th>
+                <th className="num px-1.5 pb-2">real.</th>
                 {isExpense && (
                   <>
-                    <th className="num px-2 pb-2">neg.</th>
-                    <th className="num px-2 pb-2">poz.</th>
+                    <th className="num px-1.5 pb-2">neg.</th>
+                    <th className="num px-1.5 pb-2">poz.</th>
                   </>
                 )}
-                <th className="num px-2 pb-2">/měs</th>
+                <th className="num px-1.5 pb-2">/měs</th>
                 {Q.map((q, qi) => (
                   <Fragment key={q}>
                     {isOpen(qi) &&
                       MONTHS.slice(qi * 3, qi * 3 + 3).map((m, i) => (
-                        <th key={m} className={`num px-2 pb-2 ${i === 0 ? 'border-l border-separator' : ''}`}>
+                        <th key={m} className={`num px-1.5 pb-2 ${i === 0 ? 'border-l border-separator' : ''}`}>
                           {MONTHS_SHORT[MONTHS.indexOf(m)]}
                         </th>
                       ))}
-                    <th className={`num px-2 pb-2 ${!isOpen(qi) ? 'border-l border-separator' : ''}`}>real.</th>
-                    <th className="num px-2 pb-2">p/r</th>
+                    <th className={`num px-1.5 pb-2 ${!isOpen(qi) ? 'border-l border-separator' : ''}`}>real.</th>
+                    <th className="num px-1.5 pb-2">p/r</th>
                   </Fragment>
                 ))}
-                <th className="num border-l border-separator px-2 pb-2">real.</th>
-                <th className="num px-2 pb-2">p/r</th>
+                <th className="num border-l border-separator px-1.5 pb-2">real.</th>
+                <th className="num px-1.5 pb-2">p/r</th>
               </tr>
             </thead>
             <tbody>
@@ -175,7 +175,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     <td className={`sticky left-0 z-10 w-12 px-2 py-1 text-muted-foreground ${stickyBg}`}>
                       {isTotal ? '' : r.category.id}
                     </td>
-                    <td className={`sticky left-12 z-10 max-w-60 truncate py-1 pr-4 ${stickyBg}`}>
+                    <td className={`sticky left-12 z-10 max-w-52 truncate py-1 pr-4 ${stickyBg}`}>
                       {isTotal ? (
                         'Celkem'
                       ) : (
@@ -206,7 +206,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                         </span>
                       )}
                     </td>
-                    <td className="num px-2 py-1">
+                    <td className="num px-1.5 py-1">
                       {editable ? (
                         <EditableNumber
                           label={`Plán ${r.category.name}`}
@@ -220,7 +220,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                     </td>
                     {isExpense && (
                       <>
-                        <td className="num px-2 py-1 text-muted-foreground">
+                        <td className="num px-1.5 py-1 text-muted-foreground">
                           {editable ? (
                             <EditableNumber
                               label={`Negativní plán ${r.category.name}`}
@@ -232,7 +232,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                             fk(r.plan.negative)
                           )}
                         </td>
-                        <td className="num px-2 py-1 text-muted-foreground">
+                        <td className="num px-1.5 py-1 text-muted-foreground">
                           {editable ? (
                             <EditableNumber
                               label={`Pozitivní plán ${r.category.name}`}
@@ -246,28 +246,28 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                         </td>
                       </>
                     )}
-                    <td className="num px-2 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
+                    <td className="num px-1.5 py-1 text-muted-foreground">{fk(r.monthlyPlan)}</td>
                     {Q.map((q, qi) => (
                       <Fragment key={q}>
                         {isOpen(qi) &&
                           r.months.slice(qi * 3, qi * 3 + 3).map((m, i) => (
                             <td
                               key={MONTHS[qi * 3 + i]}
-                              className={`num px-2 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-muted-foreground/50' : 'text-muted-foreground'}`}
+                              className={`num px-1.5 py-1 ${i === 0 ? 'border-l border-separator' : ''} ${m === 0 ? 'text-muted-foreground/50' : 'text-muted-foreground'}`}
                             >
                               {fk(m)}
                             </td>
                           ))}
-                        <td className={`num px-2 py-1 ${!isOpen(qi) ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
+                        <td className={`num px-1.5 py-1 ${!isOpen(qi) ? 'border-l border-separator' : ''} ${r.quarters[qi] === 0 ? 'text-muted-foreground/50' : ''}`}>
                           {fk(r.quarters[qi])}
                         </td>
-                        <td className={`num px-2 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
+                        <td className={`num px-1.5 py-1 ${prCell(r.quarterPR[qi] ?? Number.NaN, higherIsBetter)}`}>
                           {fpct(r.quarterPR[qi] ?? Number.NaN)}
                         </td>
                       </Fragment>
                     ))}
-                    <td className="num border-l border-separator px-2 py-1">{fk(r.ytd)}</td>
-                    <td className={`num px-2 py-1 ${prCell(r.ytdPR, higherIsBetter)}`}>
+                    <td className="num border-l border-separator px-1.5 py-1">{fk(r.ytd)}</td>
+                    <td className={`num px-1.5 py-1 ${prCell(r.ytdPR, higherIsBetter)}`}>
                       <Pct value={r.ytdPR} higherIsBetter={higherIsBetter} />
                     </td>
                   </tr>
