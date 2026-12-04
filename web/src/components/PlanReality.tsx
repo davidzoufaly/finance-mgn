@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { InlineField } from '@/components/tx/InlineField';
 import { Fragment, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
@@ -45,6 +45,33 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
       else n.add(qi);
       return n;
     });
+  // categories: a parent row folds its sub-categories away; remembered per kind
+  const storeKey = `pr-collapsed:${kind}`;
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(storeKey) ?? '[]') as string[]);
+    } catch {
+      return new Set();
+    }
+  });
+  const saveCollapsed = (next: Set<string>) => {
+    setCollapsed(next);
+    try {
+      localStorage.setItem(storeKey, JSON.stringify([...next]));
+    } catch {
+      // private mode: just don't remember
+    }
+  };
+  const parentIds = table.rows.filter((r) => r.isParent).map((r) => r.category.id);
+  const allCollapsed = parentIds.length > 0 && parentIds.every((id) => collapsed.has(id));
+  const toggleParent = (id: string) => {
+    const n = new Set(collapsed);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    saveCollapsed(n);
+  };
+  const toggleAllParents = () => saveCollapsed(allCollapsed ? new Set() : new Set(parentIds));
+
   const allOpen = Q.every((_, qi) => openQ.has(qi));
   const toggleAll = () => setOpenQ(allOpen ? new Set() : new Set(Q.map((_, qi) => qi)));
   const savePlan = useSavePlan();
@@ -107,6 +134,15 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
             <thead className="text-left">
               <tr className="text-muted-foreground">
                 <th className="sticky left-0 z-10 bg-card px-2 py-1 font-medium" colSpan={2}>
+                  <button
+                    type="button"
+                    aria-expanded={!allCollapsed}
+                    title={allCollapsed ? 'Rozbalit všechny kategorie' : 'Sbalit všechny kategorie'}
+                    onClick={toggleAllParents}
+                    className="mr-1 inline-grid size-5 place-items-center rounded-full align-middle text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+                  >
+                    <ChevronRight className={`size-3.5 transition-transform duration-150 ${allCollapsed ? '' : 'rotate-90'}`} />
+                  </button>
                   Kategorie
                   <button
                     type="button"
@@ -165,7 +201,7 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
               </tr>
             </thead>
             <tbody>
-              {[...table.rows, t].map((r) => {
+              {[...table.rows.filter((r) => !(r.category.parentId && collapsed.has(r.category.parentId))), t].map((r) => {
                 const isTotal = r === t;
                 const parentish = r.isParent;
                 const rowCls = isTotal
@@ -179,7 +215,24 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
                 return (
                   <tr key={r.category.id} id={`pr-row-${r.category.id}`} className={rowCls}>
                     <td className={`sticky left-0 z-10 w-12 px-2 py-1 text-muted-foreground ${stickyBg}`}>
-                      {isTotal ? '' : r.category.id}
+                      {isTotal ? (
+                        ''
+                      ) : parentish ? (
+                        <button
+                          type="button"
+                          aria-expanded={!collapsed.has(r.category.id)}
+                          title={collapsed.has(r.category.id) ? 'Rozbalit podkategorie' : 'Sbalit podkategorie'}
+                          onClick={() => toggleParent(r.category.id)}
+                          className="-ml-1 inline-flex items-center gap-0.5 rounded px-0.5 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          <ChevronRight
+                            className={`size-3.5 transition-transform duration-150 ${collapsed.has(r.category.id) ? '' : 'rotate-90'}`}
+                          />
+                          {r.category.id}
+                        </button>
+                      ) : (
+                        r.category.id
+                      )}
                     </td>
                     <td className={`sticky left-12 z-10 max-w-52 truncate py-1 pr-4 ${stickyBg}`}>
                       {isTotal ? (
