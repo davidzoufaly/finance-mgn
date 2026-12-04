@@ -97,24 +97,20 @@ export function QuickAdd({ categories, defaults, banksListId }: QuickAddProps) {
 
   return (
     <form onSubmit={(e) => void submit(e)} className="mb-6 rounded-[18px] bg-card p-3" aria-label="Rychlé přidání">
-      <div className="mb-2.5 flex items-center gap-1.5">
-        {KINDS.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={kind === k}
-            onClick={() => switchKind(k)}
-            className={cn(
-              'rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150',
-              kind === k ? 'bg-raised text-foreground' : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {label}
-          </button>
-        ))}
-        <span className="ml-auto text-[11.5px] text-muted-foreground">Enter přidá</span>
-      </div>
       <div className="flex flex-wrap items-center gap-2">
+        {/* kind as the first field of the row (was a pill switch above it) */}
+        <select
+          aria-label="Typ"
+          className={cn(fieldCls, 'w-28 cursor-pointer px-2 [color-scheme:dark]')}
+          value={kind}
+          onChange={(e) => switchKind(e.target.value as typeof kind)}
+        >
+          {KINDS.map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
         <input
           ref={descRef}
           aria-label="Popis"
@@ -177,6 +173,7 @@ export function QuickAdd({ categories, defaults, banksListId }: QuickAddProps) {
         <button
           type="submit"
           disabled={busy}
+          title="Enter přidá"
           className="inline-flex h-9 items-center gap-1 rounded-full bg-blue px-4 text-sm font-medium text-white transition-opacity duration-150 hover:opacity-90 disabled:opacity-50"
         >
           <Plus size={16} />
