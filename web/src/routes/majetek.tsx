@@ -4,7 +4,6 @@ import type { Snapshot, SnapshotItem } from '../../shared/types.ts';
 import { ChartBox, Lines, type SeriesRow } from '../components/charts';
 import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/shell/PageHeader';
-import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { InlineField } from '@/components/tx/InlineField';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -54,7 +53,6 @@ interface SmallKpi {
   label: string;
   value: string;
   sub?: string;
-  tone?: 'good' | 'neutral';
 }
 
 /** The type a new row gets in each asset block. */
@@ -303,7 +301,7 @@ function AssetsPage() {
                     <span className="block truncate text-[11px] text-muted-foreground">{k.label}</span>
                     <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{k.sub}</span>
                   </span>
-                  <span className={cn('shrink-0 text-[15px] font-semibold tabular-nums', k.tone === 'good' && 'text-green')}>{k.value}</span>
+                  <span className="shrink-0 text-[15px] font-semibold tabular-nums">{k.value}</span>
                 </div>
               ))}
             </div>

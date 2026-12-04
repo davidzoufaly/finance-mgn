@@ -144,7 +144,6 @@ function BudgetPage() {
             </>
           }
           sub={`bez pozemku ${fk(b.totalIncomeM - b.expenseNoLandM)} · ${fpct(b.savePctNoLand)}`}
-          tone="good"
         />
         <Tile label="Volné na investice" value={fk(b.freeMonthly)} sub="disponibilní − výdaje" />
       </div>
