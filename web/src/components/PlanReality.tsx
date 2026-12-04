@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, ChevronRight } from 'lucide-react';
 import { InlineField } from '@/components/tx/InlineField';
 import { useQueryClient } from '@tanstack/react-query';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Category, CategoryKind, Plan } from '../../shared/types.ts';
 import { useCopyPlans, useDeleteCategory, useFinance, useSaveCategory, useSavePlan, useSaveSettings } from '../lib/api';
 import { accountMonthly, closedMonths, planChange, MONTHS, MONTHS_SHORT, type PRRow, planVsReality } from '../lib/calc';
@@ -126,13 +126,16 @@ export function PlanReality({
   };
   // the year's original plan (one number): saved from the orange dot in Celkem, compared in the headline
   const pc = planChange(t.plan, state.settings.initialExpensePlan);
-  const saveInitial = async () => {
-    if (pc.initial !== undefined && !confirm(`Přepsat původní plán ${fk(pc.initial)}?`)) return;
+  const setInitial = async (value: number) => {
     const key = ['state', year];
     await qc.cancelQueries({ queryKey: key });
-    const next = applyInitialPlan(qc.getQueryData<typeof state>(key) ?? state, t.plan.realistic);
+    const next = applyInitialPlan(qc.getQueryData<typeof state>(key) ?? state, value);
     qc.setQueryData(key, next);
     saveSettings.mutate({ ...next.settings, year });
+  };
+  const saveInitial = async () => {
+    if (pc.initial !== undefined && !confirm(`Přepsat původní plán ${fk(pc.initial)}?`)) return;
+    await setInitial(t.plan.realistic);
   };
 
   return (
@@ -141,7 +144,8 @@ export function PlanReality({
       <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-1">
         <h2 className="text-base font-semibold tracking-tight">{title}</h2>
         <dl className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-          {[
+          {(
+            [
             ['Plán rok', `${fk(t.plan.realistic)} (${fk(t.monthlyPlan)}/měs)`, ''],
             ['Skutečnost YTD', `${fk(t.ytd)} · ${closed} měs.`, ''],
             [
@@ -153,12 +157,24 @@ export function PlanReality({
             ...(isExpense ? [['Na účet měsíčně', fk(accountMonthly(table.rows, marked)), '']] : []),
             ...(isExpense && pc.initial !== undefined && pc.change !== undefined
               ? [
-                  ['Původní plán', fk(pc.initial), ''],
+                  [
+                    'Původní plán',
+                    // click to type the original by hand
+                    <EditableNumber
+                      key="initial"
+                      label="Původní plán"
+                      value={pc.initial}
+                      format={fk}
+                      onSave={(n) => void setInitial(n)}
+                    />,
+                    '',
+                  ],
                   ['Změna', signed(fk(pc.change), pc.change), pc.change > 0 ? 'text-red' : pc.change < 0 ? 'text-green' : ''],
                 ]
               : []),
             ...(isExpense ? [['Neg. − poz.', fk(pc.spread), '']] : []),
-          ].map(([label, value, tone]) => (
+            ] as [string, ReactNode, string][]
+          ).map(([label, value, tone]) => (
             <div key={label} className="flex items-baseline gap-1.5">
               <dt>{label}</dt>
               <dd className={`font-medium tabular-nums text-foreground ${tone}`}>{value}</dd>
