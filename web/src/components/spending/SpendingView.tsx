@@ -140,18 +140,7 @@ export function SpendingView({ kind }: { kind: Kind }) {
 
   return (
     <div>
-      <PageHeader
-        title={TITLES[kind]}
-        actions={
-          <button
-            type="button"
-            onClick={() => tableRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="rounded-full bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors duration-150 ease-out hover:text-foreground"
-          >
-            Tabulka po měsících ↓
-          </button>
-        }
-      />
+      <PageHeader title={TITLES[kind]} />
 
         <>
           {/* one compact strip: period switch · total · month bars, then the category split */}
