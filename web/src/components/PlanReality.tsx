@@ -37,6 +37,8 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
       else n.add(qi);
       return n;
     });
+  const allOpen = Q.every((_, qi) => openQ.has(qi));
+  const toggleAll = () => setOpenQ(allOpen ? new Set() : new Set(Q.map((_, qi) => qi)));
   const savePlan = useSavePlan();
   const copyPlans = useCopyPlans();
   const higherIsBetter = kind === 'income';
@@ -96,6 +98,15 @@ export function PlanReality({ kind, title }: { kind: CategoryKind; title: string
               <tr className="text-muted-foreground">
                 <th className="sticky left-0 z-10 bg-card px-2 py-1 font-medium" colSpan={2}>
                   Kategorie
+                  <button
+                    type="button"
+                    aria-expanded={allOpen}
+                    title={allOpen ? 'Skrýt všechny měsíce' : 'Zobrazit všechny měsíce'}
+                    onClick={toggleAll}
+                    className="ml-2 inline-grid size-5 place-items-center rounded-full bg-raised text-xs leading-none text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {allOpen ? '−' : '+'}
+                  </button>
                 </th>
                 <th className="num px-2 py-1 font-medium" colSpan={planCols}>
                   Plán (tis.)
