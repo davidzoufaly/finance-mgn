@@ -136,7 +136,16 @@ function BudgetPage() {
       <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile label="Příjmy / měsíc" value={fk(b.totalIncomeM)} sub={`disponibilní ${fk(b.disposableIncomeM)}`} />
         <Tile label="Výdaje / měsíc" value={fk(b.totalExpenseM)} sub={`bez pozemku ${fk(b.expenseNoLandM)}`} />
-        <Tile label="Ušetřím / měsíc" value={fk(b.avgSavedM)} sub={fpct(b.avgSavedPct)} tone="good" />
+        <Tile
+          label="Ušetřím / měsíc · s pozemkem"
+          value={
+            <>
+              {fk(b.avgSavedM)} <span className="text-sm font-medium">{fpct(b.avgSavedPct)}</span>
+            </>
+          }
+          sub={`bez pozemku ${fk(b.totalIncomeM - b.expenseNoLandM)} · ${fpct(b.savePctNoLand)}`}
+          tone="good"
+        />
         <Tile label="Volné na investice" value={fk(b.freeMonthly)} sub="disponibilní − výdaje" />
       </div>
 
