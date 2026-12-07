@@ -152,3 +152,52 @@ export interface Mortgage {
   /** after an extra payment the bank lowers the monthly payment ('payment') or keeps it and shortens the term ('term') */
   afterExtra: 'payment' | 'term';
 }
+
+// ---------- portfolio ----------
+export type Broker = 'fio' | 't212';
+export type TradeSource = 'yahoo-csv' | 't212';
+
+export interface Trade {
+  id: number;
+  source: TradeSource;
+  broker: Broker;
+  /** Yahoo symbol, e.g. GOOG, CSG.PR, BMW.DE */
+  symbol: string;
+  /** YYYY-MM-DD */
+  date: string;
+  side: 'buy' | 'sell';
+  quantity: number;
+  /** per share, instrument currency (pence already converted to pounds) */
+  price: number;
+  currency: string;
+  fee: number;
+  feeCurrency: string;
+  /** the fee is our estimate from the broker's price list, not a real number */
+  feeEstimated: boolean;
+}
+
+export interface Quote {
+  symbol: string;
+  price: number;
+  previousClose: number;
+  currency: string;
+  /** ISO timestamp */
+  fetchedAt: string;
+}
+
+export interface PortfolioData {
+  trades: Trade[];
+  quotes: Record<string, Quote>;
+  /** symbol → ascending [YYYY-MM-DD, close] (instrument currency, GBp already /100) */
+  history: Record<string, [string, number][]>;
+  skipSymbols: string[];
+  /** some prices are older than 15 min and are being refreshed in the background */
+  stale?: boolean;
+}
+
+export interface ImportSummary {
+  imported: number;
+  watchlist: number;
+  skipped: string[];
+  unknown: string[];
+}

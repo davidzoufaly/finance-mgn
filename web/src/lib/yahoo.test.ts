@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { fxSymbol, parseChart } from './yahoo';
+
+/** 2026-12-03 09:00 UTC and the next two days, as Yahoo's daily bar timestamps */
+const D1 = Date.UTC(2026, 11, 3, 8) / 1000;
+const D2 = Date.UTC(2026, 11, 4, 8) / 1000;
+const D3 = Date.UTC(2026, 11, 5, 8) / 1000;
+
+const chart = (meta: Record<string, unknown>, timestamp: number[], close: (number | null)[]) => ({
+  chart: { result: [{ meta, timestamp, indicators: { quote: [{ close }] } }], error: null },
+});
+
+describe('parseChart', () => {
+  it('parses price, previous close, currency and daily closes', () => {
+    const r = parseChart(
+      chart(
+        {
+          currency: 'EUR',
+          symbol: 'VWCE.DE',
+          regularMarketPrice: 167.74,
+          regularMarketTime: D2,
+          chartPreviousClose: 168.96,
+          gmtoffset: 3600,
+          exchangeTimezoneName: 'Europe/Berlin',
+        },
+        [D1, D2],
+        [167, null],
+      ),
+    );
+    expect(r).toEqual({
+      symbol: 'VWCE.DE',
+      currency: 'EUR',
+      priceDivisor: 1,
+      price: 167.74,
+      previousClose: 167,
+      closes: [['2026-12-03', 167]],
+    });
+  });
+
+  it('dates bars by the exchange time zone, not a fixed offset', () => {
+    // 2026-07-01 22:30 UTC is already 2. 7. in Prague (summer time, UTC+2), but 1. 7. with a winter +1 offset
+    const t = Date.UTC(2026, 6, 1, 22, 30) / 1000;
+    const r = parseChart(
+      chart({ currency: 'CZK', symbol: 'CEZ.PR', regularMarketPrice: 1, gmtoffset: 3600, exchangeTimezoneName: 'Europe/Prague' }, [t], [1]),
+    );
+    expect(r?.closes[0]?.[0]).toBe('2026-07-02');
+  });
+
+  it('previous close comes from the daily closes', () => {
+    const r = parseChart(
+      chart(
+        {
+          currency: 'USD',
+          symbol: 'GOOG',
+          regularMarketPrice: 105,
+          regularMarketTime: D3 + 3600,
+          chartPreviousClose: 50,
+          exchangeTimezoneName: 'America/New_York',
+        },
+        [D1, D2, D3],
+        [100, 102, 104],
+      ),
+    );
+    expect(r?.previousClose).toBe(102);
+  });
+
+  it('falls back to meta.previousClose when no earlier close exists', () => {
+    const r = parseChart(
+      chart(
+        { currency: 'USD', symbol: 'X', regularMarketPrice: 10, regularMarketTime: D1, previousClose: 9, exchangeTimezoneName: 'UTC' },
+        [D1],
+        [10],
+      ),
+    );
+    expect(r?.previousClose).toBe(9);
+  });
+
+  it('divides pence by 100', () => {
+    const r = parseChart(
+      chart({ currency: 'GBp', symbol: 'EWG.L', regularMarketPrice: 104.4, regularMarketTime: D2, exchangeTimezoneName: 'Europe/London' }, [D1, D2], [100, 104.4]),
+    );
+    expect(r?.currency).toBe('GBP');
+    expect(r?.priceDivisor).toBe(100);
+    expect(r?.price).toBeCloseTo(1.044, 10);
+    expect(r?.previousClose).toBeCloseTo(1, 10);
+    expect(r?.closes.map(([, c]) => c)).toEqual([1, 1.044]);
+  });
+
+  it('returns null for an error response', () => {
+    expect(parseChart({ chart: { result: null, error: { code: 'Not Found' } } })).toBeNull();
+    expect(parseChart({})).toBeNull();
+  });
+});
+
+describe('fxSymbol', () => {
+  it('names the Kč rate of a currency', () => {
+    expect(fxSymbol('USD')).toBe('USDCZK=X');
+    expect(fxSymbol('CZK')).toBeNull();
+  });
+});
