@@ -129,9 +129,9 @@ function AddRow({ onClick }: { onClick: () => void }) {
 }
 
 export const Route = createFileRoute('/majetek')({
-  // the chart's period sits in the URL like Portfolio's (?range=…); YTD is the default and is left out
+  // the chart's period sits in the URL like Portfolio's (?range=…); 3R is the default and is left out
   validateSearch: (s: Record<string, unknown>): { range?: Range } => ({
-    range: isRange(s.range) && s.range !== 'ytd' ? s.range : undefined,
+    range: isRange(s.range) && s.range !== DEFAULT_RANGE ? s.range : undefined,
   }),
   component: AssetsPage,
 });
@@ -150,6 +150,7 @@ const RANGES = [
 ] as const;
 type Range = (typeof RANGES)[number]['id'];
 const isRange = (v: unknown): v is Range => RANGES.some((r) => r.id === v);
+const DEFAULT_RANGE: Range = '3r';
 /** YYYY-MM-DD `months` before `iso` */
 const monthsBefore = (iso: string, months: number) => {
   const d = new Date(`${iso}T00:00:00`);
@@ -192,8 +193,8 @@ function AssetsPage() {
   // the chart's period (in the URL); it starts at the last snapshot on or before the period's start
   const search = Route.useSearch();
   const navigate = useNavigate({ from: '/majetek' });
-  const range: Range = search.range ?? 'ytd';
-  const pickRange = (r: Range) => navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) });
+  const range: Range = search.range ?? DEFAULT_RANGE;
+  const pickRange = (r: Range) => navigate({ search: (s) => ({ ...s, range: r === DEFAULT_RANGE ? undefined : r }) });
   const inRange = useMemo(() => {
     const asc = sorted.toReversed();
     const last = asc.at(-1);
