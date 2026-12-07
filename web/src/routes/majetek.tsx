@@ -7,10 +7,11 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { InlineField } from '@/components/tx/InlineField';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EditableNumber, Empty, Panel, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
 import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals, waterfall } from '../lib/calc';
-import { fdate, fk, fpct, signed } from '../lib/format';
+import { fczk, fdate, fk, fpct, signed } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
 
 /** 257 days → "8 měs.", 400 days → "1 r 1 měs." */
@@ -133,6 +134,24 @@ export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 const SERIES = ['Celkem', 'Aktiva', 'Likvidní'];
 const SECONDARY = ['Aktiva', 'Likvidní'];
 const HIDDEN_KEY = 'majetek-chart-hidden';
+const RANGE_KEY = 'majetek-chart-range';
+/** the chart's periods, like Portfolio's; `months` back from the latest snapshot, 0 = everything */
+const RANGES = [
+  { id: 'ytd', label: 'YTD', months: 0 },
+  { id: '1r', label: '1R', months: 12 },
+  { id: '3r', label: '3R', months: 36 },
+  { id: '5r', label: '5R', months: 60 },
+  { id: 'vse', label: 'Vše', months: 0 },
+] as const;
+type Range = (typeof RANGES)[number]['id'];
+const isRange = (v: unknown): v is Range => RANGES.some((r) => r.id === v);
+/** YYYY-MM-DD `months` before `iso` */
+const monthsBefore = (iso: string, months: number) => {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setMonth(d.getMonth() - months);
+  return d.toLocaleDateString('sv-SE');
+};
+const toneOf = (n: number) => (n > 0 ? 'text-green' : n < 0 ? 'text-red' : '');
 
 const TYPES = ['akcie', 'cash', 'valuty', 'krypto', 'zlato', 'nemovitost', 'závazkové vztahy'];
 
@@ -165,10 +184,43 @@ function AssetsPage() {
   const t = snapshotTotals(selected);
   const pt = snapshotTotals(prev);
 
+  // the chart's period (remembered); it starts at the last snapshot on or before the period's start
+  const [range, setRange] = useState<Range>(() => {
+    const v = localStorage.getItem(RANGE_KEY);
+    return isRange(v) ? v : 'vse';
+  });
+  const pickRange = (r: Range) => {
+    setRange(r);
+    localStorage.setItem(RANGE_KEY, r);
+  };
+  const inRange = useMemo(() => {
+    const asc = sorted.toReversed();
+    const last = asc.at(-1);
+    if (!last || range === 'vse') return asc;
+    const r = RANGES.find((x) => x.id === range)!;
+    const start = range === 'ytd' ? `${last.date.slice(0, 4)}-01-01` : monthsBefore(last.date, r.months);
+    const base = asc.findLast((x) => x.date <= start) ?? asc[0]!;
+    return asc.filter((x) => x.date >= base.date);
+  }, [sorted, range]);
+  // each line's change over the period, first snapshot → last
+  const changes = useMemo(() => {
+    const a = snapshotTotals(inRange[0]);
+    const b = snapshotTotals(inRange.at(-1));
+    return (
+      [
+        ['Celkem', 'netWorth'],
+        ['Aktiva', 'assets'],
+        ['Likvidní', 'liquid'],
+      ] as const
+    ).map(([name, key]) => {
+      const abs = (b[key] - a[key]) * 1000;
+      return { name, abs, pct: a[key] ? (b[key] - a[key]) / a[key] : Number.NaN };
+    });
+  }, [inRange]);
+
   const chartRows = useMemo<SeriesRow[]>(
     () =>
-      sorted
-        .toReversed()
+      inRange
         .flatMap((s) => {
           const x = snapshotTotals(s);
           const label = periodLabel(s);
@@ -178,7 +230,7 @@ function AssetsPage() {
             { x: label, series: 'Likvidní', value: x.liquid },
           ];
         }),
-    [sorted],
+    [inRange],
   );
 
   // Aktiva and Likvidní can be hidden (like the indexes on Portfolio); the choice is remembered
@@ -213,6 +265,11 @@ function AssetsPage() {
       return s ? [{ x: periodLabel(s), value: snapshotTotals(s).netWorth, label: `${m.million}M` }] : [];
     });
   }, [milestones, sorted]);
+  // only the milestones inside the chart's period
+  const shownMarkers = useMemo(() => {
+    const xs = new Set(chartRows.map((r) => r.x));
+    return millionMarkers.filter((m) => xs.has(m.x));
+  }, [millionMarkers, chartRows]);
   const avgDays = avgDaysPerMillion(milestones);
   const gaps = millionGaps(milestones);
   const fastest = gaps.reduce<(typeof gaps)[number] | undefined>((a, g) => (!a || g.days < a.days ? g : a), undefined);
@@ -338,13 +395,40 @@ function AssetsPage() {
             toggleable={SECONDARY}
             hidden={hidden}
             onToggle={toggle}
+            actions={
+              <Tabs value={range} onValueChange={(v) => isRange(v) && pickRange(v)}>
+                <TabsList aria-label="Období grafu">
+                  {RANGES.map((x) => (
+                    <TabsTrigger key={x.id} value={x.id} className="px-2.5">
+                      {x.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            }
           >
+            <div className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums" aria-label="Změna za období">
+              {changes
+                .filter((c) => !hidden.includes(c.name))
+                .map((c) => (
+                  <span key={c.name} className="inline-flex items-center gap-1.5">
+                    <span
+                      className="size-2 rounded-full"
+                      style={{ background: `var(--ts-chart-${SERIES.indexOf(c.name) + 1})` }}
+                    />
+                    <span className="text-muted-foreground">{c.name}</span>
+                    <span className={toneOf(c.abs)}>
+                      {signed(fczk(c.abs), c.abs)} · {Number.isFinite(c.pct) ? signed(fpct(c.pct), c.pct) : '—'}
+                    </span>
+                  </span>
+                ))}
+            </div>
             <Lines
               rows={shownRows}
               series={SERIES}
               label="Vývoj čistého jmění"
               height={320}
-              markers={millionMarkers}
+              markers={shownMarkers}
               muted={SECONDARY}
               points={false}
             />
