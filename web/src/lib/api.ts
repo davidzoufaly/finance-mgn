@@ -175,6 +175,28 @@ export const useImportPortfolio = () => {
   });
 };
 
+/** A dividend (or other cash) typed in by hand, and its removal. */
+export const useAddCash = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (c: { date: string; symbol: string; amount: number; note: string }) =>
+      call('POST', '/portfolio/cash', c),
+    onSuccess: () => {
+      toast('Přidáno');
+      void qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+};
+export const useDeleteCash = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => call('DELETE', `/portfolio/cash/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio'] }),
+    onError: (e) => toast.error(e.message),
+  });
+};
+
 export const useSyncT212 = () => {
   const qc = useQueryClient();
   return useMutation({

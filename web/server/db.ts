@@ -230,6 +230,12 @@ if (
 db.exec(
   'CREATE UNIQUE INDEX IF NOT EXISTS cash_external ON cash_events(source, external_key) WHERE external_key IS NOT NULL',
 );
+if (
+  !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
+    (c) => c.name === 'note',
+  )
+)
+  db.exec("ALTER TABLE cash_events ADD COLUMN note TEXT NOT NULL DEFAULT ''");
 db.exec('PRAGMA foreign_keys = ON;');
 
 const toCategory = (r: Row): Category => ({

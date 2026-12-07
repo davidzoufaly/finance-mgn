@@ -1,9 +1,97 @@
-import { useMemo, useState } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { type FormEvent, useMemo, useState } from 'react';
 import type { Broker, PortfolioData } from '../../../shared/types.ts';
 import { NativeSelect } from '@/components/ui/native-select';
 import { fczk, fdate, fmoney, signed } from '@/lib/format';
+import { useAddCash, useDeleteCash } from '@/lib/api';
 import { buildPositions, cashInCzk } from '@/lib/portfolio';
 import { Empty, Panel } from '../widgets';
+
+/** "Přidat ručně": a dividend paid outside the brokers (e.g. ČEZ through its paying agent), in Kč. */
+function AddCash({ year }: { year: number }) {
+  const add = useAddCash();
+  const [open, setOpen] = useState(false);
+  const submit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const amount = Number(
+      String(f.get('amount') ?? '')
+        .replace(/\s/g, '')
+        .replace(',', '.'),
+    );
+    add.mutate(
+      {
+        date: String(f.get('date')),
+        symbol: String(f.get('symbol')),
+        amount,
+        note: String(f.get('note') ?? ''),
+      },
+      { onSuccess: () => setOpen(false) },
+    );
+  };
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-normal transition-colors hover:bg-raised hover:text-foreground"
+      >
+        <Plus className="size-3.5" /> Přidat ručně
+      </button>
+    );
+  const field =
+    'rounded-md bg-raised px-2 py-1 text-xs font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-blue';
+  return (
+    <form onSubmit={submit} className="flex flex-wrap items-center gap-1.5">
+      <input
+        name="date"
+        type="date"
+        required
+        defaultValue={`${year}-01-01`}
+        aria-label="Datum"
+        className={`${field} [color-scheme:dark]`}
+      />
+      <input name="symbol" required placeholder="CEZ.PR" aria-label="Symbol" className={`${field} w-24`} />
+      <input
+        name="amount"
+        required
+        inputMode="decimal"
+        placeholder="Kč"
+        aria-label="Částka v Kč"
+        className={`${field} w-24`}
+      />
+      <input name="note" placeholder="poznámka" aria-label="Poznámka" className={`${field} w-40`} />
+      <button
+        type="submit"
+        disabled={add.isPending}
+        className="rounded-full bg-blue px-2.5 py-1 text-xs font-medium text-white"
+      >
+        Uložit
+      </button>
+      <button
+        type="button"
+        onClick={() => setOpen(false)}
+        className="px-1.5 text-xs font-normal hover:text-foreground"
+      >
+        Zrušit
+      </button>
+    </form>
+  );
+}
+
+function DeleteCash({ id, date }: { id: number; date: string }) {
+  const del = useDeleteCash();
+  return (
+    <button
+      type="button"
+      aria-label={`Smazat ruční řádek z ${fdate(date)}`}
+      onClick={() => confirm(`Smazat ručně přidaný řádek z ${fdate(date)}?`) && del.mutate(id)}
+      className="rounded-md p-1 text-muted-foreground hover:text-red"
+    >
+      <Trash2 className="size-3.5" />
+    </button>
+  );
+}
 
 const CASH_LABEL = { dividend: 'dividenda', tax: 'daň', fee: 'poplatek', other: 'kompenzace' } as const;
 const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
@@ -125,20 +213,24 @@ export function TradesTab({
                 </td>
               </tr>
             ))}
-            {cashRows.length > 0 && (
-              <tr>
-                <th colSpan={9} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground">
+            <tr>
+              <th colSpan={9} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground">
+                <span className="flex items-center gap-3">
                   Dividendy, daně a poplatky
-                </th>
-              </tr>
-            )}
+                  <AddCash year={year} />
+                </span>
+              </th>
+            </tr>
             {cashRows.map((c) => (
               <tr key={`c${c.id}`} className="border-b border-separator/60">
                 <td className="py-1.5 pr-3 tabular-nums">{fdate(c.date)}</td>
                 <td className="py-1.5 pr-3 font-medium">{c.symbol || '—'}</td>
                 <td className="py-1.5 pr-3 text-muted-foreground">{c.broker === 'fio' ? 'Fio' : 'T212'}</td>
-                <td className="py-1.5 pr-3 text-muted-foreground">{CASH_LABEL[c.kind]}</td>
-                <td />
+                <td className="py-1.5 pr-3 text-muted-foreground" title={c.note}>
+                  {CASH_LABEL[c.kind]}
+                  {c.source === 'manual' && <span className="ml-1 text-[11px]">(ručně)</span>}
+                </td>
+                <td className="py-1.5">{c.source === 'manual' && <DeleteCash id={c.id} date={c.date} />}</td>
                 <td className="num py-1.5 text-muted-foreground">{fmoney(c.amount, c.currency)}</td>
                 <td className={`num py-1.5 ${toneOf(c.amountCzk)}`}>
                   {signed(fczk(c.amountCzk), c.amountCzk)}

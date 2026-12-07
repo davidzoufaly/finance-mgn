@@ -155,7 +155,7 @@ export interface Mortgage {
 
 // ---------- portfolio ----------
 export type Broker = 'fio' | 't212';
-export type TradeSource = 'fio-csv' | 't212';
+export type TradeSource = 'fio-csv' | 't212' | 'manual';
 
 export interface Trade {
   id: number;
@@ -193,6 +193,8 @@ export interface CashEvent {
   /** + received, − paid, in `currency` */
   amount: number;
   currency: string;
+  /** typed-in rows: what it is (e.g. "Dividenda za rok 2019") */
+  note?: string;
 }
 
 export interface Quote {

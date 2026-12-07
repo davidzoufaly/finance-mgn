@@ -48,12 +48,14 @@ const listCash = (): CashEvent[] =>
     kind: r.kind as CashEvent['kind'],
     amount: Number(r.amount),
     currency: String(r.currency),
+    ...(r.note ? { note: String(r.note) } : {}),
   }));
 
 /** Replaces every Fio dividend / tax / fee row (the Fio export is their source). */
 const replaceFioCash = (rows: Omit<CashEvent, 'id'>[]) =>
   tx(() => {
-    db.prepare("DELETE FROM cash_events WHERE broker = 'fio'").run();
+    // only rows from a Fio file; typed-in ones (source 'manual') stay
+    db.prepare("DELETE FROM cash_events WHERE broker = 'fio' AND source = 'fio-csv'").run();
     const ins = db.prepare(
       'INSERT INTO cash_events (source, broker, symbol, date, kind, amount, currency) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
@@ -339,3 +341,19 @@ async function importFio(text: string): Promise<ImportSummary> {
     failed,
   };
 }
+
+/** Adds a typed-in cash event (see `parseManualCash`). */
+export const addManualCash = (c: Omit<CashEvent, 'id'>): number =>
+  Number(
+    db
+      .prepare(
+        'INSERT INTO cash_events (source, broker, symbol, date, kind, amount, currency, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(c.source, c.broker, c.symbol, c.date, c.kind, c.amount, c.currency, c.note ?? '').lastInsertRowid,
+  );
+
+/** Deletes a typed-in cash event; rows from imports and syncs can't be deleted this way. */
+export const deleteManualCash = (id: number) => {
+  const r = db.prepare("DELETE FROM cash_events WHERE id = ? AND source = 'manual'").run(id);
+  if (Number(r.changes) === 0) throw new Error('Smazat jde jen ručně přidaný řádek.');
+};

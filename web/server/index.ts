@@ -19,6 +19,7 @@ import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
 import * as portfolio from './portfolio.ts';
 import * as t212 from './t212.ts';
+import { parseManualCash } from '../src/lib/manualCash.ts';
 
 // the repo's root .env (shared with the ETL, never committed) holds the Trading 212 key; read it when it exists
 const envFile = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
@@ -302,6 +303,13 @@ app.post('/portfolio/import', async (c) => {
   const text = await c.req.text();
   if (text.length > 1_000_000) throw new Error('Soubor je příliš velký.');
   return c.json(await portfolio.importCsv(text));
+});
+app.post('/portfolio/cash', async (c) =>
+  c.json({ id: portfolio.addManualCash(parseManualCash(await c.req.json())) }, 201),
+);
+app.delete('/portfolio/cash/:id', (c) => {
+  portfolio.deleteManualCash(Number(c.req.param('id')));
+  return c.json({ ok: true });
 });
 app.post('/portfolio/t212/sync', async (c) => c.json(await t212.syncT212Once()));
 app.put('/portfolio/t212/mapping', async (c) => {
