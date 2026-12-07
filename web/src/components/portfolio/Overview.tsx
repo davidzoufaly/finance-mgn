@@ -63,10 +63,10 @@ const monthsBefore = (iso: string, n: number) => {
 /** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
 /**
  * Trade marks: colours none of the lines use (blue portfolio, orange MSCI, green S&P) — white buys,
- * pink sells, yellow for a point with both.
+ * purple sells, yellow for a point with both.
  */
 const BUY = '#f2f2f7';
-const SELL = '#ff375f';
+const SELL = '#bf5af2';
 const MIXED = '#ffd60a';
 /** shares: Czech decimal comma, at most 4 decimals (T212 buys fractions) */
 const qtyFmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
