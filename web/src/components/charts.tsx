@@ -600,7 +600,18 @@ export function DateLines({
 }
 
 /** Pie of positive parts (sheet: asset types). */
-export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string; height?: number }) {
+export function Pie({
+  rows,
+  label,
+  height = 180,
+  donut = false,
+}: {
+  rows: Bar[];
+  label: string;
+  height?: number;
+  /** a ring instead of a full pie */
+  donut?: boolean;
+}) {
   const definition = useMemo(() => {
     const data = rows.filter((r) => r.value > 0);
     const slices = pie(data, { value: 'value' });
@@ -610,13 +621,13 @@ export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string;
           inset: 4,
           radiusRatio: 0.9,
           marks: [
-            radialArc(slices, { innerRadius: 0, color: 'label', key: 'label' }),
+            radialArc(slices, { innerRadius: (l) => (donut ? l.radius * 0.55 : 0), color: 'label', key: 'label' }),
             // share in % inside each slice big enough to hold it
             radialText(
               slices.filter((d) => d.fraction >= 0.05),
               {
                 angle: 'angle',
-                radius: () => 0.62,
+                radius: () => (donut ? 0.78 : 0.62),
                 text: (d) => `${Math.round(d.fraction * 100)} %`,
                 key: (d) => `pct|${d.label}`,
                 fill: '#fff',
@@ -635,7 +646,11 @@ export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string;
         }),
       ],
       scales: { x: null, y: null },
-      color: { domain: data.map((r) => r.label) },
+      // the palette, in order; a rest slice ("Ostatní") is always grey (matches ChartBox's legend dots)
+      color: {
+        domain: data.map((r) => r.label),
+        range: data.map((r, i) => (r.label === 'Ostatní' ? 'var(--ts-chart-7)' : `var(--ts-chart-${(i % 6) + 1})`)),
+      },
       tooltip: tip(
         (d) => String(d.label),
         (d) => {
@@ -644,6 +659,6 @@ export function Pie({ rows, label, height = 180 }: { rows: Bar[]; label: string;
         },
       ),
     });
-  }, [rows]);
+  }, [rows, donut]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
-import { ChartBox, type DateEvent, DateLines, type SeriesRow } from '@/components/charts';
+import { type Bar, ChartBox, type DateEvent, DateLines, Pie, type SeriesRow } from '@/components/charts';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import {
@@ -14,6 +14,7 @@ import {
 } from '@/lib/portfolio';
 import { reconcile } from '@/lib/t212';
 import { SmallKpis, Tile, type Tone } from '../widgets';
+import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
 import { T212Panel } from './T212Panel';
 
@@ -69,6 +70,15 @@ export function Overview({
     ];
   }, [pos, data.t212]);
   const cash = data.t212?.configured ? data.t212.cash : undefined;
+  // donut: the 6 biggest positions and the rest together (the chart palette has 7 colours), in tis. Kč like the other charts
+  const donut = useMemo<Bar[]>(() => {
+    const vals = pos.open
+      .filter((p) => (p.value ?? 0) > 0)
+      .map((p) => ({ label: p.symbol, value: (p.value ?? 0) / 1000 }));
+    const top = vals.slice(0, 6);
+    const rest = vals.slice(6).reduce((a, v) => a + v.value, 0);
+    return rest > 0 ? [...top, { label: 'Ostatní', value: rest }] : top;
+  }, [pos.open]);
   const firstTrade = useMemo(
     () => data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf),
     [data.trades, asOf],
@@ -177,6 +187,14 @@ export function Overview({
           cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
       />
+      <div className="grid gap-2.5 lg:grid-cols-[2fr_1fr]">
+        <ChartBox title="Pozice · velikost podle hodnoty, barva podle dnešní změny">
+          <Heatmap positions={pos.open} />
+        </ChartBox>
+        <ChartBox title="Rozložení · tis. Kč" legend={donut.map((d) => d.label)}>
+          <Pie rows={donut} label="Rozložení portfolia" height={260} donut />
+        </ChartBox>
+      </div>
       <Positions open={pos.open} closed={pos.closed} />
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
       <T212Panel status={data.t212} />
