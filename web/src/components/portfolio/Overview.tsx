@@ -52,6 +52,8 @@ const when = new Intl.DateTimeFormat('cs-CZ', {
 });
 const toneText = (n: number) => (n > 0 ? 'text-green' : n < 0 ? 'text-red' : '');
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
+/** a difference of two percentages, in percentage points */
+const pp = (n: number) => (Number.isFinite(n) ? signed(fpct(n).replace(/\s*%$/, '\u00a0p.\u00a0b.'), n) : '—');
 /** `iso` n months earlier, the day clamped to the month's end (31. 3. − 1 month → 28. 2.) */
 const monthsBefore = (iso: string, n: number) => {
   const idx = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 - n;
@@ -328,13 +330,13 @@ export function Overview({
           value={signed(fczk(ytd.value.abs), ytd.value.abs)}
           sub={
             <>
-              {/* the portfolio's % this year, then the indexes' own % over the same days and money */}
+              {/* the portfolio's % this year; then how far ahead / behind each index it is, the index's own % in brackets */}
               <span className="block truncate">{pct(ytd.value.pct)}</span>
               <span className="block truncate">
-                vs. MSCI World {pct(ytd.msci.pct)}
+                vs. MSCI World {pp(ytd.value.pct - ytd.msci.pct)} ({pct(ytd.msci.pct)})
               </span>
               <span className="block truncate">
-                vs. S&P 500 {pct(ytd.sp500.pct)}
+                vs. S&P 500 {pp(ytd.value.pct - ytd.sp500.pct)} ({pct(ytd.sp500.pct)})
               </span>
             </>
           }
