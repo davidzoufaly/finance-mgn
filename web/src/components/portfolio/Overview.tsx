@@ -143,69 +143,9 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
-/** the chart palette by name (the --ts-chart-* variables exist only inside charts) */
+/** the chart palette by name, for the list's dots next to the ring (same order as the chart's) */
 const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
-
-/**
- * A ring of shares (e.g. the portfolio by currency, by Kč value), in the chart palette's order, with each
- * slice's % written just outside it (slices under 2 % stay unlabelled).
- */
-function CurrencyRing({ parts }: { parts: number[] }) {
-  const total = parts.reduce((a, p) => a + Math.max(0, p), 0);
-  if (!total) return null;
-  const r = 24;
-  const c = 2 * Math.PI * r;
-  const shares = parts.map((p) => Math.max(0, p) / total);
-  const lens = shares.map((f) => f * c);
-  // each slice's start along the ring, and the angle of its middle (0 = top, clockwise)
-  const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, l) => a + l, 0));
-  const mid = (i: number) => ((starts[i]! + lens[i]! / 2) / c) * 2 * Math.PI;
-  return (
-    // a margin around the ring for the labels
-    <svg viewBox="-24 -14 112 92" className="h-36 w-44 shrink-0 overflow-visible" aria-hidden>
-      <g transform="rotate(-90 32 32)">
-        {lens.map((len, i) => (
-          <circle
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
-            key={i}
-            cx="32"
-            cy="32"
-            r={r}
-            fill="none"
-            stroke={chartColor(i)}
-            strokeWidth="14"
-            strokeDasharray={`${len} ${c - len}`}
-            strokeDashoffset={-starts[i]!}
-          />
-        ))}
-      </g>
-      {shares.map((f, i) => {
-        if (f < 0.02) return null;
-        // just outside the ring, anchored away from it on the left / right side
-        const out = r + 7 + 8;
-        const x = 32 + out * Math.sin(mid(i));
-        const y = 32 - out * Math.cos(mid(i));
-        const side = Math.sin(mid(i));
-        return (
-          <text
-            // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
-            key={i}
-            x={x}
-            y={y}
-            textAnchor={side > 0.3 ? 'start' : side < -0.3 ? 'end' : 'middle'}
-            dominantBaseline="central"
-            fill="var(--color-foreground)"
-            fontSize="8.5"
-            fontWeight="600"
-          >
-            {Math.round(f * 100)} %
-          </text>
-        );
-      })}
-    </svg>
-  );
-}
 
 /** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
 export function Overview({
@@ -376,7 +316,17 @@ export function Overview({
                     </span>
                   ))}
                 </span>
-                <CurrencyRing parts={t.byCurrency.map((c) => c.czk)} />
+                {/* the shared chart donut; `.chart` gives it the palette (its colours are scoped to charts) */}
+                <span className="chart block w-44 shrink-0">
+                  <Pie
+                    rows={t.byCurrency.map((c) => ({ label: c.currency, value: c.czk / 1000 }))}
+                    label="Portfolio podle měny"
+                    height={140}
+                    donut
+                    labelsOutside
+                    minLabel={0.02}
+                  />
+                </span>
               </span>
             ) : (
               '—'

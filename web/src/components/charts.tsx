@@ -654,12 +654,21 @@ export function Pie({
   label,
   height = 180,
   donut = false,
+  labelsOutside = false,
+  minLabel = 0.05,
+  tipFormat = kczk,
 }: {
   rows: Bar[];
   label: string;
   height?: number;
   /** a ring instead of a full pie */
   donut?: boolean;
+  /** write each slice's % just outside it (small charts, e.g. in a card) instead of on the slice */
+  labelsOutside?: boolean;
+  /** slices below this share get no % label */
+  minLabel?: number;
+  /** the hover tooltip's value format (default: tis. Kč) */
+  tipFormat?: Fmt;
 }) {
   const definition = useMemo(() => {
     const data = rows.filter((r) => r.value > 0);
@@ -667,19 +676,20 @@ export function Pie({
     return defineChart({
       marks: [
         polar({
-          inset: 4,
+          // outside labels need room around the ring
+          inset: labelsOutside ? 24 : 4,
           radiusRatio: 0.9,
           marks: [
             radialArc(slices, { innerRadius: (l) => (donut ? l.radius * 0.55 : 0), color: 'label', key: 'label' }),
-            // share in % inside each slice big enough to hold it
+            // share in % on each slice big enough to hold it, or just outside it
             radialText(
-              slices.filter((d) => d.fraction >= 0.05),
+              slices.filter((d) => d.fraction >= minLabel),
               {
                 angle: 'angle',
-                radius: () => (donut ? 0.78 : 0.62),
+                radius: () => (labelsOutside ? 1.3 : donut ? 0.78 : 0.62),
                 text: (d) => `${Math.round(d.fraction * 100)} %`,
                 key: (d) => `pct|${d.label}`,
-                fill: '#fff',
+                fill: labelsOutside ? 'var(--color-foreground)' : '#fff',
                 fontSize: 11,
                 fontWeight: 600,
                 anchor: 'middle',
@@ -704,10 +714,10 @@ export function Pie({
         (d) => String(d.label),
         (d) => {
           const total = data.reduce((a, r) => a + r.value, 0);
-          return { label: 'hodnota', value: `${kczk(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}` };
+          return { label: 'hodnota', value: `${tipFormat(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}` };
         },
       ),
     });
-  }, [rows, donut]);
+  }, [rows, donut, labelsOutside, minLabel, tipFormat]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
