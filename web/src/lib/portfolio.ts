@@ -33,6 +33,9 @@ export function fxOn(data: PortfolioData, currency: string, date: string): numbe
   return (sym ? closeOn(data.history[sym], date) : undefined) ?? Number.NaN;
 }
 
+/** Kč per unit of a trade's currency: the broker's own rate when known (Fio export), else the day's. */
+const tradeFx = (data: PortfolioData, t: Trade) => (t.fxCzk && t.fxCzk > 0 ? t.fxCzk : fxOn(data, t.currency, t.date));
+
 /** The local calendar day of `d` (toISOString would give yesterday just after midnight). */
 export const isoLocal = (d: Date): string => d.toLocaleDateString('sv-SE');
 
@@ -110,8 +113,8 @@ export function buildPositions(
     let fees = 0;
     let warned = false;
     const rows: TradeRow[] = trades.map((t) => {
-      const fx = fxOn(data, t.currency, t.date);
-      const feeFx = t.feeCurrency ? fxOn(data, t.feeCurrency, t.date) : fx;
+      const fx = tradeFx(data, t);
+      const feeFx = !t.feeCurrency || t.feeCurrency === t.currency ? fx : fxOn(data, t.feeCurrency, t.date);
       const feeCzk = t.fee ? t.fee * feeFx : 0;
       if (Number.isFinite(feeCzk)) fees += feeCzk;
       if (t.side === 'buy') {
@@ -120,15 +123,16 @@ export function buildPositions(
         cost += t.quantity * t.price * fx;
         return { ...t, amountCzk: t.quantity * t.price * fx, feeCzk };
       }
-      if (t.quantity > qty && !warned) {
-        warnings.push(`${t.symbol}: prodej víc kusů, než je drženo`);
+      if (t.quantity > qty + 1e-9 && !warned) {
+        warnings.push(`${t.symbol}: prodáno víc kusů, než bylo koupeno — zbytek počítám s nulovou cenou (např. spin-off)`);
         warned = true;
       }
+      // shares sold beyond what was bought (a spin-off) cost nothing: their whole price is gain
       const q = Math.min(t.quantity, qty);
       const avg = qty > 0 ? costCcy / qty : 0;
       const share = qty > 0 ? q / qty : 0;
-      const realized = (t.price - avg) * q;
-      const gainCzk = q * t.price * fx - cost * share;
+      const realized = (t.price - avg) * q + t.price * (t.quantity - q);
+      const gainCzk = t.quantity * t.price * fx - cost * share;
       if (Number.isFinite(gainCzk)) realizedCzk += gainCzk;
       costCcy -= costCcy * share;
       cost -= cost * share;
@@ -137,7 +141,7 @@ export function buildPositions(
         costCcy = 0;
         cost = 0;
       }
-      return { ...t, amountCzk: q * t.price * fx, feeCzk, realized, realizedCzk: gainCzk };
+      return { ...t, amountCzk: t.quantity * t.price * fx, feeCzk, realized, realizedCzk: gainCzk };
     });
     const { price, previousClose } = qty > 0 ? priceOn(data, first.symbol, asOf, today) : { price: undefined, previousClose: undefined };
     const fxNow = fxOn(data, first.currency, asOf);
@@ -225,23 +229,16 @@ export interface Flow {
   amount: number;
 }
 
-/**
- * Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+).
- * A sell of more than is held counts only what was held, like the positions.
- */
+/** Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+). */
 export function cashFlows(data: PortfolioData, asOf: string): Flow[] {
-  const held = new Map<string, number>();
   return data.trades
     .filter((t) => t.date <= asOf)
     .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
     .map((t) => {
-      const key = `${t.symbol}|${t.broker}`;
-      const have = held.get(key) ?? 0;
-      const q = t.side === 'buy' ? t.quantity : Math.min(t.quantity, have);
-      held.set(key, snap(t.side === 'buy' ? have + q : have - q));
-      const fx = fxOn(data, t.currency, t.date);
-      const fee = t.fee ? t.fee * (t.feeCurrency ? fxOn(data, t.feeCurrency, t.date) : fx) : 0;
-      const gross = q * t.price * fx;
+      const fx = tradeFx(data, t);
+      const fee = t.fee ? t.fee * (!t.feeCurrency || t.feeCurrency === t.currency ? fx : fxOn(data, t.feeCurrency, t.date)) : 0;
+      // a sell of more than was bought (a spin-off) still brings all its money
+      const gross = t.quantity * t.price * fx;
       return { date: t.date, amount: t.side === 'buy' ? -(gross + fee) : gross - fee };
     })
     .filter((f) => Number.isFinite(f.amount));
@@ -324,7 +321,7 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
       const h = held.get(key) ?? { symbol: t.symbol, currency: t.currency, qty: 0, cost: 0 };
       if (t.side === 'buy') {
         h.qty += t.quantity;
-        const c = t.quantity * t.price * fxOn(data, t.currency, t.date);
+        const c = t.quantity * t.price * tradeFx(data, t);
         if (Number.isFinite(c)) h.cost += c;
       } else {
         const q = Math.min(t.quantity, h.qty);

@@ -27,7 +27,7 @@ export const Route = createFileRoute('/portfolio')({
   component: PortfolioPage,
 });
 
-/** "Importovat z Yahoo": a button that opens the file picker and uploads the chosen CSV. */
+/** "Importovat obchody": opens the file picker and uploads a Fio e-Broker export or a Yahoo portfolio CSV. */
 function ImportButton({ variant = 'default' }: { variant?: 'default' | 'ghost' }) {
   const input = useRef<HTMLInputElement>(null);
   const imp = useImportPortfolio();
@@ -45,7 +45,7 @@ function ImportButton({ variant = 'default' }: { variant?: 'default' | 'ghost' }
         }}
       />
       <Button size="sm" variant={variant} disabled={imp.isPending} onClick={() => input.current?.click()}>
-        <Upload /> {imp.isPending ? 'Importuji…' : 'Importovat z Yahoo'}
+        <Upload /> {imp.isPending ? 'Importuji…' : 'Importovat obchody'}
       </Button>
     </>
   );
@@ -104,7 +104,7 @@ function PortfolioPage() {
       />
       {data.trades.length === 0 ? (
         <Empty title="Zatím žádné obchody">
-          Nahraj export portfolia z Yahoo Finance (CSV).
+          Nahraj export obchodů z Fio e-Brokeru (nebo portfolio z Yahoo Finance) jako CSV.
           <div className="mt-3">
             <ImportButton />
           </div>

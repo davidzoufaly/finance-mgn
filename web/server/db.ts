@@ -188,6 +188,24 @@ function createTables() {
 
 migrate();
 createTables();
+// portfolio additions after the first release: the broker's own exchange rate per trade, stock splits,
+// and one row per T212 fill even when two syncs overlap
+if (
+  !(db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Row[]).some(
+    (c) => c.name === 'fx_czk',
+  )
+)
+  db.exec('ALTER TABLE trades ADD COLUMN fx_czk REAL');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS price_splits (
+    symbol TEXT NOT NULL,
+    date TEXT NOT NULL,
+    ratio REAL NOT NULL,
+    PRIMARY KEY (symbol, date)
+  );
+  CREATE TABLE IF NOT EXISTS price_splits_checked (symbol TEXT PRIMARY KEY);
+  CREATE UNIQUE INDEX IF NOT EXISTS trades_external ON trades(source, external_key) WHERE external_key IS NOT NULL;
+`);
 db.exec('PRAGMA foreign_keys = ON;');
 
 const toCategory = (r: Row): Category => ({
@@ -235,7 +253,9 @@ export const listCategories = (year: number): Category[] =>
   db.prepare('SELECT * FROM categories WHERE year = ? ORDER BY kind, sort, id').all(year).map(toCategory);
 
 export const categoryYears = (): number[] =>
-  (db.prepare('SELECT DISTINCT year FROM categories ORDER BY year').all() as Row[]).map((r) => Number(r.year));
+  (db.prepare('SELECT DISTINCT year FROM categories ORDER BY year').all() as Row[]).map((r) =>
+    Number(r.year),
+  );
 
 export const hasCategory = (year: number, id: string): boolean =>
   !!db.prepare('SELECT 1 FROM categories WHERE year = ? AND id = ?').get(year, id);
@@ -253,7 +273,9 @@ export const deleteCategory = (year: number, id: string) => {
   const used = db
     .prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id = ? AND date >= ? AND date <= ?')
     .get(id, `${year}-01-01`, `${year}-12-31`) as Row;
-  const children = db.prepare('SELECT COUNT(*) AS n FROM categories WHERE year = ? AND parent_id = ?').get(year, id) as Row;
+  const children = db
+    .prepare('SELECT COUNT(*) AS n FROM categories WHERE year = ? AND parent_id = ?')
+    .get(year, id) as Row;
   if (Number(used.n) > 0 || Number(children.n) > 0) {
     throw new Error('Kategorie se používá (transakce nebo podkategorie).');
   }
@@ -302,7 +324,7 @@ export const copyPlans = (from: number, to: number) =>
 // ---------- transactions ----------
 export const listTransactions = (year: number): Transaction[] =>
   db
-    .prepare("SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC")
+    .prepare('SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC')
     .all(`${year}-01-01`, `${year}-12-31`)
     .map(toTransaction);
 

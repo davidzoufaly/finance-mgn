@@ -8,12 +8,15 @@ export interface ChartData {
   previousClose: number;
   /** ascending [YYYY-MM-DD, close] */
   closes: [string, number][];
+  /** stock splits, oldest first: [YYYY-MM-DD, new shares per old share] */
+  splits: [string, number][];
 }
 
 interface ChartJson {
   chart?: {
     result?: {
       meta?: Record<string, unknown>;
+      events?: { splits?: Record<string, { date?: number; numerator?: number; denominator?: number }> };
       timestamp?: number[];
       indicators?: { quote?: { close?: (number | null)[] }[] };
     }[] | null;
@@ -21,6 +24,17 @@ interface ChartJson {
 }
 
 const dayIn = (unix: number, timeZone: string) => new Intl.DateTimeFormat('sv-SE', { timeZone }).format(new Date(unix * 1000));
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+/**
+ * A real share split is a small whole-number ratio (2:1, 3:2, 1:10). Yahoo also lists spin-off price
+ * adjustments as "splits" (IBM/Kyndryl 1046:1000, PFE/Viatris 1054:1000); those change no share count.
+ */
+const cleanRatio = (num: number, den: number) => {
+  if (!(num > 0 && den > 0) || !Number.isInteger(num) || !Number.isInteger(den)) return false;
+  const g = gcd(num, den);
+  return num / g <= 50 && den / g <= 50;
+};
 
 /**
  * Reads a chart response. Bars are dated by the exchange's own day (its time zone, so summer time is
@@ -50,6 +64,10 @@ export function parseChart(json: unknown): ChartData | null {
     price: meta.regularMarketPrice / div,
     previousClose: before ? before[1] : fallback,
     closes,
+    splits: Object.values(r.events?.splits ?? {})
+      .filter((x) => typeof x.date === 'number' && cleanRatio(Number(x.numerator), Number(x.denominator)))
+      .map((x): [string, number] => [dayIn(x.date!, timeZone), Number(x.numerator) / Number(x.denominator)])
+      .toSorted((a, b) => a[0].localeCompare(b[0])),
   };
 }
 

@@ -149,7 +149,7 @@ describe('buildPositions', () => {
     expect(out.closed[0]!.realizedCzk).toBe(10 * 300 * 25 - 20_000);
   });
 
-  it('selling more than held sells what is held and warns', () => {
+  it('selling more than held counts the rest as free shares (a spin-off) and warns', () => {
     const out = buildPositions(
       data([buys[0]!, trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 30, price: 300 })]),
       TODAY,
@@ -157,9 +157,9 @@ describe('buildPositions', () => {
     );
     const p = out.closed[0]!;
     expect(p.quantity).toBe(0);
-    expect(out.warnings).toEqual(['AAA: prodej víc kusů, než je drženo']);
+    expect(out.warnings).toEqual(['AAA: prodáno víc kusů, než bylo koupeno — zbytek počítám s nulovou cenou (např. spin-off)']);
     expect(Number.isNaN(p.realizedCzk)).toBe(false);
-    expect(p.realizedCzk).toBe(10 * 300 * 25 - 20_000);
+    expect(p.realizedCzk).toBe(30 * 300 * 25 - 20_000);
   });
 
   it('a symbol with no price: listed by cost, no value or gain', () => {
@@ -378,14 +378,14 @@ describe('tradeMarks', () => {
 });
 
 describe('cashFlows with an oversell', () => {
-  it('a sell of more than is held brings only what was held, like the positions', () => {
+  it('a sell of more than is held brings all its money (free shares, like a spin-off)', () => {
     const d = data([
       trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 5, price: 100 }),
       trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 10, price: 100 }),
     ]);
     expect(cashFlows(d, TODAY)).toEqual([
       { date: '2026-08-03', amount: -12_500 },
-      { date: '2026-09-01', amount: 12_500 },
+      { date: '2026-09-01', amount: 25_000 },
     ]);
   });
 });
@@ -403,5 +403,17 @@ describe('fractional shares', () => {
     );
     expect(out.open).toEqual([]);
     expect(out.closed).toHaveLength(1);
+  });
+});
+
+describe('the broker’s own exchange rate', () => {
+  it('a trade with fxCzk uses it for its Kč amount, cost, fee and cash flow', () => {
+    const t = trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 10, price: 100, fee: 8, feeCurrency: 'USD', fxCzk: 26 });
+    const d = data([t]);
+    const p = buildPositions(d, TODAY, TODAY).open[0]!;
+    expect(p.cost).toBe(26_000);
+    expect(p.trades[0]!.amountCzk).toBe(26_000);
+    expect(p.fees).toBe(208);
+    expect(cashFlows(d, TODAY)).toEqual([{ date: '2026-08-03', amount: -26_208 }]);
   });
 });

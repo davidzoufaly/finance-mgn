@@ -1,5 +1,7 @@
 import type { ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
 import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
+import { isFioCsv, parseFioCsv } from '../src/lib/fioCsv.ts';
+import { adjustForSplits } from '../src/lib/splits.ts';
 import { applyMapping } from '../src/lib/t212.ts';
 import { csvToTrades } from '../src/lib/yahooCsv.ts';
 import { db, tx } from './db.ts';
@@ -25,6 +27,7 @@ const toTrade = (r: Row): Trade => ({
   fee: Number(r.fee),
   feeCurrency: String(r.fee_currency),
   feeEstimated: Number(r.fee_estimated) === 1,
+  ...(typeof r.fx_czk === 'number' && r.fx_czk > 0 ? { fxCzk: r.fx_czk } : {}),
 });
 
 export const listTrades = (): Trade[] =>
@@ -40,13 +43,16 @@ const mappedTrades = () =>
     })),
   );
 
-/** The CSV is the source of truth for Fio: an import replaces every CSV trade, in one transaction. */
+/**
+ * A file import is the source of truth for Fio: it replaces every Fio trade (from either the Yahoo or the
+ * Fio export), in one transaction.
+ */
 export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
   tx(() => {
-    db.prepare("DELETE FROM trades WHERE source = 'yahoo-csv'").run();
+    db.prepare("DELETE FROM trades WHERE broker = 'fio'").run();
     const ins = db.prepare(
-      `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, fx_czk)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const t of rows)
       ins.run(
@@ -61,6 +67,7 @@ export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
         t.fee,
         t.feeCurrency,
         t.feeEstimated ? 1 : 0,
+        t.fxCzk ?? null,
       );
   });
 
@@ -133,6 +140,13 @@ const store = (symbol: string, d: NonNullable<ReturnType<typeof parseChart>>, re
       'INSERT INTO price_history (symbol, date, close) VALUES (?, ?, ?) ON CONFLICT(symbol, date) DO UPDATE SET close = excluded.close',
     );
     for (const [date, close] of d.closes) up.run(symbol, date, close);
+    // splits: a full fetch knows them all, an incremental one only the recent ones
+    if (replace) db.prepare('DELETE FROM price_splits WHERE symbol = ?').run(symbol);
+    const sp = db.prepare(
+      'INSERT INTO price_splits (symbol, date, ratio) VALUES (?, ?, ?) ON CONFLICT(symbol, date) DO UPDATE SET ratio = excluded.ratio',
+    );
+    for (const [date, ratio] of d.splits) sp.run(symbol, date, ratio);
+    if (replace) db.prepare('INSERT OR IGNORE INTO price_splits_checked (symbol) VALUES (?)').run(symbol);
     db.prepare(
       `INSERT INTO quotes (symbol, price, previous_close, currency, price_divisor, fetched_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(symbol) DO UPDATE SET price = excluded.price, previous_close = excluded.previous_close,
@@ -157,14 +171,18 @@ const historyMoved = (symbol: string, closes: [string, number][]) => {
 };
 
 /** `range=max` quietly returns monthly bars; an explicit window from 1970 keeps them daily. */
-const FULL = () => `period1=0&period2=${Math.floor(Date.now() / 1000)}`;
+const FULL = () => `period1=0&period2=${Math.floor(Date.now() / 1000)}&events=split`;
+
+const splitsChecked = (symbol: string) =>
+  !!db.prepare('SELECT 1 FROM price_splits_checked WHERE symbol = ?').get(symbol);
 
 const refreshOne = async (symbol: string): Promise<'ok' | 'unknown' | 'failed'> => {
-  const last = lastClose(symbol);
+  // a symbol whose splits were never read gets one full fetch (history from before splits were stored)
+  const last = splitsChecked(symbol) ? lastClose(symbol) : undefined;
   const from = last ? Math.floor((Date.parse(`${last}T00:00:00Z`) - 7 * 86_400_000) / 1000) : 0;
   const r = await fetchChart(
     symbol,
-    last ? `period1=${from}&period2=${Math.floor(Date.now() / 1000)}` : FULL(),
+    last ? `period1=${from}&period2=${Math.floor(Date.now() / 1000)}&events=split` : FULL(),
   );
   if (r.kind !== 'ok') return r.kind;
   const d = parseChart(r.json);
@@ -176,8 +194,18 @@ const refreshOne = async (symbol: string): Promise<'ok' | 'unknown' | 'failed'> 
     store(symbol, full, true);
     return 'ok';
   }
-  store(symbol, d, false);
+  store(symbol, d, !last);
   return 'ok';
+};
+
+/** Stock splits per symbol, oldest first. */
+const allSplits = () => {
+  const out: Record<string, [string, number][]> = {};
+  for (const r of db
+    .prepare('SELECT symbol, date, ratio FROM price_splits ORDER BY symbol, date')
+    .all() as Row[])
+    (out[String(r.symbol)] ??= []).push([String(r.date), Number(r.ratio)]);
+  return out;
 };
 
 /** Fetches stale symbols (or all with `force`) from Yahoo; a failed fetch keeps the cache. */
@@ -249,7 +277,8 @@ export function portfolioData(): PortfolioData {
   const state = fetchState();
   const now = Date.now();
   return {
-    trades: mappedTrades().trades,
+    // raw trades (Fio export, T212) in today's shares
+    trades: adjustForSplits(mappedTrades().trades, allSplits()),
     quotes,
     history,
     skipSymbols: getPortfolioSettings().skipSymbols,
@@ -261,6 +290,7 @@ export function portfolioData(): PortfolioData {
 // ---------- import ----------
 export async function importCsv(text: string): Promise<ImportSummary> {
   const skip = getPortfolioSettings().skipSymbols;
+  if (isFioCsv(text)) return importFio(text, skip);
   // check the file before asking Yahoo anything (throws on a wrong file; nothing is stored then)
   const symbols = [...new Set(csvToTrades(text, {}, skip).trades.map((t) => t.symbol))];
   // learn each symbol's currency (and pence) from Yahoo; symbols it can't reach fall back to the suffix
@@ -272,4 +302,21 @@ export async function importCsv(text: string): Promise<ImportSummary> {
   replaceCsvTrades(trades);
   const traded = (s: string) => trades.some((t) => t.symbol === s);
   return { ...summary, unknown: unknown.filter(traded), failed: failed.filter(traded) };
+}
+
+/** The Fio e-Broker export: exact prices, fees and exchange rates; replaces every Fio trade. */
+async function importFio(text: string, skip: string[]): Promise<ImportSummary> {
+  const all = parseFioCsv(text);
+  const trades = all.filter((t) => !skip.includes(t.symbol));
+  if (trades.length === 0) throw new Error('V souboru nejsou žádné obchody.');
+  const symbols = [...new Set(trades.map((t) => t.symbol))];
+  const { unknown, failed } = await refresh(symbols);
+  replaceCsvTrades(trades);
+  return {
+    imported: trades.length,
+    watchlist: 0,
+    skipped: [...new Set(all.filter((t) => skip.includes(t.symbol)).map((t) => t.symbol))],
+    unknown,
+    failed,
+  };
 }

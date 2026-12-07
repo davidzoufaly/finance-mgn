@@ -155,7 +155,7 @@ export interface Mortgage {
 
 // ---------- portfolio ----------
 export type Broker = 'fio' | 't212';
-export type TradeSource = 'yahoo-csv' | 't212';
+export type TradeSource = 'yahoo-csv' | 'fio-csv' | 't212';
 
 export interface Trade {
   id: number;
@@ -174,6 +174,8 @@ export interface Trade {
   feeCurrency: string;
   /** the fee is our estimate from the broker's price list, not a real number */
   feeEstimated: boolean;
+  /** Kč per unit of `currency` the broker actually converted at for this trade (Fio export); else the day's rate */
+  fxCzk?: number;
 }
 
 export interface Quote {

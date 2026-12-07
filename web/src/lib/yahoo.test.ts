@@ -34,6 +34,7 @@ describe('parseChart', () => {
       price: 167.74,
       previousClose: 167,
       closes: [['2026-12-03', 167]],
+      splits: [],
     });
   });
 
@@ -115,5 +116,41 @@ describe('needsFetch', () => {
   });
   it('a stale quote with a recent failed attempt still waits', () => {
     expect(needsFetch({ fetchedAt: ago(60), attemptAt: ago(3), attempt: 'failed' }, now)).toBe(false);
+  });
+});
+
+describe('parseChart splits', () => {
+  it('reads split events as dated ratios, oldest first', () => {
+    const json = chart({ currency: 'USD', symbol: 'NVDA', regularMarketPrice: 1, exchangeTimezoneName: 'America/New_York' }, [D1], [1]) as {
+      chart: { result: { events?: unknown }[] };
+    };
+    json.chart.result[0]!.events = {
+      splits: {
+        '1718026200': { date: 1718026200, numerator: 10, denominator: 1, splitRatio: '10:1' },
+        '1626787800': { date: 1626787800, numerator: 4, denominator: 1, splitRatio: '4:1' },
+      },
+    };
+    expect(parseChart(json)?.splits).toEqual([
+      ['2021-07-20', 4],
+      ['2024-06-10', 10],
+    ]);
+  });
+  it('no events: no splits', () => {
+    expect(parseChart(chart({ currency: 'USD', symbol: 'X', regularMarketPrice: 1 }, [D1], [1]))?.splits).toEqual([]);
+  });
+});
+
+describe('parseChart spin-off adjustments', () => {
+  it('ignores a "split" that is not a clean share ratio (IBM / Kyndryl 1046:1000)', () => {
+    const json = chart({ currency: 'USD', symbol: 'IBM', regularMarketPrice: 1, exchangeTimezoneName: 'America/New_York' }, [D1], [1]) as {
+      chart: { result: { events?: unknown }[] };
+    };
+    json.chart.result[0]!.events = {
+      splits: {
+        '1636003800': { date: 1636003800, numerator: 1046, denominator: 1000 },
+        '1189517400': { date: 1189517400, numerator: 3, denominator: 2 },
+      },
+    };
+    expect(parseChart(json)?.splits).toEqual([['2007-09-11', 1.5]]);
   });
 });
