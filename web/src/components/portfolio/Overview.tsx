@@ -20,7 +20,7 @@ import {
   valueSeries,
 } from '@/lib/portfolio';
 import { reconcile } from '@/lib/t212';
-import { SmallKpis, Tile } from '../widgets';
+import { Hero, SmallKpis, Tile } from '../widgets';
 import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
 import { T212Panel } from './T212Panel';
@@ -282,17 +282,14 @@ export function Overview({
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
-        <Tile
-          label="Hodnota"
-          value={fczk(t.value)}
-          sub={
-            <>
-              {/* the whole portfolio in dollars, at the day's USD rate */}
-              {Number.isFinite(usdRate) && <span className="block truncate">{fmoney(t.value / usdRate, 'USD', 0)}</span>}
-            </>
-          }
-        />
+      {/* the whole portfolio, big and centred like Přehled's net worth */}
+      <Hero label={closed ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}` : 'Hodnota portfolia'} value={fczk(t.value)}>
+        {Number.isFinite(usdRate) && (
+          <p className="text-[13px] text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
+        )}
+      </Hero>
+
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
           label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
           value={signed(fczk(t.unrealized), t.unrealized)}

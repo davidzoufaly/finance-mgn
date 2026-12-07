@@ -5,7 +5,7 @@ import { ACTUAL, PLAN, planTrack } from '../lib/planTrack';
 import { Section } from '../components/shell/Section';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
-import { type Kpi, KpiStrip, ratioTone, type Tone } from '../components/widgets';
+import { type Kpi, KpiStrip, ratioTone, type Tone, Hero } from '../components/widgets';
 import { useFinance } from '../lib/api';
 import { type CategoryPick, closedMonths, type FlowKpis, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
 import { fczk, fk, fpct, signed, fdate } from '../lib/format';
@@ -193,19 +193,22 @@ function OverviewPage() {
       <PageHeader title="Přehled" />
 
       {/* hero: net worth and its growth vs. the growth goal */}
-      <section aria-label="Čisté jmění" className="mb-6 text-center">
-        <p className="text-[13px] text-muted-foreground">
-          Čisté jmění
-          {netWorthDate && <span className="tabular-nums"> k {fdate(netWorthDate)}</span>}
-        </p>
-        <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{czk(o.netWorth.netWorth)}</p>
+      <Hero
+        label={
+          <>
+            Čisté jmění
+            {netWorthDate && <span className="tabular-nums"> k {fdate(netWorthDate)}</span>}
+          </>
+        }
+        value={czk(o.netWorth.netWorth)}
+      >
         <p className={cn('text-[13px] tabular-nums', toneClass[growthTone])}>
           {Number.isFinite(g.ytd) ? `YTD ${signed(czk(g.ytd), g.ytd)}` : 'YTD —'}
           {' · '}
           {fpct(g.ytdVsPlanYtd)} plánu YTD
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">cíl {czk(g.plan)}</p>
-      </section>
+      </Hero>
 
       {/* key cards */}
       <div className="mb-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">

@@ -143,6 +143,20 @@ export function SmallKpis({ cells }: { cells: (Kpi | null)[] }) {
   );
 }
 
+/**
+ * The page's headline number, centred and big (Přehled's net worth, Majetek's total, Portfolio's value):
+ * a small label above, the number, then optional lines under it (`children`).
+ */
+export function Hero({ label, value, children }: { label: ReactNode; value: ReactNode; children?: ReactNode }) {
+  return (
+    <section className="mb-6 text-center">
+      <p className="text-[13px] text-muted-foreground">{label}</p>
+      <p className="my-1 text-[46px] leading-tight font-bold tracking-[-0.04em] tabular-nums">{value}</p>
+      {children}
+    </section>
+  );
+}
+
 /** A large key-number card (same look as the overview's key cards). */
 export function Tile({
   label,
