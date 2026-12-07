@@ -149,7 +149,7 @@ const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
 /**
  * A ring of shares (e.g. the portfolio by currency, by Kč value), in the chart palette's order, with each
- * big enough slice's % written on it.
+ * slice's % written just outside it (slices under 2 % stay unlabelled).
  */
 function CurrencyRing({ parts }: { parts: number[] }) {
   const total = parts.reduce((a, p) => a + Math.max(0, p), 0);
@@ -162,7 +162,8 @@ function CurrencyRing({ parts }: { parts: number[] }) {
   const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, l) => a + l, 0));
   const mid = (i: number) => ((starts[i]! + lens[i]! / 2) / c) * 2 * Math.PI;
   return (
-    <svg viewBox="0 0 64 64" className="size-28 shrink-0" aria-hidden>
+    // a margin around the ring for the labels
+    <svg viewBox="-18 -8 100 80" className="h-32 w-40 shrink-0 overflow-visible" aria-hidden>
       <g transform="rotate(-90 32 32)">
         {lens.map((len, i) => (
           <circle
@@ -179,23 +180,29 @@ function CurrencyRing({ parts }: { parts: number[] }) {
           />
         ))}
       </g>
-      {shares.map((f, i) =>
-        f >= 0.06 ? (
+      {shares.map((f, i) => {
+        if (f < 0.02) return null;
+        // just outside the ring, anchored away from it on the left / right side
+        const out = r + 7 + 3.5;
+        const x = 32 + out * Math.sin(mid(i));
+        const y = 32 - out * Math.cos(mid(i));
+        const side = Math.sin(mid(i));
+        return (
           <text
             // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
             key={i}
-            x={32 + r * Math.sin(mid(i))}
-            y={32 - r * Math.cos(mid(i))}
-            textAnchor="middle"
+            x={x}
+            y={y}
+            textAnchor={side > 0.3 ? 'start' : side < -0.3 ? 'end' : 'middle'}
             dominantBaseline="central"
-            fill="#fff"
-            fontSize="6.5"
+            fill="var(--color-foreground)"
+            fontSize="8.5"
             fontWeight="600"
           >
             {Math.round(f * 100)} %
           </text>
-        ) : null,
-      )}
+        );
+      })}
     </svg>
   );
 }
