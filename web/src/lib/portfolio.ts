@@ -271,7 +271,7 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }, inc
     dayGain,
     dayPct: pricedValue - dayGain ? dayGain / (pricedValue - dayGain) : 0,
     byCurrency: [...byCcy]
-      .toSorted(([a, x], [b, y]) => (a === 'CZK' ? -1 : b === 'CZK' ? 1 : y.czk - x.czk))
+      .toSorted(([, x], [, y]) => y.czk - x.czk)
       .map(([currency, v]) => ({ currency, value: v.value, czk: v.czk })),
   };
 }

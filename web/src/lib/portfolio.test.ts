@@ -215,15 +215,15 @@ describe('portfolioTotals', () => {
     expect(t.dayPct).toBeCloseTo(3750 / (15 * 310 * 25 - 3750), 10);
   });
 
-  it('holdings by currency, in their own units, Kč first', () => {
+  it('holdings by currency, in their own units, biggest (in Kč) first', () => {
     const out = buildPositions(
       data([...buys, sell, trade({ symbol: 'BBB.PR', date: '2026-08-03', side: 'buy', quantity: 3, price: 100 })]),
       TODAY,
       TODAY,
     );
     expect(portfolioTotals(out).byCurrency).toEqual([
-      { currency: 'CZK', value: 360, czk: 360 },
       { currency: 'USD', value: 15 * 310, czk: 15 * 310 * 25 },
+      { currency: 'CZK', value: 360, czk: 360 },
     ]);
   });
 });
