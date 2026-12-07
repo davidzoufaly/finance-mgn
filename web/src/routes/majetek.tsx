@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { Fragment, useMemo, useState } from 'react';
 import type { Snapshot, SnapshotItem } from '../../shared/types.ts';
 import { ChartBox, Lines, type SeriesRow } from '../components/charts';
@@ -128,13 +128,18 @@ function AddRow({ onClick }: { onClick: () => void }) {
   );
 }
 
-export const Route = createFileRoute('/majetek')({ component: AssetsPage });
+export const Route = createFileRoute('/majetek')({
+  // the chart's period sits in the URL like Portfolio's (?range=…); YTD is the default and is left out
+  validateSearch: (s: Record<string, unknown>): { range?: Range } => ({
+    range: isRange(s.range) && s.range !== 'ytd' ? s.range : undefined,
+  }),
+  component: AssetsPage,
+});
 
 /** the chart's lines: net worth leads, the other two are fainter and can be hidden */
 const SERIES = ['Celkem', 'Aktiva', 'Likvidní'];
 const SECONDARY = ['Aktiva', 'Likvidní'];
 const HIDDEN_KEY = 'majetek-chart-hidden';
-const RANGE_KEY = 'majetek-chart-range';
 /** the chart's periods, like Portfolio's; `months` back from the latest snapshot, 0 = everything */
 const RANGES = [
   { id: 'ytd', label: 'YTD', months: 0 },
@@ -184,15 +189,11 @@ function AssetsPage() {
   const t = snapshotTotals(selected);
   const pt = snapshotTotals(prev);
 
-  // the chart's period (remembered); it starts at the last snapshot on or before the period's start
-  const [range, setRange] = useState<Range>(() => {
-    const v = localStorage.getItem(RANGE_KEY);
-    return isRange(v) ? v : 'vse';
-  });
-  const pickRange = (r: Range) => {
-    setRange(r);
-    localStorage.setItem(RANGE_KEY, r);
-  };
+  // the chart's period (in the URL); it starts at the last snapshot on or before the period's start
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: '/majetek' });
+  const range: Range = search.range ?? 'ytd';
+  const pickRange = (r: Range) => navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) });
   const inRange = useMemo(() => {
     const asc = sorted.toReversed();
     const last = asc.at(-1);
