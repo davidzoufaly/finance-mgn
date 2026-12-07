@@ -287,18 +287,18 @@ export function Overview({
         {Number.isFinite(usdRate) && (
           <p className="text-[13px] text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
         )}
+        {/* today's change (a past year: the change on its 31. 12.) */}
+        <p className="mt-0.5 text-[13px] tabular-nums">
+          <span className="text-muted-foreground">{closed ? 'Změna 31. 12.' : 'Dnes'} </span>
+          {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
+        </p>
       </Hero>
 
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
         <Tile
           label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
           value={signed(fczk(t.unrealized), t.unrealized)}
           sub={pct(t.cost ? t.unrealized / t.cost : Number.NaN)}
-        />
-        <Tile
-          label={closed ? 'Změna 31. 12.' : 'Dnes'}
-          value={signed(fczk(t.dayGain), t.dayGain)}
-          sub={pct(t.dayPct)}
         />
         <Tile
           label="Podle měny"
