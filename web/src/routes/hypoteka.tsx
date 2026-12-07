@@ -6,7 +6,7 @@ import { ChartBox, GroupedBars, Lines, type SeriesRow } from '../components/char
 import { PageHeader } from '@/components/shell/PageHeader';
 import { InlineField } from '@/components/tx/InlineField';
 import { Button } from '@/components/ui/button';
-import { EditableNumber, Empty, KpiStrip, Panel, Tile } from '../components/widgets';
+import { EditableNumber, Empty, type Kpi, Panel, Tile } from '../components/widgets';
 import { useDeleteMortgage, useFinance, useMortgage, useMortgagePayments, useSaveMortgage } from '../lib/api';
 import { MONTHS } from '../lib/calc';
 import { fczk, fdate, fpct } from '../lib/format';
@@ -45,6 +45,33 @@ const isDate = (s: string) => {
   const [y, mo, d] = s.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, mo - 1, d)).toISOString().slice(0, 10) === s;
 };
+
+const KPI_TONE = { good: 'text-green', bad: 'text-red', neutral: '' } as const;
+
+/**
+ * The small KPI row, drawn like Majetek's milestone row: label and note on the left, the value on
+ * the right; the cards share the full width whatever their count.
+ */
+function SmallKpis({ cells }: { cells: (Kpi | null)[] }) {
+  const shown = cells.filter((c): c is Kpi => c !== null);
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+      {shown.map((c) => (
+        <div key={c.label} className="flex items-baseline gap-2 rounded-[14px] bg-card px-3 py-2">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11px] text-muted-foreground">{c.label}</span>
+            <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</span>
+          </span>
+          <span
+            className={`shrink-0 text-[15px] font-semibold tabular-nums ${KPI_TONE[c.tone ?? 'neutral']}`}
+          >
+            {c.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 const STATE_DOT: Record<PaymentState, string> = {
   paid: 'bg-green',
@@ -302,7 +329,7 @@ function MortgageView({ m }: { m: Mortgage }) {
   return (
     <TooltipPrimitive.Provider delayDuration={100}>
       <div className="space-y-2.5">
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           <Tile
             label="Zbývá doplatit"
             value={fczk(s.balance)}
@@ -319,14 +346,35 @@ function MortgageView({ m }: { m: Mortgage }) {
             sub={s.next ? `úmor ${fczk(s.next.principal)} · úrok ${fczk(s.next.interest)}` : undefined}
           />
           <Tile label="Úroková sazba" value={frate(s.rate)} sub={`úroky celkem ${fczk(s.interestTotal)}`} />
-          <Tile
-            label="Konec splácení"
-            value={s.endDate ? fdate(s.endDate) : '—'}
-            sub={s.paymentsLeft > 0 ? `ještě ${monthsText(s.paymentsLeft)}` : 'hotovo'}
-          />
         </div>
 
-        <KpiStrip
+        <div className="grid gap-2.5 lg:grid-cols-2">
+          <ChartBox title="Úmor a úrok po letech · tis. Kč" legend={['Úmor', 'Úrok', 'Mimořádné']}>
+            <GroupedBars
+              rows={barRows}
+              series={['Úmor', 'Úrok', 'Mimořádné']}
+              label="Úmor a úrok po letech"
+              height={260}
+              stacked
+            />
+          </ChartBox>
+          <ChartBox title="Zůstatek úvěru · tis. Kč" legend={lineSeries}>
+            <Lines
+              rows={lineRows}
+              series={lineSeries}
+              label="Zůstatek úvěru"
+              height={260}
+              markers={
+                todayMarker
+                  ? [{ x: todayMarker.x, value: todayMarker.value, label: closed ? '31. 12.' : 'teď' }]
+                  : undefined
+              }
+              diff={hasExtras ? { label: 'Rozdíl', of: ['Zůstatek', 'Bez mimořádných'] } : undefined}
+            />
+          </ChartBox>
+        </div>
+
+        <SmallKpis
           cells={[
             {
               label: 'Splátek za sebou',
@@ -355,6 +403,11 @@ function MortgageView({ m }: { m: Mortgage }) {
                   // close to the deadline: act now
                   tone: free.days <= 14 ? 'bad' : 'neutral',
                 },
+            {
+              label: 'Konec splácení',
+              value: s.endDate ? fdate(s.endDate) : '—',
+              sub: s.paymentsLeft > 0 ? `ještě ${monthsText(s.paymentsLeft)}` : 'hotovo',
+            },
             { label: 'Zbývá zaplatit úroky', value: fczk(s.interestLeft) },
             { label: 'Mimořádně zaplaceno', value: fczk(s.extrasPaid) },
             hasExtras
@@ -369,32 +422,6 @@ function MortgageView({ m }: { m: Mortgage }) {
               : null,
           ]}
         />
-
-        <div className="grid gap-2.5 lg:grid-cols-2">
-          <ChartBox title="Úmor a úrok po letech · tis. Kč" legend={['Úmor', 'Úrok', 'Mimořádné']}>
-            <GroupedBars
-              rows={barRows}
-              series={['Úmor', 'Úrok', 'Mimořádné']}
-              label="Úmor a úrok po letech"
-              height={260}
-              stacked
-            />
-          </ChartBox>
-          <ChartBox title="Zůstatek úvěru · tis. Kč" legend={lineSeries}>
-            <Lines
-              rows={lineRows}
-              series={lineSeries}
-              label="Zůstatek úvěru"
-              height={260}
-              markers={
-                todayMarker
-                  ? [{ x: todayMarker.x, value: todayMarker.value, label: closed ? '31. 12.' : 'teď' }]
-                  : undefined
-              }
-              diff={hasExtras ? { label: 'Rozdíl', of: ['Zůstatek', 'Bez mimořádných'] } : undefined}
-            />
-          </ChartBox>
-        </div>
 
         <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
           <Panel title="Splátkový kalendář" aside="klikni na rok pro měsíce">
@@ -605,7 +632,9 @@ function MortgageView({ m }: { m: Mortgage }) {
                         {fdate(c.date)}
                         <span className="text-xs text-muted-foreground">{STATE_TEXT[c.state]}</span>
                       </span>
-                      <span className={`tabular-nums ${c.state === 'missing' || c.state === 'partial' ? 'text-red' : ''}`}>
+                      <span
+                        className={`tabular-nums ${c.state === 'missing' || c.state === 'partial' ? 'text-red' : ''}`}
+                      >
                         {c.paid ? fczk(c.paid) : '—'}
                         <span className="text-xs text-muted-foreground"> / {fczk(c.due)}</span>
                       </span>
