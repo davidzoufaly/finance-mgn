@@ -429,7 +429,6 @@ export function Overview({
           { label: 'MSCI World p.a.', value: pct(ret.msciPa) },
           { label: 'S&P 500 p.a.', value: pct(ret.sp500Pa) },
           { label: 'Zisk celkem', value: signed(fczk(t.gain), t.gain) },
-          { label: 'Od začátku', value: pct(t.gainPct) },
         ]}
       />
       <SmallKpis
