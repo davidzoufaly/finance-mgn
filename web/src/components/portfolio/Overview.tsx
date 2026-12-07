@@ -344,7 +344,7 @@ export function Overview({
           sub={`celkem ${signed(fczk(incomeTotal), incomeTotal)}`}
         />
         <Tile
-          label={`${realized < 0 ? 'Realizovaná ztráta' : 'Realizovaný zisk'} ${year}`}
+          label={`${realized < 0 ? 'Realizovaná ztráta' : 'Realizovaný zisk'} YTD`}
           value={signed(fczk(realized), realized)}
         />
         {/* how much of the gain the exchange rates made (incl. the broker's margin when converting) */}
