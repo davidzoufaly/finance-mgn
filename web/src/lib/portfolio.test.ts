@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioData, Trade } from '../../shared/types.ts';
-import { buildPositions, closeOn, fxOn, isoLocal, portfolioTotals, realizedInYear } from './portfolio';
+import {
+  buildPositions,
+  cashFlows,
+  closeOn,
+  fxOn,
+  isoLocal,
+  portfolioTotals,
+  realizedInYear,
+  returns,
+  tradeMarks,
+  valueSeries,
+  xirr,
+} from './portfolio';
 
 let nextId = 1;
 const trade = (t: Partial<Trade> & Pick<Trade, 'symbol' | 'date' | 'side' | 'quantity' | 'price'>): Trade => ({
@@ -219,5 +231,147 @@ describe('realizedInYear', () => {
     );
     expect(realizedInYear(out, 2026)).toBe(out.open[0]!.trades.find((t) => t.date === '2026-09-01')!.realizedCzk);
     expect(realizedInYear(out, 2024)).toBe(0);
+  });
+});
+
+describe('xirr', () => {
+  it('10 % in a year', () => {
+    expect(
+      xirr([
+        { date: '2020-01-01', amount: -1000 },
+        { date: '2021-01-01', amount: 1100 },
+      ]),
+    ).toBeCloseTo(0.1, 2);
+  });
+  it('no answer when nothing comes back', () => {
+    expect(xirr([{ date: '2020-01-01', amount: -1000 }])).toBeNaN();
+  });
+});
+
+/** flat world: USD 20 Kč, EUR 25 Kč, stock 100 $, both benchmarks 10 € (Mon 2. 3. 2026 … ) */
+const flat = (trades: Trade[], benchFrom: Record<string, [string, number][]> = {}): PortfolioData => ({
+  trades,
+  quotes: {},
+  history: {
+    'USDCZK=X': [['2026-03-02', 20]],
+    'EURCZK=X': [['2026-03-02', 25]],
+    AAA: [['2026-03-02', 100]],
+    'EUNL.DE': [['2026-03-02', 10]],
+    'SXR8.DE': [['2026-03-02', 10]],
+    ...benchFrom,
+  },
+  skipSymbols: [],
+});
+const buy1 = trade({ symbol: 'AAA', date: '2026-03-02', side: 'buy', quantity: 10, price: 100, fee: 7.95, feeCurrency: 'USD' });
+
+describe('cashFlows', () => {
+  it('buys cost amount plus fee, sells bring amount minus fee, in Kč', () => {
+    const d = data([
+      trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100, fee: 7.95, feeCurrency: 'USD' }),
+      trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 5, price: 300, fee: 7.95, feeCurrency: 'USD' }),
+    ]);
+    expect(cashFlows(d, TODAY)).toEqual([
+      { date: '2025-06-02', amount: -20_159 },
+      { date: '2026-09-01', amount: 37_301.25 },
+    ]);
+  });
+});
+
+describe('valueSeries', () => {
+  it('the benchmarks get the same money on the same day, fee included', () => {
+    const pts = valueSeries(flat([buy1]), '2026-03-02', '2026-03-09', 1);
+    expect(pts[0]).toMatchObject({ date: '2026-03-02', value: 20_000, invested: 20_159 });
+    expect(pts[0]!.msci).toBeCloseTo(20_159, 6);
+    expect(pts[0]!.sp500).toBeCloseTo(20_159, 6);
+  });
+
+  it('a benchmark that doubles doubles its line', () => {
+    const d = flat([buy1], {
+      'EUNL.DE': [
+        ['2026-03-02', 10],
+        ['2026-03-05', 20],
+      ],
+    });
+    const pts = valueSeries(d, '2026-03-02', '2026-03-06', 1);
+    expect(pts.at(-1)!.msci).toBeCloseTo(2 * 20_159, 6);
+    expect(pts.at(-1)!.sp500).toBeCloseTo(20_159, 6);
+  });
+
+  it('a Saturday buy is priced with Friday’s close and rate', () => {
+    const d = flat([trade({ symbol: 'AAA', date: '2026-03-07', side: 'buy', quantity: 1, price: 100 })], {
+      'EUNL.DE': [
+        ['2026-03-02', 10],
+        ['2026-03-06', 8],
+        ['2026-03-09', 16],
+      ],
+    });
+    const pts = valueSeries(d, '2026-03-07', '2026-03-09', 1);
+    // 2 000 Kč buy 2000 / (8 × 25) = 10 units; Monday close 16 → 4 000 Kč
+    expect(pts.at(-1)!.msci).toBeCloseTo(4000, 6);
+  });
+
+  it('the last point is always the end day', () => {
+    const pts = valueSeries(flat([buy1]), '2026-03-02', '2026-03-12', 7);
+    expect(pts.map((p) => p.date)).toEqual(['2026-03-02', '2026-03-09', '2026-03-12']);
+  });
+
+  it('a sell larger than the benchmark holding leaves it at 0, never below', () => {
+    const d = flat(
+      [buy1, trade({ symbol: 'AAA', date: '2026-03-03', side: 'sell', quantity: 10, price: 1000 })],
+      {
+        AAA: [
+          ['2026-03-02', 100],
+          ['2026-03-03', 1000],
+        ],
+      },
+    );
+    const last = valueSeries(d, '2026-03-02', '2026-03-04', 1).at(-1)!;
+    expect(last.msci).toBe(0);
+    expect(last.value).toBe(0);
+  });
+
+  it('a position without a price counts at cost', () => {
+    const d = flat([trade({ symbol: 'ZZZ', date: '2026-03-02', side: 'buy', quantity: 1, price: 50 })]);
+    expect(valueSeries(d, '2026-03-02', '2026-03-03', 1).at(-1)!.value).toBe(1000);
+  });
+});
+
+describe('returns', () => {
+  it('vs the market is my value minus the benchmark value', () => {
+    const d = flat([buy1], {
+      'EUNL.DE': [
+        ['2026-03-02', 10],
+        ['2026-03-05', 20],
+      ],
+    });
+    const r = returns(d, '2026-03-06', '2026-03-06');
+    expect(r.vsMsci).toBeCloseTo(20_000 - 2 * 20_159, 6);
+    expect(r.vsSp500).toBeCloseTo(20_000 - 20_159, 6);
+    expect(r.msciPa).toBeGreaterThan(0);
+  });
+});
+
+describe('tradeMarks', () => {
+  const rows = (ts: Trade[]) => buildPositions(flat(ts), '2026-12-31', '2026-12-31').open.flatMap((p) => p.trades);
+  const pts = valueSeries(flat([buy1]), '2026-03-02', '2026-03-19', 7); // 2. 3., 9. 3., 16. 3., 19. 3.
+
+  it('trades of one week share one mark at the week’s point, in tis. Kč', () => {
+    const r = rows([
+      trade({ symbol: 'AAA', date: '2026-03-04', side: 'buy', quantity: 1, price: 100 }),
+      trade({ symbol: 'AAA', date: '2026-03-06', side: 'buy', quantity: 1, price: 100 }),
+    ]);
+    const marks = tradeMarks(r, pts);
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.x).toBe('2026-03-09');
+    expect(marks[0]!.trades).toHaveLength(2);
+    expect(marks[0]!.value).toBe(pts[1]!.value / 1000);
+  });
+
+  it('trades before the first point are dropped; a trade on the end day gets the last point', () => {
+    const r = rows([
+      trade({ symbol: 'AAA', date: '2026-02-20', side: 'buy', quantity: 1, price: 100 }),
+      trade({ symbol: 'AAA', date: '2026-03-19', side: 'buy', quantity: 1, price: 100 }),
+    ]);
+    expect(tradeMarks(r, pts).map((m) => m.x)).toEqual(['2026-03-19']);
   });
 });

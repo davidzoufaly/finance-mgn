@@ -208,3 +208,178 @@ export const realizedInYear = (p: { open: Position[]; closed: Position[] }, year
       x.trades.filter((t) => t.side === 'sell' && t.date.startsWith(`${year}-`)).map((t) => t.realizedCzk),
     ),
   );
+
+// ---------- money flows, value over time, benchmarks ----------
+
+export interface Flow {
+  date: string;
+  amount: number;
+}
+
+/** Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+). */
+export function cashFlows(data: PortfolioData, asOf: string): Flow[] {
+  return data.trades
+    .filter((t) => t.date <= asOf)
+    .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .map((t) => {
+      const fx = fxOn(data, t.currency, t.date);
+      const fee = t.fee ? t.fee * (t.feeCurrency ? fxOn(data, t.feeCurrency, t.date) : fx) : 0;
+      const gross = t.quantity * t.price * fx;
+      return { date: t.date, amount: t.side === 'buy' ? -(gross + fee) : gross - fee };
+    })
+    .filter((f) => Number.isFinite(f.amount));
+}
+
+const DAY = 86_400_000;
+const yearsBetween = (a: string, b: string) => (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY / 365;
+
+/** Money-weighted yearly return of dated flows; NaN when the flows don't change sign. */
+export function xirr(flows: Flow[]): number {
+  const fs = flows.filter((f) => f.amount !== 0);
+  if (!fs.some((f) => f.amount > 0) || !fs.some((f) => f.amount < 0)) return Number.NaN;
+  const t0 = fs.reduce((m, f) => (f.date < m ? f.date : m), fs[0]!.date);
+  const ts = fs.map((f) => yearsBetween(t0, f.date));
+  const npv = (r: number) => fs.reduce((a, f, i) => a + f.amount / (1 + r) ** ts[i]!, 0);
+  const dnpv = (r: number) => fs.reduce((a, f, i) => a - (ts[i]! * f.amount) / (1 + r) ** (ts[i]! + 1), 0);
+  let r = 0.1;
+  for (let i = 0; i < 50; i++) {
+    const d = dnpv(r);
+    if (!d) break;
+    const next = r - npv(r) / d;
+    if (!Number.isFinite(next) || next <= -0.99) break;
+    if (Math.abs(next - r) < 1e-10) return next;
+    r = next;
+  }
+  // bisection fallback
+  let lo = -0.99;
+  let hi = 10;
+  if (npv(lo) * npv(hi) > 0) return Number.NaN;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    if (npv(lo) * npv(mid) <= 0) hi = mid;
+    else lo = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+export const MSCI = 'EUNL.DE';
+export const SP500 = 'SXR8.DE';
+
+export interface ValuePoint {
+  date: string;
+  /** Kč */
+  value: number;
+  msci: number;
+  sp500: number;
+  /** net Kč put in so far */
+  invested: number;
+}
+
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+
+/** A benchmark's close on `date`; before its history starts, its first close. */
+const benchClose = (data: PortfolioData, symbol: string, date: string) => {
+  const s = data.history[symbol];
+  return closeOn(s, date) ?? s?.[0]?.[1];
+};
+
+/**
+ * The portfolio's Kč value every `stepDays` from `from` to `to` (always ending on `to`), next to two
+ * "same money, same days" benchmarks: every Kč that went into a trade buys the benchmark that day, every
+ * Kč that came out sells it (never below zero). Positions without a price count at cost.
+ */
+export function valueSeries(data: PortfolioData, from: string, to: string, stepDays: 1 | 7): ValuePoint[] {
+  const trades = data.trades.filter((t) => t.date <= to).toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const flows = cashFlows(data, to);
+  const held = new Map<string, { symbol: string; currency: string; qty: number; cost: number }>();
+  const units = { [MSCI]: 0, [SP500]: 0 } as Record<string, number>;
+  let invested = 0;
+  let ti = 0;
+  let fi = 0;
+  const out: ValuePoint[] = [];
+  const dates: string[] = [];
+  for (let d = from; d < to; d = addDays(d, stepDays)) dates.push(d);
+  dates.push(to);
+  for (const date of dates) {
+    for (; ti < trades.length && trades[ti]!.date <= date; ti++) {
+      const t = trades[ti]!;
+      const key = `${t.symbol}|${t.broker}`;
+      const h = held.get(key) ?? { symbol: t.symbol, currency: t.currency, qty: 0, cost: 0 };
+      if (t.side === 'buy') {
+        h.qty += t.quantity;
+        const c = t.quantity * t.price * fxOn(data, t.currency, t.date);
+        if (Number.isFinite(c)) h.cost += c;
+      } else {
+        const q = Math.min(t.quantity, h.qty);
+        if (h.qty > 0) h.cost -= h.cost * (q / h.qty);
+        h.qty -= q;
+      }
+      held.set(key, h);
+    }
+    for (; fi < flows.length && flows[fi]!.date <= date; fi++) {
+      const f = flows[fi]!;
+      invested -= f.amount;
+      const eur = fxOn(data, 'EUR', f.date);
+      for (const b of [MSCI, SP500]) {
+        const px = (benchClose(data, b, f.date) ?? Number.NaN) * eur;
+        if (!Number.isFinite(px) || px <= 0) continue;
+        units[b] = Math.max(0, units[b]! - f.amount / px);
+      }
+    }
+    let value = 0;
+    for (const h of held.values()) {
+      if (h.qty <= 0) continue;
+      const v = h.qty * (closeOn(data.history[h.symbol], date) ?? Number.NaN) * fxOn(data, h.currency, date);
+      value += Number.isFinite(v) ? v : h.cost;
+    }
+    const eurNow = fxOn(data, 'EUR', date);
+    const bench = (b: string) => {
+      const v = units[b]! * (benchClose(data, b, date) ?? 0) * eurNow;
+      return Number.isFinite(v) ? v : 0;
+    };
+    out.push({ date, value, msci: bench(MSCI), sp500: bench(SP500), invested });
+  }
+  return out;
+}
+
+/**
+ * Yearly returns (money-weighted) of the portfolio and of the two benchmarks fed the same flows, and
+ * how far ahead of each benchmark the portfolio is on `asOf`, in Kč.
+ */
+export function returns(data: PortfolioData, asOf: string, today: string) {
+  const flows = cashFlows(data, asOf);
+  const first = flows[0]?.date ?? asOf;
+  const end = valueSeries(data, first, asOf, 7).at(-1);
+  const pos = buildPositions(data, asOf, today);
+  // the live value (quotes) when looking at today; unpriced positions at cost
+  const value = [...pos.open].reduce((a, p) => a + (p.value ?? (Number.isFinite(p.cost) ? p.cost : 0)), 0);
+  const withEnd = (v: number) => (v > 0 ? [...flows, { date: asOf, amount: v }] : flows);
+  return {
+    pa: xirr(withEnd(value)),
+    msciPa: xirr(withEnd(end?.msci ?? 0)),
+    sp500Pa: xirr(withEnd(end?.sp500 ?? 0)),
+    vsMsci: value - (end?.msci ?? 0),
+    vsSp500: value - (end?.sp500 ?? 0),
+  };
+}
+
+export interface TradeMark {
+  date: string;
+  trades: TradeRow[];
+}
+
+/** Trades grouped by the chart point they fall into; `value` in tis. Kč, like the chart. */
+export function tradeMarks(trades: TradeRow[], points: ValuePoint[]): (TradeMark & { x: string; value: number })[] {
+  const first = points[0]?.date;
+  const last = points.at(-1)?.date;
+  if (!first || !last) return [];
+  const marks = new Map<string, TradeMark & { x: string; value: number }>();
+  for (const t of trades.toSorted((a, b) => a.date.localeCompare(b.date))) {
+    if (t.date < first || t.date > last) continue;
+    const p = points.find((x) => x.date >= t.date)!;
+    const m = marks.get(p.date) ?? { date: p.date, x: p.date, value: p.value / 1000, trades: [] };
+    m.trades.push(t);
+    marks.set(p.date, m);
+  }
+  return [...marks.values()];
+}
