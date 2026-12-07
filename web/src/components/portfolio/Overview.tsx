@@ -307,9 +307,10 @@ export function Overview({
           value={signed(fczk(t.unrealized), t.unrealized)}
           sub={
             <>
-              <span className="block truncate">{pct(t.cost ? t.unrealized / t.cost : Number.NaN)}</span>
-              {/* what the gain above is measured from */}
-              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
+              {/* the gain against what the held positions cost */}
+              <span className="block truncate">
+                {pct(t.cost ? t.unrealized / t.cost : Number.NaN)} z nákupní ceny {fczk(t.cost)}
+              </span>
               {/* own money in: purchases − sales − dividends that came back; the value minus it is the total gain */}
               <span className="mt-2 block truncate">Vloženo {fczk(money.net)}</span>
               <span className="block truncate">Nákupy {fczk(money.buys)}</span>
