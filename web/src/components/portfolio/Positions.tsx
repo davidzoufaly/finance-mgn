@@ -165,6 +165,15 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                       <td className="num py-1.5">
                         <Money czk={p.gain} ccy={p.gainCcy} currency={p.currency} sign tone />
                         <Pct value={p.gainPct} />
+                        {p.currency !== 'CZK' && p.stockGain !== undefined && p.fxGain !== undefined && (
+                          <span
+                            className="block text-[11px] whitespace-nowrap text-muted-foreground"
+                            title="Zisk = akcie + měna"
+                          >
+                            akcie {signed(fczk(p.stockGain), p.stockGain)} · měna{' '}
+                            {signed(fczk(p.fxGain), p.fxGain)}
+                          </span>
+                        )}
                       </td>
                       <td className="num py-1.5">
                         <Money czk={p.cost} ccy={p.costCcy} currency={p.currency} />

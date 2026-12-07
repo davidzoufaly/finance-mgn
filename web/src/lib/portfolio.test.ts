@@ -487,3 +487,57 @@ describe('same-day order', () => {
     expect(out.open[0]!.quantity).toBe(9);
   });
 });
+
+describe('currency effect', () => {
+  // USDCZK 20 until 2026-06-30, 25 after (see `usd` above); quote AAA 310
+  it('splits an open position’s gain into the stock and the currency', () => {
+    const p = buildPositions(data([trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 })]), TODAY, TODAY)
+      .open[0]!;
+    // stock: (310 − 100) × 10 × 25 = 52 500; currency: 1 000 $ × (25 − 20) = 5 000
+    expect(p.stockGain).toBe(52_500);
+    expect(p.fxGain).toBe(5_000);
+    expect(p.stockGain! + p.fxGain!).toBe(p.gain);
+  });
+
+  it('a sell splits its realized gain the same way', () => {
+    const out = buildPositions(
+      data([
+        trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 }),
+        trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 10, price: 300 }),
+      ]),
+      TODAY,
+      TODAY,
+    );
+    const row = out.closed[0]!.trades[1]!;
+    // realized 10 × 300 × 25 − 20 000 = 55 000 = stock (300 − 100) × 10 × 25 = 50 000 + currency 1 000 × 5 = 5 000
+    expect(row.realizedCzk).toBe(55_000);
+    expect(row.realizedFxCzk).toBe(5_000);
+  });
+
+  it('the broker’s margin: its rate against the market rate that day', () => {
+    const p = buildPositions(
+      data([trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 10, price: 100, fxCzk: 25.75 })]),
+      TODAY,
+      TODAY,
+    ).open[0]!;
+    // paid 25,75 where the market was 25: 1 000 $ × 0,75 = 750 Kč
+    expect(p.spreadCzk).toBeCloseTo(750, 9);
+    expect(p.fxGain).toBeCloseTo(1000 * 25 - 25_750, 9);
+  });
+
+  it('Kč positions have no currency effect; totals add up by currency', () => {
+    const out = buildPositions(
+      data([
+        trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 }),
+        trade({ symbol: 'BBB.PR', date: '2026-08-03', side: 'buy', quantity: 3, price: 100 }),
+      ]),
+      TODAY,
+      TODAY,
+    );
+    expect(out.open.find((p) => p.symbol === 'BBB.PR')!.fxGain).toBe(0);
+    const t = portfolioTotals(out);
+    expect(t.fxEffect).toBe(5_000);
+    expect(t.fxByCurrency).toEqual([{ currency: 'USD', value: 5_000 }]);
+    expect(t.spread).toBe(0);
+  });
+});

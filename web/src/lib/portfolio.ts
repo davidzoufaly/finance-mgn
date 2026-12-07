@@ -51,6 +51,8 @@ export interface TradeRow extends Trade {
   realizedCzk?: number;
   /** sells: gain in the instrument currency against the average price */
   realized?: number;
+  /** sells: the part of `realizedCzk` that came from the exchange rate */
+  realizedFxCzk?: number;
 }
 
 export interface Position {
@@ -74,6 +76,14 @@ export interface Position {
   gainPct?: number;
   gainCcy?: number;
   realizedCzk: number;
+  /** of `gain`: what the stock's price did, at today's rate */
+  stockGain?: number;
+  /** of `gain`: what the exchange rate did since the shares were bought (0 for Kč) */
+  fxGain?: number;
+  /** of `realizedCzk`: what the exchange rate did */
+  realizedFxCzk: number;
+  /** what the broker's own rate cost against the market rate that day (Fio's margin), Kč */
+  spreadCzk: number;
   /** Kč */
   fees: number;
   trades: TradeRow[];
@@ -117,6 +127,8 @@ export function buildPositions(
     let costCcy = 0;
     let cost = 0;
     let realizedCzk = 0;
+    let realizedFxCzk = 0;
+    let spreadCzk = 0;
     let fees = 0;
     let warned = false;
     const rows: TradeRow[] = trades.map((t) => {
@@ -124,6 +136,11 @@ export function buildPositions(
       const feeFx = !t.feeCurrency || t.feeCurrency === t.currency ? fx : fxOn(data, t.feeCurrency, t.date);
       const feeCzk = t.fee ? t.fee * feeFx : 0;
       if (Number.isFinite(feeCzk)) fees += feeCzk;
+      // the broker's rate against the market's: a buy paid more Kč, a sell got fewer
+      if (t.fxCzk && t.currency !== 'CZK') {
+        const margin = t.quantity * t.price * (t.fxCzk - fxOn(data, t.currency, t.date)) * (t.side === 'buy' ? 1 : -1);
+        if (Number.isFinite(margin)) spreadCzk += margin;
+      }
       if (t.side === 'buy') {
         qty += t.quantity;
         costCcy += t.quantity * t.price;
@@ -143,6 +160,9 @@ export function buildPositions(
       const realized = (t.price - avg) * q + t.price * (t.quantity - q);
       const gainCzk = t.quantity * t.price * fx - cost * share;
       if (Number.isFinite(gainCzk)) realizedCzk += gainCzk;
+      // currency part: the sold shares' foreign cost at the sell rate against their Kč cost
+      const fxPart = t.currency === 'CZK' ? 0 : costCcy * share * fx - cost * share;
+      if (Number.isFinite(fxPart)) realizedFxCzk += fxPart;
       costCcy -= costCcy * share;
       cost -= cost * share;
       qty = snap(qty - q);
@@ -150,7 +170,7 @@ export function buildPositions(
         costCcy = 0;
         cost = 0;
       }
-      return { ...t, amountCzk: t.quantity * t.price * fx, feeCzk, realized, realizedCzk: gainCzk };
+      return { ...t, amountCzk: t.quantity * t.price * fx, feeCzk, realized, realizedCzk: gainCzk, realizedFxCzk: fxPart };
     });
     const { price, previousClose } =
       qty > 0 ? priceOn(data, first.symbol, asOf, today) : { price: undefined, previousClose: undefined };
@@ -176,6 +196,11 @@ export function buildPositions(
       gainPct: value !== undefined && Number.isFinite(cost) && cost ? (value - cost) / cost : undefined,
       gainCcy: priced ? qty * price - costCcy : undefined,
       realizedCzk,
+      // gain = stock part + currency part: (price − avg) × q at today's rate, and the foreign cost re-valued
+      stockGain: priced ? (qty * price - costCcy) * fxNow : undefined,
+      fxGain: priced && Number.isFinite(cost) ? (first.currency === 'CZK' ? 0 : costCcy * fxNow - cost) : undefined,
+      realizedFxCzk,
+      spreadCzk,
       fees,
       trades: rows,
     };
@@ -207,6 +232,13 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }, inc
   );
   const dayGain = sum(p.open.map((x) => x.dayGain));
   const gain = unrealized + realized - fees + income;
+  // currency effect: open positions' currency part plus what sells realized from the rate, per currency
+  const fxBy = new Map<string, number>();
+  for (const x of all) {
+    if (x.currency === 'CZK') continue;
+    const v = (fin(x.fxGain) && x.quantity > 0 ? x.fxGain : 0) + (fin(x.realizedFxCzk) ? x.realizedFxCzk : 0);
+    if (v) fxBy.set(x.currency, (fxBy.get(x.currency) ?? 0) + v);
+  }
   const byCcy = new Map<string, { value: number; czk: number }>();
   for (const x of p.open) {
     if (x.valueCcy === undefined) continue;
@@ -221,6 +253,9 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }, inc
     fees,
     income,
     gain,
+    fxEffect: [...fxBy.values()].reduce((a, v) => a + v, 0),
+    fxByCurrency: [...fxBy].toSorted(([, a], [, b]) => Math.abs(b) - Math.abs(a)).map(([currency, value]) => ({ currency, value })),
+    spread: sum(all.map((x) => x.spreadCzk)),
     gainPct: spent ? gain / spent : 0,
     dayGain,
     dayPct: pricedValue - dayGain ? dayGain / (pricedValue - dayGain) : 0,

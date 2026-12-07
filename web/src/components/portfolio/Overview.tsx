@@ -202,6 +202,22 @@ export function Overview({
             value: signed(fczk(realized), realized),
             tone: tone(realized),
           },
+        ]}
+      />
+      {/* how much of the gain the exchange rates made (incl. the broker's margin when converting) */}
+      <SmallKpis
+        cells={[
+          {
+            label: 'Vliv měny',
+            value: signed(fczk(t.fxEffect), t.fxEffect),
+            tone: tone(t.fxEffect),
+            sub: t.spread ? `z toho přirážka Fio ${signed(fczk(-t.spread), -t.spread)}` : undefined,
+          },
+          ...t.fxByCurrency.map((c) => ({
+            label: `Vliv ${c.currency}`,
+            value: signed(fczk(c.value), c.value),
+            tone: tone(c.value),
+          })),
           cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
       />
