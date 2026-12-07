@@ -23,7 +23,6 @@ import { reconcile } from '@/lib/t212';
 import { Hero, SmallKpis, Tile } from '../widgets';
 import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
-import { T212Panel } from './T212Panel';
 
 export type Range = '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
 /** chart periods, as months back from the day shown; YTD from 1. 1., Vše from the first trade (months 0) */
@@ -204,6 +203,8 @@ export function Overview({
       .map((i) => `${i.name || i.ticker}: chybí symbol na Yahoo (cena podle nákupu)`);
     return [
       ...pos.warnings,
+      // the sync runs by itself (every 15 min, and with Obnovit ceny); only a failure is shown
+      ...(t212.error ? [`Trading 212: ${t212.error}`] : []),
       ...unmapped,
       ...(t212.positionsKnown && asOf >= today
         ? reconcile([...pos.open, ...pos.closed], t212.positions, t212.instruments)
@@ -476,7 +477,6 @@ export function Overview({
       </div>
       <Positions open={pos.open} closed={pos.closed} />
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
-      <T212Panel status={data.t212} />
     </div>
   );
 }

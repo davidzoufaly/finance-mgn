@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
 import { TradesTab } from '../components/portfolio/TradesTab';
 import { Empty } from '../components/widgets';
-import { useImportPortfolio, usePortfolio, useRefreshPrices } from '../lib/api';
+import { useImportPortfolio, usePortfolio, useRefreshPrices, useSyncT212 } from '../lib/api';
 import { mortgageAsOf } from '../lib/mortgage';
 import { isoLocal } from '../lib/portfolio';
 import { useToday, useYear } from '../lib/year';
@@ -58,6 +58,7 @@ function PortfolioPage() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: '/portfolio' });
   const refresh = useRefreshPrices();
+  const sync = useSyncT212();
   const tab = search.view ?? 'prehled';
   // like Majetek: a past year shows its 31. 12., the current year today
   const year = useYear();
@@ -83,8 +84,17 @@ function PortfolioPage() {
         </TabsList>
       </Tabs>
       <div className="flex items-center gap-2">
-        <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-          <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} /> Obnovit ceny
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={refresh.isPending || sync.isPending}
+          onClick={() => {
+            // prices from Yahoo and the latest Trading 212 trades, in one go
+            refresh.mutate();
+            if (data.t212?.configured) sync.mutate();
+          }}
+        >
+          <RefreshCw className={refresh.isPending || sync.isPending ? 'animate-spin' : ''} /> Obnovit ceny
         </Button>
         <ImportButton />
       </div>
