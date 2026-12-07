@@ -339,7 +339,7 @@ export function Overview({
           }
         />
         <Tile
-          label={`Dividendy ${year}`}
+          label="Dividendy YTD"
           value={signed(fczk(incomeYear), incomeYear)}
           sub={`celkem ${signed(fczk(incomeTotal), incomeTotal)}`}
         />
