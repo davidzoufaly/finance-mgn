@@ -1,3 +1,4 @@
+import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { useMemo, useState } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
 import { type Bar, ChartBox, type DateEvent, DateLines, Pie, type SeriesRow } from '@/components/charts';
@@ -93,6 +94,63 @@ const tradeRows = (trades: TradeRow[]) => {
     ];
   });
 };
+
+const ring = (color: string) => <span className="size-2 shrink-0 rounded-full border-[1.5px]" style={{ borderColor: color }} />;
+
+/**
+ * "Obchody" in the chart legend: switches the trade marks; hovering it explains the colours, in a tooltip
+ * drawn like the chart's.
+ */
+function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <TooltipPrimitive.Provider delayDuration={150}>
+      <TooltipPrimitive.Root>
+        <TooltipPrimitive.Trigger asChild>
+          <button
+            type="button"
+            aria-pressed={on}
+            aria-label={on ? 'Skrýt obchody v grafu' : 'Zobrazit obchody v grafu'}
+            onClick={onToggle}
+            className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${on ? '' : 'line-through opacity-45'}`}
+          >
+            <span className="inline-flex gap-0.5">
+              {ring(BUY)}
+              {ring(SELL)}
+            </span>
+            Obchody
+          </button>
+        </TooltipPrimitive.Trigger>
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            side="bottom"
+            sideOffset={8}
+            collisionPadding={8}
+            className="z-50 rounded-[10px] border border-separator bg-raised px-3 py-2.5 text-[11px] leading-[1.4] font-medium text-foreground shadow-[0_6px_24px_rgb(0_0_0/0.14)]"
+          >
+            <div className="mb-1.5 font-[650]">Obchody v grafu</div>
+            <div className="grid gap-1">
+              {(
+                [
+                  [BUY, 'nákup'],
+                  [SELL, 'prodej'],
+                  [MIXED, 'nákup i prodej v jednom bodě'],
+                ] as const
+              ).map(([c, label]) => (
+                <span key={label} className="flex items-center gap-2">
+                  {ring(c)}
+                  {label}
+                </span>
+              ))}
+            </div>
+            <div className="mt-2 border-t border-separator pt-1.5 text-muted-foreground">
+              Kliknutím {on ? 'skryješ' : 'zobrazíš'}
+            </div>
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
+      </TooltipPrimitive.Root>
+    </TooltipPrimitive.Provider>
+  );
+}
 
 /** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
 export function Overview({
@@ -262,21 +320,7 @@ export function Overview({
         toggleable={INDEXES}
         hidden={hidden}
         onToggle={toggle}
-        legendExtra={
-          <button
-            type="button"
-            aria-pressed={showTrades}
-            title={showTrades ? 'Skrýt obchody v grafu' : 'Zobrazit obchody v grafu'}
-            onClick={toggleTrades}
-            className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${showTrades ? '' : 'line-through opacity-45'}`}
-          >
-            <span className="inline-flex gap-0.5">
-              <span className="size-2 rounded-full border-[1.5px]" style={{ borderColor: BUY }} />
-              <span className="size-2 rounded-full border-[1.5px]" style={{ borderColor: SELL }} />
-            </span>
-            Obchody
-          </button>
-        }
+        legendExtra={<TradesSwitch on={showTrades} onToggle={toggleTrades} />}
         actions={
           <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
             <TabsList aria-label="Období grafu">
