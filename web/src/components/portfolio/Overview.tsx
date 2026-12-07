@@ -284,13 +284,13 @@ export function Overview({
     <div className="space-y-2.5">
       {/* the whole portfolio, big and centred like Přehled's net worth */}
       <Hero label={closed ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}` : 'Hodnota portfolia'} value={fczk(t.value)}>
-        {Number.isFinite(usdRate) && (
-          <p className="text-[13px] text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
-        )}
-        {/* today's change (a past year: the change on its 31. 12.) */}
-        <p className={`mt-0.5 text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
+        {/* today's change (a past year: the change on its 31. 12.), then the value in dollars — like Přehled's lines */}
+        <p className={`text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
           {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
         </p>
+        {Number.isFinite(usdRate) && (
+          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
+        )}
       </Hero>
 
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
