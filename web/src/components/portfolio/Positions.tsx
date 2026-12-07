@@ -63,28 +63,80 @@ function YahooLink({ symbol }: { symbol: string }) {
 }
 
 /** The trades of one position, under its row. */
-/** "+40 Kč · +5,3 %", coloured */
-function Change({ label, c }: { label: string; c: { abs: number; pct: number } }) {
+/** Kč and %, on two lines like the position's own cells */
+function TwoLine({ abs, pct, tone = true }: { abs: number; pct?: number; tone?: boolean }) {
   return (
     <>
-      {label}{' '}
-      <span className={toneOf(c.abs)}>
-        {signed(fczk(c.abs), c.abs)}
-        {Number.isFinite(c.pct) && ` · ${signed(fpct(c.pct), c.pct)}`}
-      </span>
+      <span className={`block ${tone ? toneOf(abs) : ''}`}>{signed(fczk(abs), abs)}</span>
+      {pct !== undefined && Number.isFinite(pct) && (
+        <span className={`block text-[11px] ${tone ? toneOf(pct) : ''}`}>{signed(fpct(pct), pct)}</span>
+      )}
     </>
   );
 }
 
-function TradeRows({
-  trades,
-  cols,
-  position,
-  today,
-}: { trades: TradeRow[]; cols: number; position?: Position; today?: string }) {
-  const lots = new Map(
-    position && today ? trades.map((t) => [t.id, lotChange(t, position, today)] as const) : [],
+/**
+ * An open position's trades as rows of the table itself, each number under its column: a purchase's price,
+ * today's move, its change since it was bought, what it cost and what it is worth now; a sale's realized gain.
+ */
+function LotRows({ position: p, today }: { position: Position; today: string }) {
+  return (
+    <>
+      {p.trades.toReversed().map((t) => {
+        const lot = lotChange(t, p, today);
+        const cost = t.amountCzk + t.feeCzk;
+        return (
+          <tr key={t.id} className="border-b border-separator/30 align-top text-xs text-muted-foreground">
+            <td className="py-1 pr-3 pl-5 whitespace-nowrap tabular-nums">
+              {fdate(t.date)}{' '}
+              <span className={t.side === 'buy' ? 'text-green' : 'text-red'}>{t.side === 'buy' ? 'nákup' : 'prodej'}</span>
+            </td>
+            <td className="num py-1">{fnum.format(t.quantity)}</td>
+            <td className="num py-1">{fmoney(t.price, t.currency)}</td>
+            <td className="num py-1" />
+            <td className="num py-1">{lot && <TwoLine abs={lot.day.abs} pct={lot.day.pct} />}</td>
+            <td className="num py-1">
+              {lot ? (
+                <TwoLine abs={lot.total.abs} pct={lot.total.pct} />
+              ) : t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk) ? (
+                <>
+                  <span className={`block ${toneOf(t.realizedCzk)}`}>{signed(fczk(t.realizedCzk), t.realizedCzk)}</span>
+                  <span className="block text-[11px]">realizováno</span>
+                </>
+              ) : null}
+            </td>
+            <td className="num py-1">
+              {t.side === 'buy' && (
+                <>
+                  <span className="block text-foreground">{fczk(cost)}</span>
+                  {t.fee > 0 && (
+                    <span className="block text-[11px]">
+                      poplatek {fmoney(t.fee, t.feeCurrency || t.currency)}
+                      {t.feeEstimated && ' (odhad)'}
+                    </span>
+                  )}
+                </>
+              )}
+            </td>
+            <td className="num py-1">
+              {lot ? (
+                <span className="text-foreground">{fczk(lot.total.abs + cost)}</span>
+              ) : (
+                <>
+                  <span className="block">{fczk(t.amountCzk - t.feeCzk)}</span>
+                  <span className="block text-[11px]">prodáno za</span>
+                </>
+              )}
+            </td>
+          </tr>
+        );
+      })}
+    </>
   );
+}
+
+/** A closed position's trades, under its row. */
+function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
   return (
     <tr>
       <td colSpan={cols} className="pb-2 pl-5">
@@ -109,18 +161,10 @@ function TradeRows({
                     ''
                   )}
                 </td>
-                {/* a purchase: today's move and the change since it was bought; a sale: what it realized */}
-                <td className="num py-1 pr-3 whitespace-nowrap">
-                  {lots.get(t.id) && <Change label="dnes" c={lots.get(t.id)!.day} />}
-                </td>
-                <td className="num py-1 whitespace-nowrap">
-                  {lots.get(t.id) ? (
-                    <Change label="celkem" c={lots.get(t.id)!.total} />
-                  ) : t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk) ? (
-                    <span className={toneOf(t.realizedCzk)}>{signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno</span>
-                  ) : (
-                    ''
-                  )}
+                <td className={`num py-1 ${toneOf(t.realizedCzk)}`}>
+                  {t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk)
+                    ? `${signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno`
+                    : ''}
                 </td>
               </tr>
             ))}
@@ -293,7 +337,7 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                         <Money czk={p.value} ccy={p.valueCcy} currency={p.currency} />
                       </td>
                     </tr>
-                    {isOpen && <TradeRows trades={p.trades} cols={HEAD.length} position={p} today={today} />}
+                    {isOpen && <LotRows position={p} today={today ?? ''} />}
                   </Fragment>
                 );
               })}
