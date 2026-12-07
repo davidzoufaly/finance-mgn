@@ -106,7 +106,7 @@ function Toggle({
   );
 }
 
-const HEAD = ['Symbol', 'ks', 'Prům. cena', 'Cena', 'Dnes', 'Zisk', 'Náklady', 'Hodnota'];
+const HEAD = ['Symbol', 'ks', 'Prům. cena', 'Cena', 'Dnes', 'Zisk', 'Investováno', 'Hodnota'];
 
 /** Open positions as an accordion; closed ones in a collapsed section below. */
 export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
