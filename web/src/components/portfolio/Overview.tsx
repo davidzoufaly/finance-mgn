@@ -61,8 +61,31 @@ const monthsBefore = (iso: string, n: number) => {
 };
 
 /** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
+/** shares: Czech decimal comma, at most 4 decimals (T212 buys fractions) */
+const qtyFmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
+/** "nákup GOOG 7 ks · 293,68 US$" (the day is the heading above it) */
 const tradeLabel = (t: TradeRow) =>
-  `${t.date.slice(8, 10).replace(/^0/, '')}. ${t.date.slice(5, 7).replace(/^0/, '')}. ${t.date.slice(0, 4)} · ${t.side === 'buy' ? 'nákup' : 'prodej'} ${t.symbol} ${t.quantity} ks · ${fmoney(t.price, t.currency)}`;
+  `${t.side === 'buy' ? 'nákup' : 'prodej'} ${t.symbol} ${qtyFmt.format(t.quantity)} ks · ${fmoney(t.price, t.currency)}`;
+const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}`;
+
+/**
+ * Tooltip rows of one chart point's trades, grouped by day: a heading per day ("Obchody 12. 11. 2026 (2)",
+ * no colour and no value, drawn as a section by the CSS), then that day's trades without the date.
+ */
+const tradeRows = (trades: TradeRow[]) => {
+  const days = [...new Set(trades.map((t) => t.date))].toSorted();
+  return days.flatMap((day) => {
+    const list = trades.filter((t) => t.date === day);
+    return [
+      { label: `Obchody ${dayLabel(day)}${list.length > 1 ? ` (${list.length})` : ''}`, value: '' },
+      ...list.map((x) => ({
+        label: tradeLabel(x),
+        value: fczk(x.amountCzk),
+        color: x.side === 'buy' ? 'var(--color-green)' : 'var(--color-red)',
+      })),
+    ];
+  });
+};
 
 /** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
 export function Overview({
@@ -188,11 +211,7 @@ export function Overview({
         x: m.x,
         value: m.value,
         color: buys && sells ? 'var(--color-orange)' : sells ? 'var(--color-red)' : 'var(--color-green)',
-        rows: m.trades.map((x) => ({
-          label: tradeLabel(x),
-          value: fczk(x.amountCzk),
-          color: x.side === 'buy' ? 'var(--color-green)' : 'var(--color-red)',
-        })),
+        rows: tradeRows(m.trades),
       };
     });
   }, [pos, points]);

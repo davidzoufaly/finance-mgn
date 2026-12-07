@@ -636,13 +636,8 @@ export function DateLines({
         rows,
         series,
         (r) => tipFormat(r.value),
-        (here) => {
-          const trades = here[0] ? (evAt.get(here[0].x) ?? []).flatMap((e) => e.rows) : [];
-          // a heading row (no colour, no value) that the CSS draws as a section divider
-          return trades.length
-            ? [{ label: trades.length === 1 ? 'Obchod' : `Obchody (${trades.length})`, value: '' }, ...trades]
-            : [];
-        },
+        // the events' own rows (they may start with heading rows: no colour, no value, drawn as a section)
+        (here) => (here[0] ? (evAt.get(here[0].x) ?? []).flatMap((e) => e.rows) : []),
         (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fdate(x) : x),
       ),
     });
