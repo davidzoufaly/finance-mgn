@@ -1,7 +1,7 @@
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
-import { lotChange, type Position, type TradeRow } from '@/lib/portfolio';
+import { type LotMove, lotChange, type Position, type TradeRow } from '@/lib/portfolio';
 import { Hint } from '@/components/ui/hint';
 import { Panel } from '../widgets';
 
@@ -28,11 +28,6 @@ function Money({
       )}
     </span>
   );
-}
-
-function Pct({ value }: { value?: number }) {
-  if (value === undefined || !Number.isFinite(value)) return null;
-  return <span className={`block text-[11px] ${toneOf(value)}`}>{signed(fpct(value), value)}</span>;
 }
 
 function BrokerBadge({ broker }: { broker: Position['broker'] }) {
@@ -63,14 +58,20 @@ function YahooLink({ symbol }: { symbol: string }) {
 }
 
 /** The trades of one position, under its row. */
-/** Kč and %, on two lines like the position's own cells */
-function TwoLine({ abs, pct, tone = true }: { abs: number; pct?: number; tone?: boolean }) {
+/** Kč, then the % and the amount in the stock's currency, on two lines like the position's own cells */
+function TwoLine({ m, currency }: { m: LotMove; currency: string }) {
   return (
     <>
-      <span className={`block ${tone ? toneOf(abs) : ''}`}>{signed(fczk(abs), abs)}</span>
-      {pct !== undefined && Number.isFinite(pct) && (
-        <span className={`block text-[11px] ${tone ? toneOf(pct) : ''}`}>{signed(fpct(pct), pct)}</span>
-      )}
+      <span className={`block ${toneOf(m.abs)}`}>{signed(fczk(m.abs), m.abs)}</span>
+      <span className="block text-[11px] whitespace-nowrap">
+        {Number.isFinite(m.pct) && <span className={toneOf(m.pct)}>{signed(fpct(m.pct), m.pct)}</span>}
+        {currency !== 'CZK' && Number.isFinite(m.ccy) && (
+          <span className="text-muted-foreground">
+            {Number.isFinite(m.pct) ? ' · ' : ''}
+            {signed(fmoney(m.ccy, currency), m.ccy)}
+          </span>
+        )}
+      </span>
     </>
   );
 }
@@ -94,10 +95,10 @@ function LotRows({ position: p, today }: { position: Position; today: string }) 
             <td className="num py-1">{fnum.format(t.quantity)}</td>
             <td className="num py-1">{fmoney(t.price, t.currency)}</td>
             <td className="num py-1" />
-            <td className="num py-1">{lot && <TwoLine abs={lot.day.abs} pct={lot.day.pct} />}</td>
+            <td className="num py-1">{lot && <TwoLine m={lot.day} currency={t.currency} />}</td>
             <td className="num py-1">
               {lot ? (
-                <TwoLine abs={lot.total.abs} pct={lot.total.pct} />
+                <TwoLine m={lot.total} currency={t.currency} />
               ) : t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk) ? (
                 <>
                   <span className={`block ${toneOf(t.realizedCzk)}`}>{signed(fczk(t.realizedCzk), t.realizedCzk)}</span>
@@ -303,8 +304,19 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                         )}
                       </td>
                       <td className="num py-1.5">
+                        {/* Kč, then the % and the move in the stock's own currency, like Zisk */}
                         <Money czk={p.dayGain} currency="CZK" sign tone />
-                        <Pct value={p.dayPct} />
+                        <span className="block text-[11px] whitespace-nowrap">
+                          {p.dayPct !== undefined && Number.isFinite(p.dayPct) && (
+                            <span className={toneOf(p.dayPct)}>{signed(fpct(p.dayPct), p.dayPct)}</span>
+                          )}
+                          {p.currency !== 'CZK' && p.price !== undefined && p.previousClose !== undefined && (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              · {signed(fmoney(p.quantity * (p.price - p.previousClose), p.currency), p.price - p.previousClose)}
+                            </span>
+                          )}
+                        </span>
                       </td>
                       <td className="num py-1.5">
                         {/* two lines like the other cells: Kč, then % and the gain in the stock's currency;

@@ -645,9 +645,10 @@ describe('seriesStart', () => {
 
 describe('lotChange', () => {
   // a position of 10 shares worth 2 000 Kč now, +100 Kč today
-  const pos = { quantity: 10, value: 2000, dayGain: 100, dayPct: 0.0526 };
+  // (8 US$ a share now, 7.6 yesterday)
+  const pos = { quantity: 10, value: 2000, dayGain: 100, dayPct: 0.0526, price: 8, previousClose: 7.6 };
   const row = (t: Partial<Parameters<typeof lotChange>[0]>) =>
-    ({ side: 'buy', date: '2026-01-05', quantity: 4, amountCzk: 600, feeCzk: 20, ...t }) as Parameters<
+    ({ side: 'buy', date: '2026-01-05', quantity: 4, price: 6, amountCzk: 600, feeCzk: 20, ...t }) as Parameters<
       typeof lotChange
     >[0];
 
@@ -658,11 +659,15 @@ describe('lotChange', () => {
     // 4 × 200 Kč = 800 now, cost 600 + 20
     expect(c.total.abs).toBeCloseTo(180);
     expect(c.total.pct).toBeCloseTo(180 / 620);
+    // in the stock's currency: 4 × (8 − 7.6) today, 4 × (8 − 6) since
+    expect(c.day.ccy).toBeCloseTo(1.6);
+    expect(c.total.ccy).toBeCloseTo(8);
   });
   it('bought today: the day\'s change is the change since buying', () => {
     const c = lotChange(row({ date: '2026-12-07' }), pos, '2026-12-07')!;
     expect(c.day.abs).toBeCloseTo(180);
     expect(c.day.pct).toBeCloseTo(180 / 620);
+    expect(c.day.ccy).toBeCloseTo(8);
   });
   it('a sale, or a position without a price, has none', () => {
     expect(lotChange(row({ side: 'sell' }), pos, '2026-12-07')).toBeUndefined();

@@ -549,18 +549,34 @@ export const seriesStart = (periodStart: string, firstTrade: string): string =>
  * price have none; shares got for free (a spin-off) have no %.
  */
 export function lotChange(
-  t: Pick<TradeRow, 'side' | 'date' | 'quantity' | 'amountCzk' | 'feeCzk'>,
-  p: Pick<Position, 'quantity' | 'value' | 'dayGain' | 'dayPct'>,
+  t: Pick<TradeRow, 'side' | 'date' | 'quantity' | 'price' | 'amountCzk' | 'feeCzk'>,
+  p: Pick<Position, 'quantity' | 'value' | 'dayGain' | 'dayPct' | 'price' | 'previousClose'>,
   today: string,
-): { day: { abs: number; pct: number }; total: { abs: number; pct: number } } | undefined {
+): { day: LotMove; total: LotMove } | undefined {
   if (t.side !== 'buy' || p.value === undefined || !(p.quantity > 0)) return undefined;
   const cost = t.amountCzk + t.feeCzk;
   const abs = (t.quantity * p.value) / p.quantity - cost;
-  const total = { abs, pct: cost > 0 ? abs / cost : Number.NaN };
+  // in the stock's own currency (fees aside: they may be in another one)
+  const sinceCcy = p.price !== undefined ? t.quantity * (p.price - t.price) : Number.NaN;
+  const total = { abs, pct: cost > 0 ? abs / cost : Number.NaN, ccy: sinceCcy };
   // bought today: its day began at the purchase, not at yesterday's close
   const day =
     t.date === today
       ? total
-      : { abs: (t.quantity * (p.dayGain ?? 0)) / p.quantity, pct: p.dayPct ?? Number.NaN };
+      : {
+          abs: (t.quantity * (p.dayGain ?? 0)) / p.quantity,
+          pct: p.dayPct ?? Number.NaN,
+          ccy:
+            p.price !== undefined && p.previousClose !== undefined
+              ? t.quantity * (p.price - p.previousClose)
+              : Number.NaN,
+        };
   return { day, total };
+}
+
+/** a move in Kč, as a share, and in the stock's own currency */
+export interface LotMove {
+  abs: number;
+  pct: number;
+  ccy: number;
 }
