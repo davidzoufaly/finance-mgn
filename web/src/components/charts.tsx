@@ -710,6 +710,8 @@ export function Pie({
         }),
       ],
       scales: { x: null, y: null },
+      // no ring drawn around the hovered slice (the tooltip says which one it is)
+      focusRing: false,
       color: { domain: data.map((r) => r.label), range: colors },
       tooltip: tip(
         (d) => String(d.label),
