@@ -616,7 +616,7 @@ export function DateLines({
           dot(
             events.filter((e) => e.color === c),
             // rings: the event's colour as the outline, the card's colour inside (the line doesn't show through)
-            { x: 'x', y: 'value', key: (d) => `ev|${d.x}|${c}`, r: 4.5, fill: '#1c1c1e', stroke: c, strokeWidth: 2 },
+            { x: 'x', y: 'value', key: (d) => `ev|${d.x}|${c}`, r: 3, fill: '#1c1c1e', stroke: c, strokeWidth: 1.5 },
           ),
         ),
         columnRule(),
