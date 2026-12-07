@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
 import { type Bar, ChartBox, type DateEvent, DateLines, Pie, type SeriesRow } from '@/components/charts';
 import { Hint } from '@/components/ui/hint';
@@ -147,6 +147,31 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
+/** The page headline, on both tabs: the portfolio's value, today's change and the value in dollars. */
+export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf: string; today: string }) {
+  const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
+  const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
+  const t = useMemo(() => portfolioTotals(pos, incomeTotal), [pos, incomeTotal]);
+  const usdRate = fxOn(data, 'USD', asOf);
+  const closed = asOf < today;
+  // the whole portfolio, big and centred like Přehled's net worth
+  return (
+    <Hero label={
+        closed
+          ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}`
+          : `Hodnota portfolia${data.pricesAsOf ? ` k ${when.format(new Date(data.pricesAsOf))}` : ''}`
+      } value={fczk(t.value)}>
+      {/* today's change (a past year: the change on its 31. 12.), then the value in dollars — like Přehled's lines */}
+      <p className={`text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
+        {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
+      </p>
+      {Number.isFinite(usdRate) && (
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
+      )}
+    </Hero>
+  );
+}
+
 /** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
 export function Overview({
   data,
@@ -155,7 +180,6 @@ export function Overview({
   year,
   range,
   onRange,
-  toolbar,
 }: {
   data: PortfolioData;
   /** the day shown (today, or 31. 12. of a past year) */
@@ -164,8 +188,6 @@ export function Overview({
   year: number;
   range: Range;
   onRange: (r: Range) => void;
-  /** the page's tabs and actions, shown right under the headline */
-  toolbar?: ReactNode;
 }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
   const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
@@ -173,7 +195,6 @@ export function Overview({
   const t = useMemo(() => portfolioTotals(pos, incomeTotal), [pos, incomeTotal]);
   const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
-  const usdRate = fxOn(data, 'USD', asOf);
   // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
   const warnings = useMemo(() => {
     const t212 = data.t212;
@@ -289,21 +310,6 @@ export function Overview({
 
   return (
     <div className="space-y-2.5">
-      {/* the whole portfolio, big and centred like Přehled's net worth */}
-      <Hero label={
-          closed
-            ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}`
-            : `Hodnota portfolia${data.pricesAsOf ? ` k ${when.format(new Date(data.pricesAsOf))}` : ''}`
-        } value={fczk(t.value)}>
-        {/* today's change (a past year: the change on its 31. 12.), then the value in dollars — like Přehled's lines */}
-        <p className={`text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
-          {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
-        </p>
-        {Number.isFinite(usdRate) && (
-          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
-        )}
-      </Hero>
-      {toolbar}
 
       <div className="grid grid-cols-2 gap-2.5">
         <Tile

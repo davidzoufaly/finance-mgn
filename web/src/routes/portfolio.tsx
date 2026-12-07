@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Overview, type Range } from '../components/portfolio/Overview';
+import { Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
 import { TradesTab } from '../components/portfolio/TradesTab';
 import { Empty } from '../components/widgets';
 import { useImportPortfolio, usePortfolio, useRefreshPrices } from '../lib/api';
@@ -64,7 +64,7 @@ function PortfolioPage() {
   const now = useToday();
   const today = isoLocal(now);
   const asOf = isoLocal(mortgageAsOf(year, now));
-  // tabs on the left, price refresh and import on the right; on Přehled this row sits under the headline
+  // tabs on the left, price refresh and import on the right, under the headline
   const toolbar = (
     <div className="flex items-center justify-between gap-2">
       <Tabs
@@ -103,6 +103,8 @@ function PortfolioPage() {
         </Empty>
       ) : (
         <div className="space-y-2.5">
+          <PortfolioHero data={data} asOf={asOf} today={today} />
+          {toolbar}
           {tab === 'prehled' ? (
             <Overview
               data={data}
@@ -110,16 +112,12 @@ function PortfolioPage() {
               today={today}
               year={year}
               range={search.range ?? 'ytd'}
-              toolbar={toolbar}
               onRange={(r: Range) =>
                 navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) })
               }
             />
           ) : (
-            <>
-              {toolbar}
-              <TradesTab data={data} asOf={asOf} today={today} year={year} />
-            </>
+            <TradesTab data={data} asOf={asOf} today={today} year={year} />
           )}
         </div>
       )}
