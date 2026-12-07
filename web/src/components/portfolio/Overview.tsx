@@ -191,7 +191,7 @@ export function Overview({
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Tile label="Hodnota" value={fczk(t.value)} sub={`investováno ${fczk(t.cost)}`} />
+        <Tile label="Hodnota" value={fczk(t.value)} sub={`Investováno ${fczk(t.cost)}`} />
         <Tile label="Zisk celkem" value={signed(fczk(t.gain), t.gain)} sub={pct(t.gainPct)} />
         <Tile
           label={closed ? 'Změna 31. 12.' : 'Dnes'}
