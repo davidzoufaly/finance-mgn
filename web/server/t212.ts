@@ -1,5 +1,11 @@
 import type { T212Instrument, T212Status } from '../shared/types.ts';
-import { fillsToTrades, guessYahooSymbol, pickYahooSymbol, t212Error } from '../src/lib/t212.ts';
+import {
+  dividendsToCash,
+  fillsToTrades,
+  guessYahooSymbol,
+  pickYahooSymbol,
+  t212Error,
+} from '../src/lib/t212.ts';
 import { db, tx } from './db.ts';
 import { yahooCurrency } from './portfolio.ts';
 
@@ -192,6 +198,44 @@ async function syncOrders(counter: { added: number }): Promise<void> {
   }
 }
 
+/**
+ * Dividend history (scope history:dividends), paged like the orders: resumes from its saved cursor until
+ * read once in full, after that stops at the first page of only known payouts.
+ */
+async function syncDividends(counter: { added: number }): Promise<void> {
+  const complete = getState<boolean>('div_complete') === true;
+  const ins = db.prepare(
+    `INSERT OR IGNORE INTO cash_events (source, broker, symbol, date, kind, amount, currency, external_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const start = '/equity/history/dividends?limit=50';
+  let path: string | null = complete ? start : (getState<string>('div_cursor') ?? start);
+  let first = true;
+  while (path) {
+    if (!first) await sleep(PAGE_GAP_MS);
+    first = false;
+    const page = (await get(path)) as { items?: unknown[]; nextPagePath?: string | null };
+    const rows = dividendsToCash(page.items ?? []);
+    let fresh = 0;
+    tx(() => {
+      for (const c of rows)
+        fresh += Number(
+          ins.run(c.source, c.broker, c.symbol, c.date, c.kind, c.amount, c.currency, c.externalKey).changes,
+        );
+    });
+    counter.added += fresh;
+    const next = page.nextPagePath ?? null;
+    if (!complete) {
+      if (next) setState('div_cursor', next);
+      else {
+        setState('div_complete', true);
+        setState('div_cursor', undefined);
+      }
+    }
+    path = complete && rows.length > 0 && fresh === 0 ? null : next;
+  }
+}
+
 /** Pulls orders, cash and positions from Trading 212. Keeps what it got when something fails midway. */
 export async function syncT212(): Promise<{ added: number; error?: string }> {
   if (!t212Configured()) return { added: 0, error: 'Trading 212 není nastavený.' };
@@ -220,6 +264,7 @@ export async function syncT212(): Promise<{ added: number; error?: string }> {
         .map((p) => ({ ticker: p.instrument!.ticker!, quantity: Number(p.quantity) })),
     );
     await syncOrders(counter);
+    await syncDividends(counter);
     await mapNewInstruments();
     setState('synced_at', new Date().toISOString());
     setState('error', undefined);

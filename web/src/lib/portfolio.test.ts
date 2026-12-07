@@ -455,20 +455,29 @@ describe('dividends and other cash', () => {
     expect(t.gain).toBe(t.unrealized + t.realized - t.fees + 270);
   });
 
-  it('the investor’s flows include dividends; the benchmark’s don’t', () => {
+  it('flows with income include dividends, taxes and fees', () => {
     const d = withCash();
     expect(cashFlows(d, TODAY, { income: true }).map((f) => f.amount)).toEqual([-20_000, 200, -30, 100]);
     expect(cashFlows(d, TODAY).map((f) => f.amount)).toEqual([-20_000]);
   });
 
-  it('the series carries cumulative income; vs the market counts it', () => {
+  it('a dividend taken out is taken out of the benchmark too (same money, same days)', () => {
     const d = flat([buy1]);
     d.cash = [{ ...cash('2026-03-04', 'dividend', 5), symbol: 'AAA' }];
     const pts = valueSeries(d, '2026-03-02', '2026-03-06', 1);
     expect(pts[0]!.income).toBe(0);
     expect(pts.at(-1)!.income).toBe(100);
+    // 100 Kč out of the benchmark at 10 € × 25 = 0,4 units of 80,636 bought
+    expect(pts.at(-1)!.msci).toBeCloseTo(20_159 - 100, 6);
     const r = returns(d, '2026-03-06', '2026-03-06');
-    expect(r.vsMsci).toBeCloseTo(20_000 + 100 - 20_159, 6);
+    expect(r.vsMsci).toBeCloseTo(20_000 - (20_159 - 100), 6);
+  });
+
+  it('a reinvested dividend is no new money for the benchmark', () => {
+    const d = flat([buy1, trade({ symbol: 'AAA', date: '2026-03-04', side: 'buy', quantity: 1, price: 5 })]);
+    d.cash = [{ ...cash('2026-03-04', 'dividend', 5), symbol: 'AAA' }];
+    // the 100 Kč dividend bought 1 more share for 100 Kč: the benchmark keeps what the first buy gave it
+    expect(valueSeries(d, '2026-03-02', '2026-03-06', 1).at(-1)!.msci).toBeCloseTo(20_159, 6);
   });
 });
 

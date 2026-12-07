@@ -220,6 +220,16 @@ db.exec(`
   );
   CREATE UNIQUE INDEX IF NOT EXISTS trades_external ON trades(source, external_key) WHERE external_key IS NOT NULL;
 `);
+// T212 dividends are keyed like its fills, so a re-sync never doubles them
+if (
+  !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
+    (c) => c.name === 'external_key',
+  )
+)
+  db.exec('ALTER TABLE cash_events ADD COLUMN external_key TEXT');
+db.exec(
+  'CREATE UNIQUE INDEX IF NOT EXISTS cash_external ON cash_events(source, external_key) WHERE external_key IS NOT NULL',
+);
 db.exec('PRAGMA foreign_keys = ON;');
 
 const toCategory = (r: Row): Category => ({

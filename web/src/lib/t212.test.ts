@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Trade } from '../../shared/types.ts';
-import { applyMapping, fillsToTrades, guessYahooSymbol, pickYahooSymbol, reconcile, t212Error } from './t212';
+import { applyMapping, dividendsToCash, fillsToTrades, guessYahooSymbol, pickYahooSymbol, reconcile, t212Error } from './t212';
 
 describe('guessYahooSymbol', () => {
   it('reads the exchange from the T212 ticker', () => {
@@ -178,5 +178,30 @@ describe('reconcile both ways', () => {
         [{ ticker: 'VWCEd_EQ', name: 'Vanguard FTSE All-World', yahoo: 'VWCE.DE' }],
       ),
     ).toEqual(['Vanguard FTSE All-World: Trading 212 drží 0 ks, z obchodů vychází 4 ks']);
+  });
+});
+
+describe('dividendsToCash', () => {
+  it('a T212 dividend becomes cash in the account currency, keyed by its reference', () => {
+    const out = dividendsToCash([
+      { ticker: 'VUSAl_EQ', amount: 85.4, currency: 'CZK', paidOn: '2026-03-31T22:30:00Z', reference: 'R1', type: 'ORDINARY' },
+      { ticker: 'VWRLl_EQ', amount: 12.1, currency: 'CZK', paidOn: '2026-06-20T08:00:00Z', type: 'DIVIDEND' },
+      { ticker: '', amount: 3, currency: 'CZK', paidOn: '2026-06-20T08:00:00Z', reference: 'R3', type: 'INTEREST' },
+      { ticker: 'X', amount: 0, currency: 'CZK', paidOn: '2026-06-20T08:00:00Z', reference: 'R4' },
+    ]);
+    expect(out).toEqual([
+      { source: 't212', broker: 't212', symbol: 'VUSAl_EQ', date: '2026-04-01', kind: 'dividend', amount: 85.4, currency: 'CZK', externalKey: 'div:R1' },
+      {
+        source: 't212',
+        broker: 't212',
+        symbol: 'VWRLl_EQ',
+        date: '2026-06-20',
+        kind: 'dividend',
+        amount: 12.1,
+        currency: 'CZK',
+        externalKey: 'div:VWRLl_EQ:2026-06-20T08:00:00Z:12.1',
+      },
+      { source: 't212', broker: 't212', symbol: '', date: '2026-06-20', kind: 'other', amount: 3, currency: 'CZK', externalKey: 'div:R3' },
+    ]);
   });
 });

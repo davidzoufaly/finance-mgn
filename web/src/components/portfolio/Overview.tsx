@@ -27,8 +27,8 @@ const RANGES: { id: Range; label: string; years: number }[] = [
   { id: '5r', label: '5R', years: 5 },
   { id: 'vse', label: 'Vše', years: 0 },
 ];
-/** the portfolio line includes dividends received: the benchmarks are accumulating funds that reinvest theirs */
-const PORTFOLIO = 'Portfolio vč. dividend';
+/** the benchmarks follow the same money in and out (dividends taken out included), so the line is just the value */
+const PORTFOLIO = 'Portfolio';
 const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
 
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
@@ -101,7 +101,7 @@ export function Overview({
   const rows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [
-        { x: p.date, series: PORTFOLIO, value: (p.value + p.income) / 1000 },
+        { x: p.date, series: PORTFOLIO, value: p.value / 1000 },
         { x: p.date, series: 'MSCI World', value: p.msci / 1000 },
         { x: p.date, series: 'S&P 500', value: p.sp500 / 1000 },
       ]),

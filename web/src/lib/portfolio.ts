@@ -385,7 +385,9 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
   const trades = data.trades
     .filter((t) => t.date <= to)
     .toSorted((a, b) => byWhen(a, b));
-  const flows = cashFlows(data, to);
+  // the benchmarks follow the investor's own money in and out: trades and the dividends / taxes / fees
+  // (a dividend taken out leaves the benchmark too; one reinvested nets out against its purchase)
+  const flows = cashFlows(data, to, { income: true });
   const cash = cashInCzk(data, to);
   let income = 0;
   let ci = 0;
@@ -446,10 +448,8 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
  * how far ahead of each benchmark the portfolio is on `asOf`, in Kč.
  */
 export function returns(data: PortfolioData, asOf: string, today: string) {
-  // the investor got dividends back; the (accumulating) benchmarks reinvest theirs, so they only get the trades
+  // the investor's money in and out, dividends included; the benchmarks got exactly the same flows
   const flows = cashFlows(data, asOf, { income: true });
-  const benchFlows = cashFlows(data, asOf);
-  const income = cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0);
   const first = flows[0]?.date ?? asOf;
   const end = valueSeries(data, first, asOf, 7).at(-1);
   const pos = buildPositions(data, asOf, today);
@@ -458,10 +458,10 @@ export function returns(data: PortfolioData, asOf: string, today: string) {
   const withEnd = (fs: Flow[], v: number) => (v > 0 ? [...fs, { date: asOf, amount: v }] : fs);
   return {
     pa: xirr(withEnd(flows, value)),
-    msciPa: xirr(withEnd(benchFlows, end?.msci ?? 0)),
-    sp500Pa: xirr(withEnd(benchFlows, end?.sp500 ?? 0)),
-    vsMsci: value + income - (end?.msci ?? 0),
-    vsSp500: value + income - (end?.sp500 ?? 0),
+    msciPa: xirr(withEnd(flows, end?.msci ?? 0)),
+    sp500Pa: xirr(withEnd(flows, end?.sp500 ?? 0)),
+    vsMsci: value - (end?.msci ?? 0),
+    vsSp500: value - (end?.sp500 ?? 0),
   };
 }
 
@@ -482,11 +482,10 @@ export function tradeMarks(
   for (const t of trades.toSorted((a, b) => a.date.localeCompare(b.date))) {
     if (t.date < first || t.date > last) continue;
     const p = points.find((x) => x.date >= t.date)!;
-    // on the portfolio line, which includes dividends received
     const m = marks.get(p.date) ?? {
       date: p.date,
       x: p.date,
-      value: (p.value + p.income) / 1000,
+      value: p.value / 1000,
       trades: [],
     };
     m.trades.push(t);

@@ -31,6 +31,13 @@ const toTrade = (r: Row): Trade => ({
   ...(typeof r.fx_czk === 'number' && r.fx_czk > 0 ? { fxCzk: r.fx_czk } : {}),
 });
 
+const t212Symbol = () =>
+  new Map(
+    (db.prepare('SELECT ticker, yahoo FROM t212_instruments WHERE yahoo IS NOT NULL').all() as Row[]).map(
+      (r) => [String(r.ticker), String(r.yahoo)],
+    ),
+  );
+
 const listCash = (): CashEvent[] =>
   (db.prepare('SELECT * FROM cash_events ORDER BY date, id').all() as Row[]).map((r) => ({
     id: Number(r.id),
@@ -290,7 +297,10 @@ export function portfolioData(): PortfolioData {
   return {
     // raw trades (Fio export, T212) in today's shares
     trades: adjustForSplits(mappedTrades().trades, allSplits()),
-    cash: listCash(),
+    // T212 dividends carry the T212 ticker: give them the Yahoo symbol, like the trades
+    cash: listCash().map((c) =>
+      c.broker === 't212' ? { ...c, symbol: t212Symbol().get(c.symbol) ?? c.symbol } : c,
+    ),
     quotes,
     history,
     // symbols in a back-off (failed / unknown) don't count, so the page stops polling for them

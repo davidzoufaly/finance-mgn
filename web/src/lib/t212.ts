@@ -1,4 +1,4 @@
-import type { Trade } from '../../shared/types.ts';
+import type { CashEvent, Trade } from '../../shared/types.ts';
 
 /** Trading 212 helpers that need no network: ticker mapping, trades from order history, messages. */
 
@@ -129,4 +129,36 @@ export function reconcile(
     const b = mine.get(s) ?? 0;
     return Math.abs(a - b) > 1e-6 ? [`${nameOf(s)}: Trading 212 drží ${fmt.format(a)} ks, z obchodů vychází ${fmt.format(b)} ks`] : [];
   });
+}
+
+interface DividendJson {
+  ticker?: string;
+  amount?: number;
+  currency?: string;
+  paidOn?: string;
+  reference?: string;
+  type?: string;
+}
+
+/**
+ * T212 dividend history as cash (in the account currency; with automatic reinvestment the matching
+ * purchase is an order). Interest comes in as `other`. Keyed by T212's reference, else by its contents.
+ */
+export function dividendsToCash(items: unknown[]): (Omit<CashEvent, 'id'> & { externalKey: string })[] {
+  const out: (Omit<CashEvent, 'id'> & { externalKey: string })[] = [];
+  for (const d of items as DividendJson[]) {
+    const amount = Number(d?.amount);
+    if (!d?.paidOn || !Number.isFinite(amount) || amount === 0) continue;
+    out.push({
+      source: 't212',
+      broker: 't212',
+      symbol: d.ticker ?? '',
+      date: pragueDay(d.paidOn),
+      kind: /INTEREST/i.test(d.type ?? '') ? 'other' : 'dividend',
+      amount,
+      currency: d.currency ?? '',
+      externalKey: d.reference ? `div:${d.reference}` : `div:${d.ticker}:${d.paidOn}:${amount}`,
+    });
+  }
+  return out;
 }
