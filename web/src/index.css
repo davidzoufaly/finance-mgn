@@ -115,8 +115,29 @@
   --ts-chart-tooltip-color: var(--color-foreground);
   --ts-chart-tooltip-border: 1px solid var(--color-separator);
   --ts-chart-tooltip-border-radius: 10px;
+  --ts-chart-tooltip-padding: 0.6rem 0.75rem;
   color: var(--color-muted-foreground);
   font-size: 11px;
+}
+
+/* chart tooltips: room between the title and rows, and between rows */
+.ts-chart-tooltip__title {
+  margin-bottom: 0.4rem;
+}
+.ts-chart-tooltip__rows {
+  display: grid;
+  row-gap: 0.25rem;
+}
+/* a row without a colour and without a value is a section heading (e.g. "Obchody (3)"): a divider above it */
+.ts-chart-tooltip__row:has(> span:first-child:not(.ts-chart-tooltip__swatch)):has(> span:last-child:empty) {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--color-separator);
+  color: var(--color-muted-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
 }
 
 /* a table row reached from a link flashes once */
