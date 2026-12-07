@@ -23,6 +23,29 @@ export function fioSymbolToYahoo(symbol: string, currency: string): string {
 
 const currencyOfSymbol = (s: string) => (s.endsWith('.PR') ? 'CZK' : s.endsWith('.DE') ? 'EUR' : 'USD');
 
+/** One line of the export: `;`-separated, a field in double quotes may hold `;` and `""` (a quote). */
+export function splitFioLine(line: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        cur += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cur += ch;
+    } else if (ch === '"' && cur === '') quoted = true;
+    else if (ch === ';') {
+      out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
 const rowsOf = (text: string) =>
   text
     .replace(/^\uFEFF/, '')
@@ -30,7 +53,7 @@ const rowsOf = (text: string) =>
     .map((l) => l.replace(/\r$/, ''))
     .filter((l) => l.trim())
     .slice(1)
-    .map((l) => l.split(';'));
+    .map(splitFioLine);
 
 /** Fio row types that are money, not trades, and what they are. Transfers (Převod) are left out. */
 const CASH_KINDS: Record<string, CashEvent['kind']> = {

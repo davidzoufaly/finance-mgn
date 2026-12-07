@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fioSymbolToYahoo, isFioCsv, parseFioCash, parseFioCsv } from './fioCsv';
+import { fioSymbolToYahoo, isFioCsv, parseFioCash, parseFioCsv, splitFioLine } from './fioCsv';
 
 const HEADER =
   'Datum;Čas;Typ;Směr;Symbol;Cena;Počet;Měna;Objem CZK;Poplatky CZK;Objem USD;Poplatky USD;Objem EUR;Poplatky EUR;Text Fio';
@@ -130,5 +130,16 @@ describe('parseFioCash', () => {
       ['2024-06-20', 'dividend', 'CEZ.PR', 1520, 'CZK'],
     ]);
     expect(cash[0]).toMatchObject({ source: 'fio-csv', broker: 'fio' });
+  });
+});
+
+describe('splitFioLine', () => {
+  it('a quoted field may hold a semicolon or a doubled quote (as the export skill writes them)', () => {
+    expect(splitFioLine('a;"b;c";"say ""hi""";d')).toEqual(['a', 'b;c', 'say "hi"', 'd']);
+    expect(splitFioLine('a;;b')).toEqual(['a', '', 'b']);
+  });
+  it('a dividend whose text has a semicolon still reads right', () => {
+    const [c] = parseFioCash(file('27.11.2015;00:00;Dividenda;Příchozí;SBUX;1,00;0,40;USD;;;0,40;0,00;;;"SBUX - Dividenda; USA"'));
+    expect(c).toMatchObject({ symbol: 'SBUX', amount: 0.4, currency: 'USD' });
   });
 });

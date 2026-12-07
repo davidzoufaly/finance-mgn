@@ -242,6 +242,8 @@ export interface T212Status {
 
 export interface ImportSummary {
   imported: number;
+  /** dividend / tax / fee rows (Fio export) */
+  cash?: number;
   watchlist: number;
   skipped: string[];
   /** symbols Yahoo doesn't know */

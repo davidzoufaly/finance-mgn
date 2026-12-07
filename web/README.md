@@ -22,3 +22,66 @@ npm run dev                   # API on :8787, app on http://localhost:5173
 - In the transaction list: `↑` / `↓` move between rows, `Enter` edits the focused row, `Delete` (or `Cmd/Ctrl+Backspace`) deletes it. Plain `Backspace` does nothing.
 - Every transaction edit, delete and add shows a toast with **Zpět** for ~6 s that undoes it.
 - Failed saves show a red error toast.
+
+## Portfolio
+
+The **Portfolio** tab tracks investments at two brokers and compares them with the market (MSCI World `EUNL.DE`
+and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock splits come from Yahoo Finance
+(unofficial chart endpoint, cached in the DB; the page works from the cache when Yahoo is down).
+
+| Source | How it gets in | What it brings |
+|---|---|---|
+| **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs |
+| **Trading 212** | live, read-only API key in `web/.env` | orders, positions, free cash |
+| Yahoo Finance portfolio CSV | the same button (older way, before the Fio export) | trades only, fees estimated |
+
+### Fio: export and import
+
+1. In Claude (with Claude in Chrome), log in to Fio e-Broker and run **`/fio-ebroker-export`**. It downloads
+   `Fio_obchody_<od>-<do>.csv` into your Downloads folder.
+2. With the app running (`npm run dev`), import it:
+   ```sh
+   npm run import:fio                       # the newest ~/Downloads/Fio_obchody_*.csv
+   npm run import:fio -- path/to/file.csv   # a given file
+   ```
+   or click **Importovat obchody** on the Portfolio page and pick the file. Both print / toast what came in.
+3. Repeat whenever you trade. An import **replaces** the Fio data, so nothing doubles. The trades part and the
+   dividends part are replaced separately, and only when the file has them: an export of trades only
+   (`TYPES` in the skill) keeps the stored dividends, and the other way round. Don't import an old Yahoo
+   portfolio CSV afterwards: it would replace the exact Fio trades with estimated ones.
+
+What the app reads from the export (format defined by the skill: `;`-separated, UTF-8 with BOM, decimal comma,
+quoted fields may hold `;`):
+
+| `Typ` | Used as |
+|---|---|
+| `Nákup` / `Prodej` | a trade: `Cena` per share, `Počet`, `Měna`, the fee from `Poplatky <měna>` |
+| `Směna měn` | the Kč rate of the trade booked at the same `Datum` + `Čas` (exact Kč cost incl. Fio's spread); trades without one use Yahoo's daily rate |
+| `Spin-off (připsání akcií)` | a buy of the new shares at 0 (e.g. SFGYY from SONY) |
+| `Dividenda`, `Daň z dividendy`, `Oprava daně z dividendy` | dividend income and its tax, in Kč at the day's rate |
+| `ADR poplatek`, `Vrácení poplatku FINRA`, `Kompenzace spin-off` | fees, refunds and spin-off cash |
+| `Převod USD` | ignored (moving cash, not a result) |
+
+- **Splits** are not in the export: the app applies Yahoo's split events to Fio and Trading 212 trades
+  (NVDA 285 $ in 2021 → 28,5 $ and 10× the shares). Yahoo's spin-off price adjustments (IBM/Kyndryl
+  1046:1000) are not share splits and are ignored.
+- **Symbols**: Fio codes are translated to Yahoo symbols in `src/lib/fioCsv.ts` (`BAACSG` → `CSG.PR`, `BMW` in
+  EUR → `BMW.DE`, `BRK B` → `BRK-B`). **Ticker changes** are not in the export either: add them to `RENAMED`
+  there (e.g. `'FB*': 'META'`), and Prague codes that aren't just "BAA" + ticker to `PRAGUE`
+  (`CZGCE` → `COLT`, `GECBA` → `MONET`).
+- **Dividends** after tax count in **Zisk celkem**, in the return p.a. (money received back) and on the chart's
+  "Portfolio vč. dividend" line; the benchmarks are accumulating funds that reinvest theirs.
+
+### Trading 212
+
+1. In the Trading 212 app: Settings → API → create a **read-only** key with the scopes `account`, `portfolio`,
+   `history:orders` (no order scopes).
+2. Put it in `web/.env` (gitignored; the server reads it, the browser never sees it):
+   ```sh
+   T212_API_KEY=...
+   T212_API_SECRET=...
+   ```
+3. `npm run dev` restarts the API when `.env` changes. The page syncs on open (at most every 15 min) and with
+   **Synchronizovat**; a long order history is fetched over a few syncs within T212's rate limit. Each T212
+   ticker gets a Yahoo symbol automatically (from the ticker and the ISIN); fix one in the Trading 212 panel.
+   The import skip list (default `EWG.L`) keeps T212 holdings out of a Yahoo CSV import.

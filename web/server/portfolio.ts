@@ -327,19 +327,26 @@ export async function importCsv(text: string): Promise<ImportSummary> {
   return { ...summary, unknown: unknown.filter(traded), failed: failed.filter(traded) };
 }
 
-/** The Fio e-Broker export: exact prices, fees and exchange rates; replaces every Fio trade. */
+/**
+ * The Fio e-Broker export (see the fio-ebroker-export skill): exact prices, fees and exchange rates.
+ * Its trades replace every Fio trade and its dividends / taxes / fees every Fio cash row — each part only
+ * when the file has some, so a trades-only export keeps the dividends and the other way round.
+ */
 async function importFio(text: string, skip: string[]): Promise<ImportSummary> {
   const all = parseFioCsv(text);
   const trades = all.filter((t) => !skip.includes(t.symbol));
-  if (trades.length === 0) throw new Error('V souboru nejsou žádné obchody.');
+  const cash = parseFioCash(text);
+  if (trades.length === 0 && cash.length === 0)
+    throw new Error('V souboru nejsou žádné obchody ani dividendy.');
   const symbols = [...new Set(trades.map((t) => t.symbol))];
   const { unknown, failed } = await refresh(symbols);
   tx(() => {
-    replaceCsvTrades(trades);
-    replaceFioCash(parseFioCash(text));
+    if (trades.length) replaceCsvTrades(trades);
+    if (cash.length) replaceFioCash(cash);
   });
   return {
     imported: trades.length,
+    cash: cash.length,
     watchlist: 0,
     skipped: [...new Set(all.filter((t) => skip.includes(t.symbol)).map((t) => t.symbol))],
     unknown,

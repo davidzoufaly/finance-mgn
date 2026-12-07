@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "start": "NODE_ENV=production tsx server/index.ts",
     "import:sheet": "tsx scripts/import-sheet.ts",
+    "import:fio": "tsx scripts/import-portfolio.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "typecheck": "tsc --noEmit",

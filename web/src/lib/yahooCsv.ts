@@ -116,8 +116,10 @@ export function csvToTrades(
 
 /** The toast after an import: what came in, what was skipped, and which prices Yahoo didn't give. */
 export function importMessage(s: ImportSummary): string {
+  const cash = s.cash ? `${s.cash} dividend, daní a poplatků` : '';
   return [
-    `Importováno ${s.imported} obchodů`,
+    s.imported === 0 && cash ? `Importováno ${cash} (obchody beze změny)` : `Importováno ${s.imported} obchodů`,
+    s.imported === 0 ? '' : cash,
     s.skipped.length ? `přeskočeno ${s.skipped.join(', ')}` : '',
     s.unknown.length ? `neznámé: ${s.unknown.join(', ')}` : '',
     s.failed.length ? `ceny nedostupné: ${s.failed.join(', ')}` : '',

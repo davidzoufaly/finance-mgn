@@ -145,3 +145,14 @@ describe('importMessage', () => {
     expect(importMessage({ imported: 1, watchlist: 0, skipped: [], unknown: [], failed: [] })).toBe('Importováno 1 obchodů');
   });
 });
+
+describe('importMessage with dividends', () => {
+  it('names the dividend / tax / fee rows', () => {
+    expect(importMessage({ imported: 106, cash: 687, watchlist: 0, skipped: [], unknown: [], failed: [] })).toBe(
+      'Importováno 106 obchodů · 687 dividend, daní a poplatků',
+    );
+    expect(importMessage({ imported: 0, cash: 5, watchlist: 0, skipped: [], unknown: [], failed: [] })).toBe(
+      'Importováno 5 dividend, daní a poplatků (obchody beze změny)',
+    );
+  });
+});
