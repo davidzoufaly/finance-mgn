@@ -173,7 +173,8 @@ export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf
       } value={fczk(t.value)}>
       {/* today's change (a past year: the change on its 31. 12.), then the value in dollars — like Přehled's lines */}
       <p className={`text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
-        {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
+        {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)}
+        {Number.isFinite(usdRate) && ` · ${signed(fmoney(t.dayGain / usdRate, 'USD', 0), t.dayGain)}`} · {pct(t.dayPct)}
       </p>
       {Number.isFinite(usdRate) && (
         <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
