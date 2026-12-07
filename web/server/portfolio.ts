@@ -1,6 +1,6 @@
-import type { CashEvent, ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
+import type { CashEvent, FioBalances, ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
 import { fxSymbol, needsFetch, parseChart, splitShifted } from '../src/lib/yahoo.ts';
-import { parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
+import { isFioCashCsv, parseFioBalances, parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
 import { adjustForSplits } from '../src/lib/splits.ts';
 import { applyMapping } from '../src/lib/t212.ts';
 import { fioImportGuard } from '../src/lib/portfolio.ts';
@@ -326,6 +326,7 @@ export function portfolioData(): PortfolioData {
     stale: needed.some((s) => needsFetch(state.get(s) ?? {}, now)),
     pricesAsOf: fetched.toSorted()[0],
     priceProblems: held.filter((sym) => !quotes[sym] || state.get(sym)?.attempt === 'failed'),
+    fioCash: fioBalances(),
   };
 }
 
@@ -334,7 +335,28 @@ export function portfolioData(): PortfolioData {
 export async function importCsv(text: string, { force = false } = {}): Promise<ImportSummary> {
   const reason = notFioReason(text);
   if (reason) throw new Error(reason);
-  return importFio(text, force);
+  return isFioCashCsv(text) ? importFioBalances(text) : importFio(text, force);
+}
+
+/** The cash export ("Peníze"): its balances replace the stored ones (only the latest matters). */
+function importFioBalances(text: string): ImportSummary {
+  const parsed = parseFioBalances(text);
+  if (!parsed) throw new Error('V souboru nejsou žádné zůstatky.');
+  db.prepare(
+    "INSERT INTO settings (key, value) VALUES ('fio_cash', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+  ).run(JSON.stringify(parsed));
+  return { imported: 0, cash: 0, unknown: [], failed: [], balances: parsed.balances };
+}
+
+/** The latest Fio cash balances, if a cash export was ever imported. */
+function fioBalances(): FioBalances | undefined {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'fio_cash'").get() as Row | undefined;
+  if (!row) return undefined;
+  try {
+    return JSON.parse(String(row.value)) as FioBalances;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

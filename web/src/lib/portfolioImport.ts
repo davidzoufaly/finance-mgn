@@ -1,9 +1,9 @@
 import type { ImportSummary } from '../../shared/types.ts';
-import { isFioCsv } from './fioCsv';
+import { isFioCashCsv, isFioCsv } from './fioCsv';
 
-/** Why a file can't be imported (only the Fio e-Broker export can), or null when it can. */
+/** Why a file can't be imported (only the Fio e-Broker exports can: trades or cash), or null when it can. */
 export function notFioReason(text: string): string | null {
-  if (isFioCsv(text)) return null;
+  if (isFioCsv(text) || isFioCashCsv(text)) return null;
   if (/^﻿?Symbol,Current Price/.test(text))
     return 'Import z Yahoo Finance už aplikace nepoužívá. Stáhni export z Fio e-Brokeru (skill /fio-ebroker-export).';
   return 'Tohle není export obchodů z Fio e-Brokeru (skill /fio-ebroker-export).';
@@ -11,6 +11,7 @@ export function notFioReason(text: string): string | null {
 
 /** The toast / console line after an import: what came in, and which symbols Yahoo had no price for. */
 export function importMessage(s: ImportSummary): string {
+  if (s.balances) return `Importována hotovost Fio: ${s.balances.map((b) => b.currency).join(', ') || 'nic'}`;
   const cash = s.cash ? `${s.cash} dividend, daní a poplatků` : '';
   return [
     s.imported === 0 && cash

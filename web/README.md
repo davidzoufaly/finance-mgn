@@ -31,7 +31,7 @@ and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock spli
 
 | Source | How it gets in | What it brings |
 |---|---|---|
-| **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs |
+| **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs; cash per currency (`Fio_penize_*.csv`) |
 | **Trading 212** | live, read-only API key in the root `.env` | orders, dividends, positions, free cash |
 
 The Yahoo Finance portfolio CSV import was removed: the Fio export has everything it had, with real fees and
@@ -40,11 +40,11 @@ exchange rates. A Yahoo file is turned away with a pointer to the Fio export.
 ### Fio: export and import
 
 1. In Claude (with Claude in Chrome), log in to Fio e-Broker and run **`/fio-ebroker-export`**. It downloads
-   `Fio_obchody_<od>-<do>.csv` into your Downloads folder.
+   `Fio_obchody_<od>-<do>.csv` (trades) and `Fio_penize_<datum>.csv` (cash) into your Downloads folder.
 2. With the app running (`npm run dev`), import it:
    ```sh
-   npm run import:fio                       # the newest ~/Downloads/Fio_obchody_*.csv
-   npm run import:fio -- path/to/file.csv   # a given file
+   npm run import:fio                       # the newest ~/Downloads/Fio_obchody_*.csv and Fio_penize_*.csv
+   npm run import:fio -- path/to/file.csv   # a given file (either kind)
    npm run import:fio -- --force            # even when the file looks shorter than what is stored
    ```
    or click **Importovat obchody** on the Portfolio page and pick the file. Both print / toast what came in.
@@ -54,6 +54,10 @@ exchange rates. A Yahoo file is turned away with a pointer to the Fio export.
    than what is stored is refused (the skill was probably cut short, e.g. an expired login); re-export it, or
    use `--force` when it is meant. Dividends typed in with **Přidat ručně** (Obchody tab, e.g. ČEZ paid by its
    paying agent) are never replaced by an import.
+4. The cash file (`Datum;Čas;Měna;Celkem;Na cestě;…`, one row per currency) replaces the stored Fio balances:
+   only the latest export counts. Its `Celkem` per currency shows in the **Hotovost** card next to the T212
+   cash, converted to Kč at today's rate. The Fio export has no Kč deposits, so cash can't be derived from the
+   trades file: export it again to refresh it.
 
 What the app reads from the export (format defined by the skill: `;`-separated, UTF-8 with BOM, decimal comma,
 quoted fields may hold `;`):

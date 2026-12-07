@@ -1,9 +1,14 @@
-import type { CashEvent, Trade } from '../../shared/types.ts';
+import type { CashEvent, FioBalances, Trade } from '../../shared/types.ts';
 
 const HEADER = 'Datum;Čas;Typ;Směr;Symbol';
 
 /** The Fio e-Broker trade export ("Obchody"), recognised by its header. */
 export const isFioCsv = (text: string): boolean => text.replace(/^﻿/, '').startsWith(HEADER);
+
+const CASH_HEADER = 'Datum;Čas;Měna;Celkem;Na cestě';
+
+/** The Fio e-Broker cash export ("Peníze"): one row per currency, the balances at the moment of export. */
+export const isFioCashCsv = (text: string): boolean => text.replace(/^﻿/, '').startsWith(CASH_HEADER);
 
 /** Prague codes whose Yahoo symbol isn't just the code after "BAA". */
 const PRAGUE: Record<string, string> = { CZGCE: 'COLT', GECBA: 'MONET' };
@@ -154,4 +159,26 @@ export function parseFioCsv(text: string): Omit<Trade, 'id'>[] {
     });
   }
   return out;
+}
+
+/**
+ * The cash export's balance per currency ("Celkem"), as of the export's date and time; currencies with
+ * an empty total are left out. Null for a file without rows.
+ */
+export function parseFioBalances(text: string): FioBalances | null {
+  const lines = text
+    .replace(/^﻿/, '')
+    .split(/\r?\n/)
+    .slice(1)
+    .filter((l) => l.trim());
+  if (!lines.length) return null;
+  let asOf = '';
+  const balances: FioBalances['balances'] = [];
+  for (const line of lines) {
+    const [date = '', time = '', currency = '', total = ''] = splitFioLine(line);
+    if (!asOf && date) asOf = `${isoDate(date)}T${time}`;
+    const amount = num(total);
+    if (currency && total.trim() && Number.isFinite(amount)) balances.push({ currency, amount });
+  }
+  return { asOf, balances };
 }

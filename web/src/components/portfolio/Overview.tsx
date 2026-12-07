@@ -220,6 +220,28 @@ export function Overview({
   const pricesAge = data.pricesAsOf ? Date.parse(today) - Date.parse(data.pricesAsOf.slice(0, 10)) : 0;
   const pricesOld = !closed && pricesAge > 86_400_000;
   const missing = closed ? [] : (data.priceProblems ?? []);
+  // cash at both brokers (now only: the exports and the T212 API know only today's balance), in Kč
+  const fioCash = closed ? [] : (data.fioCash?.balances ?? []).filter((b) => b.amount !== 0);
+  const cashParts = [
+    ...fioCash.map((b) => ({ broker: 'Fio', ...b })),
+    ...(cash ? [{ broker: 'T212', currency: cash.currency, amount: cash.available }] : []),
+  ];
+  const cashCzk = cashParts.reduce((a, c) => a + c.amount * fxOn(data, c.currency, asOf), 0);
+  const cashKpi = cashParts.length
+    ? {
+        label: 'Hotovost',
+        value: fczk(cashCzk),
+        sub: (['Fio', 'T212'] as const)
+          .map((broker) => {
+            const parts = cashParts.filter((c) => c.broker === broker);
+            return parts.length
+              ? `${broker} ${parts.map((c) => fmoney(c.amount, c.currency, c.currency === 'CZK' ? 0 : 2)).join(' + ')}`
+              : '';
+          })
+          .filter(Boolean)
+          .join(' · '),
+      }
+    : null;
   // donut: the 6 biggest positions and the rest together (the chart palette has 7 colours), in tis. Kč like the other charts
   const donut = useMemo<Bar[]>(() => {
     // one slice per symbol, even when it is held at both brokers
@@ -483,7 +505,7 @@ export function Overview({
             // the indexes' yearly return on the same money and days
             sub: `MSCI World ${pct(ret.msciPa)} · S&P 500 ${pct(ret.sp500Pa)}`,
           },
-          cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
+          cashKpi,
         ]}
       />
       <div className="grid gap-2.5 lg:grid-cols-[2fr_1fr]">

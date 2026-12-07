@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { fioSymbolToYahoo, isFioCsv, parseFioCash, parseFioCsv, splitFioLine } from './fioCsv';
+import {
+  fioSymbolToYahoo,
+  isFioCashCsv,
+  isFioCsv,
+  parseFioBalances,
+  parseFioCash,
+  parseFioCsv,
+  splitFioLine,
+} from './fioCsv';
 
 const HEADER =
   'Datum;Čas;Typ;Směr;Symbol;Cena;Počet;Měna;Objem CZK;Poplatky CZK;Objem USD;Poplatky USD;Objem EUR;Poplatky EUR;Text Fio';
@@ -143,5 +151,39 @@ describe('splitFioLine', () => {
   it('a dividend whose text has a semicolon still reads right', () => {
     const [c] = parseFioCash(file('27.11.2015;00:00;Dividenda;Příchozí;SBUX;1,00;0,40;USD;;;0,40;0,00;;;"SBUX - Dividenda; USA"'));
     expect(c).toMatchObject({ symbol: 'SBUX', amount: 0.4, currency: 'USD' });
+  });
+});
+
+describe('Fio cash balances ("Peníze" export)', () => {
+  const CASH_HEADER =
+    'Datum;Čas;Měna;Celkem;Na cestě;V nákupech;V prodejích;Kupní síla;Peníze k výběru;Kupní síla 2';
+  const cashFile = (...rows: string[]) => `﻿${[CASH_HEADER, ...rows].join('\r\n')}\r\n`;
+  const sample = cashFile(
+    '07.12.2026;17:40;CZK;882,31;;;;882,31;882,00;882,31',
+    '07.12.2026;17:40;USD;15,81;0,00;0,00;11250,14;15,81;15,81;15,81',
+    '07.12.2026;17:40;EUR;0,11;;;;0,11;0,11;0,11',
+    '07.12.2026;17:40;PLN;;;;;0,00;0,00;0,00',
+    '07.12.2026;17:40;GBP;;;;;0,00;0,00;0,00',
+  );
+
+  it('is told apart from the trade export by its header', () => {
+    expect(isFioCashCsv(sample)).toBe(true);
+    expect(isFioCsv(sample)).toBe(false);
+    expect(isFioCashCsv(file())).toBe(false);
+  });
+
+  it('reads each currency\'s total, skipping empty ones, with the time of the export', () => {
+    expect(parseFioBalances(sample)).toEqual({
+      asOf: '2026-12-07T17:40',
+      balances: [
+        { currency: 'CZK', amount: 882.31 },
+        { currency: 'USD', amount: 15.81 },
+        { currency: 'EUR', amount: 0.11 },
+      ],
+    });
+  });
+
+  it('a file without any rows gives nothing', () => {
+    expect(parseFioBalances(cashFile())).toBeNull();
   });
 });

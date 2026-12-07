@@ -30,3 +30,23 @@ describe('importMessage', () => {
     expect(importMessage({ imported: 1, cash: 0, unknown: [], failed: [] })).toBe('Importováno 1 obchodů');
   });
 });
+
+describe('the Fio cash export', () => {
+  it('is accepted too', () => {
+    expect(notFioReason('﻿Datum;Čas;Měna;Celkem;Na cestě;V nákupech\r\n')).toBeNull();
+  });
+  it('its import says which balances came in', () => {
+    expect(
+      importMessage({
+        imported: 0,
+        cash: 0,
+        unknown: [],
+        failed: [],
+        balances: [
+          { currency: 'CZK', amount: 882.31 },
+          { currency: 'USD', amount: 15.81 },
+        ],
+      }),
+    ).toBe('Importována hotovost Fio: CZK, USD');
+  });
+});

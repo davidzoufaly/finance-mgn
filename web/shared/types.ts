@@ -206,6 +206,13 @@ export interface Quote {
   fetchedAt: string;
 }
 
+/** Cash at Fio e-Broker per currency, from its "Peníze" export. */
+export interface FioBalances {
+  /** YYYY-MM-DDTHH:MM of the export */
+  asOf: string;
+  balances: { currency: string; amount: number }[];
+}
+
 export interface PortfolioData {
   trades: Trade[];
   /** dividends, taxes, fees (optional: older payloads have none) */
@@ -220,6 +227,8 @@ export interface PortfolioData {
   /** held symbols Yahoo can't give a price for right now (down, unknown) */
   priceProblems?: string[];
   t212?: T212Status;
+  /** cash at Fio from the latest "Peníze" export; none until one is imported */
+  fioCash?: FioBalances;
 }
 
 export interface T212Instrument {
@@ -255,4 +264,6 @@ export interface ImportSummary {
   unknown: string[];
   /** symbols Yahoo couldn't be asked about (down, timeout): currency guessed from the suffix */
   failed: string[];
+  /** a cash export ("Peníze") was imported: the balances it held */
+  balances?: FioBalances['balances'];
 }
