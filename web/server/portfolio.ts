@@ -1,5 +1,5 @@
 import type { ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
-import { fxSymbol, parseChart } from '../src/lib/yahoo.ts';
+import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
 import { csvToTrades } from '../src/lib/yahooCsv.ts';
 import { db, tx } from './db.ts';
 
@@ -7,7 +7,6 @@ type Row = Record<string, unknown>;
 
 /** "Same money, same days" benchmarks: MSCI World and S&P 500, accumulating ETFs in EUR. */
 export const BENCHMARKS = ['EUNL.DE', 'SXR8.DE'] as const;
-const STALE_MS = 15 * 60 * 1000;
 const TIMEOUT_MS = 8000;
 const PARALLEL = 4;
 
@@ -39,7 +38,19 @@ export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const t of rows)
-      ins.run(t.source, t.broker, t.symbol, t.date, t.side, t.quantity, t.price, t.currency, t.fee, t.feeCurrency, t.feeEstimated ? 1 : 0);
+      ins.run(
+        t.source,
+        t.broker,
+        t.symbol,
+        t.date,
+        t.side,
+        t.quantity,
+        t.price,
+        t.currency,
+        t.fee,
+        t.feeCurrency,
+        t.feeEstimated ? 1 : 0,
+      );
   });
 
 // ---------- settings ----------
@@ -50,17 +61,42 @@ export const getPortfolioSettings = (): { skipSymbols: string[] } => {
 
 export const savePortfolioSettings = (s: { skipSymbols: string[] }) =>
   db
-    .prepare("INSERT INTO settings (key, value) VALUES ('portfolio', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+    .prepare(
+      "INSERT INTO settings (key, value) VALUES ('portfolio', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
     .run(JSON.stringify(s));
 
 // ---------- price cache ----------
 const quoteRows = () => db.prepare('SELECT * FROM quotes').all() as Row[];
 
 const lastClose = (symbol: string) =>
-  (db.prepare('SELECT date, close FROM price_history WHERE symbol = ? ORDER BY date DESC LIMIT 1').get(symbol) as Row | undefined)
-    ?.date as string | undefined;
+  (
+    db
+      .prepare('SELECT date, close FROM price_history WHERE symbol = ? ORDER BY date DESC LIMIT 1')
+      .get(symbol) as Row | undefined
+  )?.date as string | undefined;
 
-const isStale = (fetchedAt: unknown) => typeof fetchedAt !== 'string' || Date.now() - Date.parse(fetchedAt) > STALE_MS;
+/** Per symbol: when its quote was fetched and its last failed/unknown attempt, for `needsFetch`. */
+const fetchState = () => {
+  const m = new Map<string, { fetchedAt?: string; attemptAt?: string; attempt?: 'failed' | 'unknown' }>();
+  for (const q of quoteRows()) m.set(String(q.symbol), { fetchedAt: String(q.fetched_at) });
+  for (const a of db.prepare('SELECT * FROM price_attempts').all() as Row[])
+    m.set(String(a.symbol), {
+      ...m.get(String(a.symbol)),
+      attemptAt: String(a.attempted_at),
+      attempt: a.result as 'failed' | 'unknown',
+    });
+  return m;
+};
+
+const recordAttempt = (symbol: string, result: 'ok' | 'failed' | 'unknown') =>
+  result === 'ok'
+    ? db.prepare('DELETE FROM price_attempts WHERE symbol = ?').run(symbol)
+    : db
+        .prepare(
+          'INSERT INTO price_attempts (symbol, attempted_at, result) VALUES (?, ?, ?) ON CONFLICT(symbol) DO UPDATE SET attempted_at = excluded.attempted_at, result = excluded.result',
+        )
+        .run(symbol, new Date().toISOString(), result);
 
 type Fetched = { kind: 'ok'; json: unknown } | { kind: 'unknown' } | { kind: 'failed' };
 
@@ -90,7 +126,14 @@ const store = (symbol: string, d: NonNullable<ReturnType<typeof parseChart>>, re
       `INSERT INTO quotes (symbol, price, previous_close, currency, price_divisor, fetched_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(symbol) DO UPDATE SET price = excluded.price, previous_close = excluded.previous_close,
        currency = excluded.currency, price_divisor = excluded.price_divisor, fetched_at = excluded.fetched_at`,
-    ).run(symbol, d.price, Number.isFinite(d.previousClose) ? d.previousClose : null, d.currency, d.priceDivisor, new Date().toISOString());
+    ).run(
+      symbol,
+      d.price,
+      Number.isFinite(d.previousClose) ? d.previousClose : null,
+      d.currency,
+      d.priceDivisor,
+      new Date().toISOString(),
+    );
   });
 
 /** Stored closes differ from Yahoo's by more than 1 % on a shared day: Yahoo re-adjusted (a split). */
@@ -108,7 +151,10 @@ const FULL = () => `period1=0&period2=${Math.floor(Date.now() / 1000)}`;
 const refreshOne = async (symbol: string): Promise<'ok' | 'unknown' | 'failed'> => {
   const last = lastClose(symbol);
   const from = last ? Math.floor((Date.parse(`${last}T00:00:00Z`) - 7 * 86_400_000) / 1000) : 0;
-  const r = await fetchChart(symbol, last ? `period1=${from}&period2=${Math.floor(Date.now() / 1000)}` : FULL());
+  const r = await fetchChart(
+    symbol,
+    last ? `period1=${from}&period2=${Math.floor(Date.now() / 1000)}` : FULL(),
+  );
   if (r.kind !== 'ok') return r.kind;
   const d = parseChart(r.json);
   if (!d) return 'unknown';
@@ -124,15 +170,20 @@ const refreshOne = async (symbol: string): Promise<'ok' | 'unknown' | 'failed'> 
 };
 
 /** Fetches stale symbols (or all with `force`) from Yahoo; a failed fetch keeps the cache. */
-export async function refresh(symbols: string[], { force = false } = {}): Promise<{ unknown: string[]; failed: string[] }> {
-  const fetched = new Map(quoteRows().map((q) => [String(q.symbol), q.fetched_at]));
-  const todo = [...new Set(symbols)].filter((s) => force || isStale(fetched.get(s)));
+export async function refresh(
+  symbols: string[],
+  { force = false } = {},
+): Promise<{ unknown: string[]; failed: string[] }> {
+  const state = fetchState();
+  const now = Date.now();
+  const todo = [...new Set(symbols)].filter((s) => force || needsFetch(state.get(s) ?? {}, now));
   const unknown: string[] = [];
   const failed: string[] = [];
   for (let i = 0; i < todo.length; i += PARALLEL) {
     const batch = todo.slice(i, i + PARALLEL);
     const res = await Promise.all(batch.map(refreshOne));
     res.forEach((r, j) => {
+      recordAttempt(batch[j]!, r);
       if (r === 'unknown') unknown.push(batch[j]!);
       if (r === 'failed') failed.push(batch[j]!);
     });
@@ -171,15 +222,20 @@ export function portfolioData(): PortfolioData {
       fetchedAt: String(q.fetched_at),
     };
   const history: Record<string, [string, number][]> = {};
-  for (const r of db.prepare('SELECT symbol, date, close FROM price_history ORDER BY symbol, date').all() as Row[])
+  for (const r of db
+    .prepare('SELECT symbol, date, close FROM price_history ORDER BY symbol, date')
+    .all() as Row[])
     (history[String(r.symbol)] ??= []).push([String(r.date), Number(r.close)]);
   const needed = neededSymbols();
+  const state = fetchState();
+  const now = Date.now();
   return {
     trades: listTrades(),
     quotes,
     history,
     skipSymbols: getPortfolioSettings().skipSymbols,
-    stale: needed.some((s) => isStale(quotes[s]?.fetchedAt)),
+    // symbols in a back-off (failed / unknown) don't count, so the page stops polling for them
+    stale: needed.some((s) => needsFetch(state.get(s) ?? {}, now)),
   };
 }
 
@@ -189,10 +245,12 @@ export async function importCsv(text: string): Promise<ImportSummary> {
   // check the file before asking Yahoo anything (throws on a wrong file; nothing is stored then)
   const symbols = [...new Set(csvToTrades(text, {}, skip).trades.map((t) => t.symbol))];
   // learn each symbol's currency (and pence) from Yahoo; symbols it can't reach fall back to the suffix
-  const { unknown } = await refresh(symbols);
+  const { unknown, failed } = await refresh(symbols);
   const known: Record<string, { currency: string; priceDivisor: number }> = {};
-  for (const q of quoteRows()) known[String(q.symbol)] = { currency: String(q.currency), priceDivisor: Number(q.price_divisor) };
+  for (const q of quoteRows())
+    known[String(q.symbol)] = { currency: String(q.currency), priceDivisor: Number(q.price_divisor) };
   const { trades, summary } = csvToTrades(text, known, skip);
   replaceCsvTrades(trades);
-  return { ...summary, unknown: unknown.filter((s) => trades.some((t) => t.symbol === s)) };
+  const traded = (s: string) => trades.some((t) => t.symbol === s);
+  return { ...summary, unknown: unknown.filter(traded), failed: failed.filter(traded) };
 }

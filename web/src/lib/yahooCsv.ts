@@ -80,7 +80,7 @@ export function csvToTrades(
   text: string,
   known: Record<string, { currency: string; priceDivisor: number }>,
   skip: string[],
-): { trades: Omit<Trade, 'id'>[]; summary: Omit<ImportSummary, 'unknown'> } {
+): { trades: Omit<Trade, 'id'>[]; summary: Omit<ImportSummary, 'unknown' | 'failed'> } {
   const { header } = columns(text);
   if (REQUIRED.some((c) => !header.includes(c))) throw new Error('Soubor není export portfolia z Yahoo.');
   const parsed = parseYahooCsv(text);
@@ -109,5 +109,19 @@ export function csvToTrades(
       feeEstimated: est !== null,
     });
   }
+  // only skipped symbols left: storing nothing would wipe every Fio trade
+  if (trades.length === 0) throw new Error('V souboru nejsou žádné obchody.');
   return { trades, summary: { imported: trades.length, watchlist: parsed.watchlist.length, skipped: [...skipped] } };
+}
+
+/** The toast after an import: what came in, what was skipped, and which prices Yahoo didn't give. */
+export function importMessage(s: ImportSummary): string {
+  return [
+    `Importováno ${s.imported} obchodů`,
+    s.skipped.length ? `přeskočeno ${s.skipped.join(', ')}` : '',
+    s.unknown.length ? `neznámé: ${s.unknown.join(', ')}` : '',
+    s.failed.length ? `ceny nedostupné: ${s.failed.join(', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

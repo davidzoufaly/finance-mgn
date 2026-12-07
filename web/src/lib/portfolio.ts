@@ -172,7 +172,9 @@ const sum = (xs: (number | undefined)[]) => xs.reduce<number>((a, x) => (fin(x) 
 /** Portfolio totals in Kč. Positions without a price add their cost but no gain or loss. */
 export function portfolioTotals(p: { open: Position[]; closed: Position[] }) {
   const all = [...p.open, ...p.closed];
-  const value = sum(p.open.map((x) => x.value));
+  // unpriced positions count at cost (as in the chart and the returns), but add no gain
+  const pricedValue = sum(p.open.map((x) => x.value));
+  const value = sum(p.open.map((x) => x.value ?? (fin(x.cost) ? x.cost : 0)));
   const unrealized = sum(p.open.map((x) => x.gain));
   const realized = sum(all.map((x) => x.realizedCzk));
   const fees = sum(all.map((x) => x.fees));
@@ -194,7 +196,7 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }) {
     gain,
     gainPct: spent ? gain / spent : 0,
     dayGain,
-    dayPct: value - dayGain ? dayGain / (value - dayGain) : 0,
+    dayPct: pricedValue - dayGain ? dayGain / (pricedValue - dayGain) : 0,
     byCurrency: [...byCcy]
       .toSorted(([a, x], [b, y]) => (a === 'CZK' ? -1 : b === 'CZK' ? 1 : y.czk - x.czk))
       .map(([currency, v]) => ({ currency, value: v.value })),
@@ -216,15 +218,23 @@ export interface Flow {
   amount: number;
 }
 
-/** Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+). */
+/**
+ * Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+).
+ * A sell of more than is held counts only what was held, like the positions.
+ */
 export function cashFlows(data: PortfolioData, asOf: string): Flow[] {
+  const held = new Map<string, number>();
   return data.trades
     .filter((t) => t.date <= asOf)
     .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
     .map((t) => {
+      const key = `${t.symbol}|${t.broker}`;
+      const have = held.get(key) ?? 0;
+      const q = t.side === 'buy' ? t.quantity : Math.min(t.quantity, have);
+      held.set(key, t.side === 'buy' ? have + q : have - q);
       const fx = fxOn(data, t.currency, t.date);
       const fee = t.fee ? t.fee * (t.feeCurrency ? fxOn(data, t.feeCurrency, t.date) : fx) : 0;
-      const gross = t.quantity * t.price * fx;
+      const gross = q * t.price * fx;
       return { date: t.date, amount: t.side === 'buy' ? -(gross + fee) : gross - fee };
     })
     .filter((f) => Number.isFinite(f.amount));

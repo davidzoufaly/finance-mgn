@@ -151,6 +151,13 @@ function createTables() {
     fetched_at TEXT NOT NULL
   );
 
+  -- the last failed / unknown Yahoo attempt per symbol, so it isn't asked again right away
+  CREATE TABLE IF NOT EXISTS price_attempts (
+    symbol TEXT PRIMARY KEY,
+    attempted_at TEXT NOT NULL,
+    result TEXT NOT NULL CHECK (result IN ('failed', 'unknown'))
+  );
+
   CREATE TABLE IF NOT EXISTS price_history (
     symbol TEXT NOT NULL,
     date TEXT NOT NULL,

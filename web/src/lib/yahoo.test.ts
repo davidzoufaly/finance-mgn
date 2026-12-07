@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fxSymbol, parseChart } from './yahoo';
+import { fxSymbol, needsFetch, parseChart } from './yahoo';
 
 /** 2026-12-03 09:00 UTC and the next two days, as Yahoo's daily bar timestamps */
 const D1 = Date.UTC(2026, 11, 3, 8) / 1000;
@@ -96,5 +96,24 @@ describe('fxSymbol', () => {
   it('names the Kč rate of a currency', () => {
     expect(fxSymbol('USD')).toBe('USDCZK=X');
     expect(fxSymbol('CZK')).toBeNull();
+  });
+});
+
+describe('needsFetch', () => {
+  const now = Date.parse('2026-12-07T12:00:00Z');
+  const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+  it('a fresh quote waits 15 minutes', () => {
+    expect(needsFetch({ fetchedAt: ago(10) }, now)).toBe(false);
+    expect(needsFetch({ fetchedAt: ago(16) }, now)).toBe(true);
+    expect(needsFetch({}, now)).toBe(true);
+  });
+  it('a failed attempt backs off 15 minutes, an unknown symbol a day', () => {
+    expect(needsFetch({ attemptAt: ago(5), attempt: 'failed' }, now)).toBe(false);
+    expect(needsFetch({ attemptAt: ago(20), attempt: 'failed' }, now)).toBe(true);
+    expect(needsFetch({ attemptAt: ago(120), attempt: 'unknown' }, now)).toBe(false);
+    expect(needsFetch({ attemptAt: ago(25 * 60), attempt: 'unknown' }, now)).toBe(true);
+  });
+  it('a stale quote with a recent failed attempt still waits', () => {
+    expect(needsFetch({ fetchedAt: ago(60), attemptAt: ago(3), attempt: 'failed' }, now)).toBe(false);
   });
 });

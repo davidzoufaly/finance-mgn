@@ -199,14 +199,15 @@ describe('portfolioTotals', () => {
       TODAY,
     );
     const t = portfolioTotals(out);
-    expect(t.value).toBe(15 * 310 * 25);
+    // the unpriced ZZZ counts at its cost, like the chart and the returns do
+    expect(t.value).toBe(15 * 310 * 25 + 2500);
     expect(t.cost).toBe(52_500 + 2500);
     expect(t.unrealized).toBe(15 * 310 * 25 - 52_500);
     expect(t.realized).toBe(20_000);
     expect(t.gain).toBe(t.unrealized + 20_000);
     expect(t.gainPct).toBeCloseTo(t.gain / (20_000 + 50_000 + 2500), 10);
     expect(t.dayGain).toBe(3750);
-    expect(t.dayPct).toBeCloseTo(3750 / (t.value - 3750), 10);
+    expect(t.dayPct).toBeCloseTo(3750 / (15 * 310 * 25 - 3750), 10);
   });
 
   it('holdings by currency, in their own units, Kč first', () => {
@@ -373,5 +374,18 @@ describe('tradeMarks', () => {
       trade({ symbol: 'AAA', date: '2026-03-19', side: 'buy', quantity: 1, price: 100 }),
     ]);
     expect(tradeMarks(r, pts).map((m) => m.x)).toEqual(['2026-03-19']);
+  });
+});
+
+describe('cashFlows with an oversell', () => {
+  it('a sell of more than is held brings only what was held, like the positions', () => {
+    const d = data([
+      trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 5, price: 100 }),
+      trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 10, price: 100 }),
+    ]);
+    expect(cashFlows(d, TODAY)).toEqual([
+      { date: '2026-08-03', amount: -12_500 },
+      { date: '2026-09-01', amount: 12_500 },
+    ]);
   });
 });

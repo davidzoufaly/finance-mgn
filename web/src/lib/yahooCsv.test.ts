@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { csvToTrades, currencyFromSuffix, estimateFioFee, parseYahooCsv } from './yahooCsv';
+import { csvToTrades, currencyFromSuffix, estimateFioFee, importMessage, parseYahooCsv } from './yahooCsv';
 
 const HEADER =
   'Symbol,Current Price,Date,Time,Change,Open,High,Low,Volume,Trade Date,Purchase Price,Quantity,Commission,High Limit,Low Limit,Comment,Transaction Type';
@@ -126,5 +126,22 @@ describe('csvToTrades', () => {
 
   it('rejects a file with no trades', () => {
     expect(() => csvToTrades(csv('TSLA,1,2026/12/04,16:00 EST,0,1,1,1,1,,,,,,,,'), {}, [])).toThrow('V souboru nejsou žádné obchody.');
+  });
+});
+
+describe('csvToTrades with only skipped symbols', () => {
+  it('rejects the file instead of wiping every stored trade', () => {
+    expect(() => csvToTrades(csv(row('EWG.L', '20261105', '103.2', '1029', '', 'BUY')), {}, ['EWG.L'])).toThrow(
+      'V souboru nejsou žádné obchody.',
+    );
+  });
+});
+
+describe('importMessage', () => {
+  it('names skipped, unknown and unreachable symbols', () => {
+    expect(importMessage({ imported: 57, watchlist: 3, skipped: ['EWG.L'], unknown: ['XYZ'], failed: ['GOOG', 'V'] })).toBe(
+      'Importováno 57 obchodů · přeskočeno EWG.L · neznámé: XYZ · ceny nedostupné: GOOG, V',
+    );
+    expect(importMessage({ imported: 1, watchlist: 0, skipped: [], unknown: [], failed: [] })).toBe('Importováno 1 obchodů');
   });
 });

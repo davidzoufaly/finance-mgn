@@ -55,3 +55,20 @@ export function parseChart(json: unknown): ChartData | null {
 
 /** Yahoo's symbol for a currency's rate in Kč; none for Kč itself. */
 export const fxSymbol = (currency: string): string | null => (currency === 'CZK' ? null : `${currency}CZK=X`);
+
+const MIN = 60_000;
+
+/**
+ * Whether to ask Yahoo for a symbol now: its quote is older than 15 minutes, and it isn't in a back-off
+ * after a failed attempt (15 minutes) or after Yahoo said it doesn't know it (a day).
+ */
+export function needsFetch(
+  s: { fetchedAt?: string; attemptAt?: string; attempt?: 'failed' | 'unknown' },
+  now: number,
+): boolean {
+  if (s.attemptAt && s.attempt) {
+    const wait = s.attempt === 'unknown' ? 24 * 60 * MIN : 15 * MIN;
+    if (now - Date.parse(s.attemptAt) < wait) return false;
+  }
+  return !s.fetchedAt || now - Date.parse(s.fetchedAt) > 15 * MIN;
+}

@@ -199,5 +199,8 @@ export interface ImportSummary {
   imported: number;
   watchlist: number;
   skipped: string[];
+  /** symbols Yahoo doesn't know */
   unknown: string[];
+  /** symbols Yahoo couldn't be asked about (down, timeout): currency guessed from the suffix */
+  failed: string[];
 }

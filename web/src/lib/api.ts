@@ -13,6 +13,7 @@ import type {
   TransactionInput,
 } from '../../shared/types.ts';
 import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic.ts';
+import { importMessage } from './yahooCsv';
 import { useYear } from './year.ts';
 
 const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
@@ -27,7 +28,10 @@ const call = async <T>(method: string, url: string, body?: unknown): Promise<T> 
 };
 
 export const stateQuery = (year: number) =>
-  queryOptions({ queryKey: ['state', year], queryFn: () => call<FinanceState>('GET', `/state?year=${year}`) });
+  queryOptions({
+    queryKey: ['state', year],
+    queryFn: () => call<FinanceState>('GET', `/state?year=${year}`),
+  });
 
 export const useFinance = (year: number) => useSuspenseQuery(stateQuery(year)).data;
 
@@ -164,15 +168,7 @@ export const useImportPortfolio = () => {
       return data;
     },
     onSuccess: (r) => {
-      toast(
-        [
-          `Importováno ${r.imported} obchodů`,
-          r.skipped.length ? `přeskočeno ${r.skipped.join(', ')}` : '',
-          r.unknown.length ? `neznámé: ${r.unknown.join(', ')}` : '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      );
+      toast(importMessage(r));
       void qc.invalidateQueries({ queryKey: ['portfolio'] });
     },
     onError: (e) => toast.error(e.message),
@@ -262,7 +258,11 @@ export const useRemoveTransaction = () => {
         await call('DELETE', `/transactions/${tx.id}`);
         const { id: _id, ...prev } = tx;
         toast('Smazáno', {
-          action: { label: 'Zpět', onClick: () => void call('POST', '/transactions', prev).then(invalidate, (e: Error) => toast.error(e.message)) },
+          action: {
+            label: 'Zpět',
+            onClick: () =>
+              void call('POST', '/transactions', prev).then(invalidate, (e: Error) => toast.error(e.message)),
+          },
           duration: UNDO_MS,
         });
       } catch (err) {
@@ -284,7 +284,8 @@ export const useAddTransaction = () => {
       toast('Přidáno', {
         action: {
           label: 'Zpět',
-          onClick: () => void call('DELETE', `/transactions/${id}`).then(invalidate, (e: Error) => toast.error(e.message)),
+          onClick: () =>
+            void call('DELETE', `/transactions/${id}`).then(invalidate, (e: Error) => toast.error(e.message)),
         },
         duration: UNDO_MS,
       });
