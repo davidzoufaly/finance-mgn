@@ -41,7 +41,7 @@ export function Nav() {
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur">
       <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
         <Link to="/" className="text-sm font-semibold">
-          Kicott
+          Warren
         </Link>
         <nav className="flex flex-wrap justify-center gap-1">
           {NAV.map((n) => (
