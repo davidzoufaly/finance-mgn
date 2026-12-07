@@ -13,6 +13,7 @@ import {
   valueSeries,
 } from '@/lib/portfolio';
 import { SmallKpis, Tile, type Tone } from '../widgets';
+import { Positions } from './Positions';
 
 export type Range = '1r' | '3r' | '5r' | 'vse';
 const RANGES: { id: Range; label: string; years: number }[] = [
@@ -152,9 +153,14 @@ export function Overview({
         cells={[
           { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci), tone: tone(ret.vsMsci) },
           { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500), tone: tone(ret.vsSp500) },
-          { label: `Realizovaný zisk ${year}`, value: signed(fczk(realized), realized), tone: tone(realized) },
+          {
+            label: `Realizovaný zisk ${year}`,
+            value: signed(fczk(realized), realized),
+            tone: tone(realized),
+          },
         ]}
       />
+      <Positions open={pos.open} closed={pos.closed} />
       {pos.warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{pos.warnings.join(' · ')}</p>}
     </div>
   );

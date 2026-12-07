@@ -1,0 +1,230 @@
+import { ChevronRight } from 'lucide-react';
+import { Fragment, type ReactNode, useState } from 'react';
+import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
+import type { Position, TradeRow } from '@/lib/portfolio';
+import { Panel } from '../widgets';
+
+const toneOf = (n: number | undefined) =>
+  n === undefined || !Number.isFinite(n) ? '' : n > 0 ? 'text-green' : n < 0 ? 'text-red' : '';
+const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
+
+/** A Kč amount with the instrument-currency amount small underneath (skipped for Kč instruments). */
+function Money({
+  czk,
+  ccy,
+  currency,
+  sign,
+  tone,
+}: { czk?: number; ccy?: number; currency: string; sign?: boolean; tone?: boolean }) {
+  if (czk === undefined || !Number.isFinite(czk)) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className={`block ${tone ? toneOf(czk) : ''}`}>
+      {sign ? signed(fczk(czk), czk) : fczk(czk)}
+      {currency !== 'CZK' && ccy !== undefined && Number.isFinite(ccy) && (
+        <span className="block text-[11px] text-muted-foreground">
+          {sign ? signed(fmoney(ccy, currency), ccy) : fmoney(ccy, currency)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function Pct({ value }: { value?: number }) {
+  if (value === undefined || !Number.isFinite(value)) return null;
+  return <span className={`block text-[11px] ${toneOf(value)}`}>{signed(fpct(value), value)}</span>;
+}
+
+function BrokerBadge({ broker }: { broker: Position['broker'] }) {
+  return (
+    <span className="rounded-full bg-raised px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+      {broker === 'fio' ? 'Fio' : 'T212'}
+    </span>
+  );
+}
+
+/** The trades of one position, under its row. */
+function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
+  return (
+    <tr>
+      <td colSpan={cols} className="pb-2 pl-5">
+        <table className="w-full text-xs">
+          <tbody>
+            {trades.toReversed().map((t) => (
+              <tr key={t.id} className="border-b border-separator/30 text-muted-foreground last:border-b-0">
+                <td className="py-1 pr-3 tabular-nums">{fdate(t.date)}</td>
+                <td className={`py-1 pr-3 ${t.side === 'buy' ? 'text-green' : 'text-red'}`}>
+                  {t.side === 'buy' ? 'nákup' : 'prodej'}
+                </td>
+                <td className="num py-1 pr-3">{fnum.format(t.quantity)} ks</td>
+                <td className="num py-1 pr-3">{fmoney(t.price, t.currency)}</td>
+                <td className="num py-1 pr-3 text-foreground">{fczk(t.amountCzk)}</td>
+                <td className="num py-1 pr-3">
+                  {t.fee ? (
+                    <>
+                      poplatek {fmoney(t.fee, t.feeCurrency || t.currency)}
+                      {t.feeEstimated && <span className="ml-1 opacity-70">(odhad)</span>}
+                    </>
+                  ) : (
+                    ''
+                  )}
+                </td>
+                <td className={`num py-1 ${toneOf(t.realizedCzk)}`}>
+                  {t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk)
+                    ? `${signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno`
+                    : ''}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </td>
+    </tr>
+  );
+}
+
+function Toggle({
+  open,
+  label,
+  onClick,
+  children,
+}: { open: boolean; label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-label={`${label}: ${open ? 'skrýt' : 'ukázat'} obchody`}
+      onClick={(e) => {
+        // the row toggles too: don't let the click reach it
+        e.stopPropagation();
+        onClick();
+      }}
+      className="inline-flex items-center gap-1.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-blue"
+    >
+      <ChevronRight className={`size-3.5 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+      {children}
+    </button>
+  );
+}
+
+const HEAD = ['Symbol', 'ks', 'Prům. cena', 'Cena', 'Dnes', 'Zisk', 'Náklady', 'Hodnota'];
+
+/** Open positions as an accordion; closed ones in a collapsed section below. */
+export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [showClosed, setShowClosed] = useState(false);
+  const closedRealized = closed.reduce((a, p) => a + p.realizedCzk, 0);
+  const toggle = (key: string) =>
+    setExpanded((s) => {
+      const n = new Set(s);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
+      return n;
+    });
+  return (
+    <div className="space-y-2.5">
+      <Panel title="Pozice" aside={`${open.length} pozic`}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-muted-foreground">
+                {HEAD.map((h, i) => (
+                  <th key={h} className={`py-1.5 font-medium ${i === 0 ? 'text-left' : 'num'}`}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {open.map((p) => {
+                const isOpen = expanded.has(p.key);
+                return (
+                  <Fragment key={p.key}>
+                    <tr
+                      className="cursor-pointer border-b border-separator/60 align-top transition-colors hover:bg-raised/40"
+                      onClick={() => toggle(p.key)}
+                    >
+                      <td className="py-1.5 pr-3">
+                        <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
+                          <span className="font-medium">{p.symbol}</span>
+                          <BrokerBadge broker={p.broker} />
+                        </Toggle>
+                      </td>
+                      <td className="num py-1.5">{fnum.format(p.quantity)}</td>
+                      <td className="num py-1.5">{fmoney(p.avgPrice, p.currency)}</td>
+                      <td className="num py-1.5">
+                        {p.price === undefined ? (
+                          <span className="text-xs text-muted-foreground">bez ceny</span>
+                        ) : (
+                          fmoney(p.price, p.currency)
+                        )}
+                      </td>
+                      <td className="num py-1.5">
+                        <Money czk={p.dayGain} currency="CZK" sign tone />
+                        <Pct value={p.dayPct} />
+                      </td>
+                      <td className="num py-1.5">
+                        <Money czk={p.gain} ccy={p.gainCcy} currency={p.currency} sign tone />
+                        <Pct value={p.gainPct} />
+                      </td>
+                      <td className="num py-1.5">
+                        <Money czk={p.cost} ccy={p.costCcy} currency={p.currency} />
+                      </td>
+                      <td className="num py-1.5 font-medium">
+                        <Money czk={p.value} ccy={p.valueCcy} currency={p.currency} />
+                      </td>
+                    </tr>
+                    {isOpen && <TradeRows trades={p.trades} cols={HEAD.length} />}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      {closed.length > 0 && (
+        <Panel
+          title={
+            <Toggle open={showClosed} label="Uzavřené pozice" onClick={() => setShowClosed((v) => !v)}>
+              Uzavřené pozice ({closed.length})
+            </Toggle>
+          }
+          aside={<span className={toneOf(closedRealized)}>realizováno {signed(fczk(closedRealized), closedRealized)}</span>}
+        >
+          {showClosed && (
+            <table className="w-full text-sm">
+              <tbody>
+                {closed.map((p) => {
+                  const isOpen = expanded.has(p.key);
+                  const lastSell = p.trades.findLast((t) => t.side === 'sell');
+                  return (
+                    <Fragment key={p.key}>
+                      <tr
+                        className="cursor-pointer border-b border-separator/60 hover:bg-raised/40"
+                        onClick={() => toggle(p.key)}
+                      >
+                        <td className="py-1.5 pr-3">
+                          <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
+                            <span className="font-medium">{p.symbol}</span>
+                            <BrokerBadge broker={p.broker} />
+                          </Toggle>
+                        </td>
+                        <td className="py-1.5 text-xs text-muted-foreground">
+                          {lastSell ? `prodáno ${fdate(lastSell.date)}` : ''}
+                        </td>
+                        <td className={`num py-1.5 font-medium ${toneOf(p.realizedCzk)}`}>
+                          {signed(fczk(p.realizedCzk), p.realizedCzk)}
+                        </td>
+                      </tr>
+                      {isOpen && <TradeRows trades={p.trades} cols={3} />}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
