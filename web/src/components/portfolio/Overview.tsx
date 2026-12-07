@@ -5,7 +5,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import {
   buildPositions,
+  cashFlows,
   cashInCzk,
+  periodChange,
   incomeInYear,
   portfolioTotals,
   realizedInYear,
@@ -20,14 +22,17 @@ import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
 import { T212Panel } from './T212Panel';
 
-export type Range = 'ytd' | '1r' | '3r' | '5r' | 'vse';
-const RANGES: { id: Range; label: string; years: number }[] = [
-  // since 1. 1. of the year shown (years 0 is handled below)
-  { id: 'ytd', label: 'YTD', years: 0 },
-  { id: '1r', label: '1R', years: 1 },
-  { id: '3r', label: '3R', years: 3 },
-  { id: '5r', label: '5R', years: 5 },
-  { id: 'vse', label: 'Vše', years: 0 },
+export type Range = '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
+/** chart periods, as months back from the day shown; YTD from 1. 1., Vše from the first trade (months 0) */
+const RANGES: { id: Range; label: string; months: number }[] = [
+  { id: '1m', label: '1M', months: 1 },
+  { id: '3m', label: '3M', months: 3 },
+  { id: '6m', label: '6M', months: 6 },
+  { id: 'ytd', label: 'YTD', months: 0 },
+  { id: '1r', label: '1R', months: 12 },
+  { id: '3r', label: '3R', months: 36 },
+  { id: '5r', label: '5R', months: 60 },
+  { id: 'vse', label: 'Vše', months: 0 },
 ];
 /** the benchmarks follow the same money in and out (dividends taken out included), so the line is just the value */
 const PORTFOLIO = 'Portfolio';
@@ -42,9 +47,17 @@ const when = new Intl.DateTimeFormat('cs-CZ', {
   hour: '2-digit',
   minute: '2-digit',
 });
+const toneText = (n: number) => (n > 0 ? 'text-green' : n < 0 ? 'text-red' : '');
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
 const tone = (n: number): Tone => (n > 0 ? 'good' : n < 0 ? 'bad' : 'neutral');
-const yearsBefore = (iso: string, years: number) => `${Number(iso.slice(0, 4)) - years}${iso.slice(4)}`;
+/** `iso` n months earlier, the day clamped to the month's end (31. 3. − 1 month → 28. 2.) */
+const monthsBefore = (iso: string, n: number) => {
+  const idx = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 - n;
+  const y = Math.floor(idx / 12);
+  const m = (idx % 12) + 1;
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${y}-${String(m).padStart(2, '0')}-${String(Math.min(Number(iso.slice(8, 10)), last)).padStart(2, '0')}`;
+};
 
 /** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
 const tradeLabel = (t: TradeRow) =>
@@ -114,12 +127,24 @@ export function Overview({
   );
 
   const r = RANGES.find((x) => x.id === range)!;
-  const start =
-    range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.years ? yearsBefore(asOf, r.years) : firstTrade;
+  const start = range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
   const from = [start, firstTrade].toSorted().at(-1)!;
   // daily points up to 3 years, weekly beyond
-  const daily = range === 'ytd' || (r.years > 0 && r.years <= 3);
+  const daily = range === 'ytd' || (r.months > 0 && r.months <= 36);
   const points = useMemo(() => valueSeries(data, from, asOf, daily ? 1 : 7), [data, from, asOf, daily]);
+  // each visible line's change over the period, without the money put in or taken out meanwhile
+  const flows = useMemo(() => cashFlows(data, asOf, { income: true }), [data, asOf]);
+  const changes = useMemo(
+    () =>
+      (
+        [
+          [PORTFOLIO, 'value'],
+          ['MSCI World', 'msci'],
+          ['S&P 500', 'sp500'],
+        ] as const
+      ).map(([name, key]) => ({ name, key, ...periodChange(points, flows, key) })),
+    [points, flows],
+  );
   const rows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [
@@ -216,6 +241,19 @@ export function Overview({
           </Tabs>
         }
       >
+        <div className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums" aria-label="Změna za období">
+          {changes
+            .filter((c) => !hidden.includes(c.name))
+            .map((c) => (
+              <span key={c.name} className="inline-flex items-center gap-1.5">
+                <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${SERIES.indexOf(c.name) + 1})` }} />
+                <span className="text-muted-foreground">{c.name}</span>
+                <span className={toneText(c.abs)}>
+                  {signed(fczk(c.abs), c.abs)} · {pct(c.pct)}
+                </span>
+              </span>
+            ))}
+        </div>
         <DateLines
           rows={shownRows}
           series={SERIES}

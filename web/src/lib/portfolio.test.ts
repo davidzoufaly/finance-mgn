@@ -4,6 +4,7 @@ import {
   buildPositions,
   cashFlows,
   cashInCzk,
+  periodChange,
   fioImportGuard,
   incomeInYear,
   closeOn,
@@ -593,5 +594,31 @@ describe('fioImportGuard', () => {
     expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 40, first: '2022-01-03' })).toBe(
       'Soubor má 40 obchodů od 3. 1. 2022, uloženo je 106 od 31. 7. 2015. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.',
     );
+  });
+});
+
+describe('periodChange', () => {
+  const pt = (date: string, value: number, invested: number) => ({ date, value, msci: value, sp500: value, invested, income: 0 });
+  it('no money in or out: the plain change', () => {
+    const r = periodChange([pt('2026-01-01', 1000, 1000), pt('2026-12-31', 1100, 1000)], [], 'value');
+    expect(r.abs).toBe(100);
+    expect(r.pct).toBeCloseTo(0.1, 12);
+  });
+  it('money put in during the period is not profit; it counts for the part of the period it was in', () => {
+    // 1 000 at the start, 1 000 more at mid-year, 2 150 at the end: 150 gained on 1 000 + ½ × 1 000
+    const r = periodChange(
+      [pt('2026-01-01', 1000, 1000), pt('2026-07-02', 2000, 2000), pt('2026-12-31', 2150, 2000)],
+      [{ date: '2026-07-02', amount: -1000 }],
+      'value',
+    );
+    expect(r.abs).toBe(150);
+    expect(r.pct).toBeCloseTo(150 / (1000 + 1000 * (182 / 364)), 9);
+  });
+  it('flows on the start day are already in the start value', () => {
+    const r = periodChange([pt('2026-01-01', 1000, 1000), pt('2026-12-31', 1100, 1000)], [{ date: '2026-01-01', amount: -1000 }], 'value');
+    expect(r.abs).toBe(100);
+  });
+  it('nothing held and nothing put in: no percentage', () => {
+    expect(periodChange([pt('2026-01-01', 0, 0), pt('2026-12-31', 0, 0)], [], 'value').pct).toBeNaN();
   });
 });

@@ -516,3 +516,22 @@ export function fioImportGuard(stored: { count: number; first?: string }, incomi
   const d = (iso?: string) => (iso ? `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}` : '—');
   return `Soubor má ${incoming.count} obchodů od ${d(incoming.first)}, uloženo je ${stored.count} od ${d(stored.first)}. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.`;
 }
+
+/**
+ * A line's change over the chart's period, without the money put in or taken out meanwhile: in Kč
+ * (end − start − net money in) and in % (Modified Dietz: each deposit counts for the share of the period
+ * it was invested). `flows` are the investor's flows (cashFlows with income); the benchmarks get the same.
+ */
+export function periodChange(points: ValuePoint[], flows: Flow[], key: 'value' | 'msci' | 'sp500'): { abs: number; pct: number } {
+  const a = points[0];
+  const b = points.at(-1);
+  if (!a || !b) return { abs: 0, pct: Number.NaN };
+  const net = b.invested - a.invested;
+  const abs = b[key] - a[key] - net;
+  const span = Date.parse(`${b.date}T00:00:00Z`) - Date.parse(`${a.date}T00:00:00Z`);
+  const weighted = flows
+    .filter((f) => f.date > a.date && f.date <= b.date)
+    .reduce((s, f) => s + (span > 0 ? (Date.parse(`${b.date}T00:00:00Z`) - Date.parse(`${f.date}T00:00:00Z`)) / span : 0) * -f.amount, 0);
+  const base = a[key] + weighted;
+  return { abs, pct: base > 0 ? abs / base : Number.NaN };
+}

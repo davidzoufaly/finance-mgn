@@ -12,17 +12,19 @@ import { mortgageAsOf } from '../lib/mortgage';
 import { isoLocal } from '../lib/portfolio';
 import { useToday, useYear } from '../lib/year';
 
+const RANGE_IDS = ['1m', '3m', '6m', 'ytd', '1r', '3r', '5r', 'vse'] as const;
+
 export interface PortfolioSearch {
   view?: 'prehled' | 'obchody';
-  range?: 'ytd' | '1r' | '3r' | '5r' | 'vse';
+  range?: '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
 }
 
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
     view: s.view === 'obchody' || s.view === 'prehled' ? s.view : undefined,
     range:
-      s.range === 'ytd' || s.range === '1r' || s.range === '3r' || s.range === '5r' || s.range === 'vse'
-        ? s.range
+      RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
+        ? (s.range as (typeof RANGE_IDS)[number])
         : undefined,
   }),
   component: PortfolioPage,
