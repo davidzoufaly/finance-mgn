@@ -8,6 +8,7 @@ import {
   seriesStart,
   fioImportGuard,
   incomeInYear,
+  lotChange,
   closeOn,
   fxOn,
   isoLocal,
@@ -639,5 +640,37 @@ describe('seriesStart', () => {
     const pts = valueSeries(d, seriesStart('2026-08-03', '2026-08-03'), TODAY, 7);
     const total = portfolioTotals(buildPositions(d, TODAY, TODAY)).gain;
     expect(periodChange(pts, cashFlows(d, TODAY, { income: true }), 'value').abs).toBeCloseTo(total, 6);
+  });
+});
+
+describe('lotChange', () => {
+  // a position of 10 shares worth 2 000 Kč now, +100 Kč today
+  const pos = { quantity: 10, value: 2000, dayGain: 100, dayPct: 0.0526 };
+  const row = (t: Partial<Parameters<typeof lotChange>[0]>) =>
+    ({ side: 'buy', date: '2026-01-05', quantity: 4, amountCzk: 600, feeCzk: 20, ...t }) as Parameters<
+      typeof lotChange
+    >[0];
+
+  it('a purchase: its share of today\'s move, and what it gained since (fees count as cost)', () => {
+    const c = lotChange(row({}), pos, '2026-12-07')!;
+    expect(c.day.abs).toBeCloseTo(40);
+    expect(c.day.pct).toBeCloseTo(0.0526);
+    // 4 × 200 Kč = 800 now, cost 600 + 20
+    expect(c.total.abs).toBeCloseTo(180);
+    expect(c.total.pct).toBeCloseTo(180 / 620);
+  });
+  it('bought today: the day\'s change is the change since buying', () => {
+    const c = lotChange(row({ date: '2026-12-07' }), pos, '2026-12-07')!;
+    expect(c.day.abs).toBeCloseTo(180);
+    expect(c.day.pct).toBeCloseTo(180 / 620);
+  });
+  it('a sale, or a position without a price, has none', () => {
+    expect(lotChange(row({ side: 'sell' }), pos, '2026-12-07')).toBeUndefined();
+    expect(lotChange(row({}), { ...pos, value: undefined }, '2026-12-07')).toBeUndefined();
+  });
+  it('shares got for free (a spin-off): no %', () => {
+    const c = lotChange(row({ amountCzk: 0, feeCzk: 0 }), pos, '2026-12-07')!;
+    expect(c.total.abs).toBeCloseTo(800);
+    expect(c.total.pct).toBeNaN();
   });
 });

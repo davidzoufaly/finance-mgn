@@ -581,7 +581,7 @@ export function Overview({
           <Pie rows={pieRows} label="Rozložení portfolia" height={260} donut />
         </ChartBox>
       </div>
-      <Positions open={pos.open} closed={pos.closed} />
+      <Positions open={pos.open} closed={pos.closed} today={asOf} />
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
     </div>
   );

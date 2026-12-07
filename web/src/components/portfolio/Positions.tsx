@@ -1,7 +1,7 @@
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
-import type { Position, TradeRow } from '@/lib/portfolio';
+import { lotChange, type Position, type TradeRow } from '@/lib/portfolio';
 import { Hint } from '@/components/ui/hint';
 import { Panel } from '../widgets';
 
@@ -63,7 +63,28 @@ function YahooLink({ symbol }: { symbol: string }) {
 }
 
 /** The trades of one position, under its row. */
-function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
+/** "+40 Kč · +5,3 %", coloured */
+function Change({ label, c }: { label: string; c: { abs: number; pct: number } }) {
+  return (
+    <>
+      {label}{' '}
+      <span className={toneOf(c.abs)}>
+        {signed(fczk(c.abs), c.abs)}
+        {Number.isFinite(c.pct) && ` · ${signed(fpct(c.pct), c.pct)}`}
+      </span>
+    </>
+  );
+}
+
+function TradeRows({
+  trades,
+  cols,
+  position,
+  today,
+}: { trades: TradeRow[]; cols: number; position?: Position; today?: string }) {
+  const lots = new Map(
+    position && today ? trades.map((t) => [t.id, lotChange(t, position, today)] as const) : [],
+  );
   return (
     <tr>
       <td colSpan={cols} className="pb-2 pl-5">
@@ -88,10 +109,18 @@ function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
                     ''
                   )}
                 </td>
-                <td className={`num py-1 ${toneOf(t.realizedCzk)}`}>
-                  {t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk)
-                    ? `${signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno`
-                    : ''}
+                {/* a purchase: today's move and the change since it was bought; a sale: what it realized */}
+                <td className="num py-1 pr-3 whitespace-nowrap">
+                  {lots.get(t.id) && <Change label="dnes" c={lots.get(t.id)!.day} />}
+                </td>
+                <td className="num py-1 whitespace-nowrap">
+                  {lots.get(t.id) ? (
+                    <Change label="celkem" c={lots.get(t.id)!.total} />
+                  ) : t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk) ? (
+                    <span className={toneOf(t.realizedCzk)}>{signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno</span>
+                  ) : (
+                    ''
+                  )}
                 </td>
               </tr>
             ))}
@@ -152,7 +181,7 @@ const sortPositions = (ps: Position[], key: SortKey, desc: boolean) =>
   });
 
 /** Open positions as an accordion; closed ones in a collapsed section below. */
-export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
+export function Positions({ open, closed, today }: { open: Position[]; closed: Position[]; today?: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showClosed, setShowClosed] = useState(false);
   // by value, biggest first, until a header is clicked; a second click flips the order
@@ -264,7 +293,7 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                         <Money czk={p.value} ccy={p.valueCcy} currency={p.currency} />
                       </td>
                     </tr>
-                    {isOpen && <TradeRows trades={p.trades} cols={HEAD.length} />}
+                    {isOpen && <TradeRows trades={p.trades} cols={HEAD.length} position={p} today={today} />}
                   </Fragment>
                 );
               })}

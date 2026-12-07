@@ -542,3 +542,25 @@ export function periodChange(points: ValuePoint[], flows: Flow[], key: 'value' |
  */
 export const seriesStart = (periodStart: string, firstTrade: string): string =>
   periodStart <= firstTrade ? dayBefore(firstTrade) : periodStart;
+
+/**
+ * One purchase inside a position: its share of today's move, and what it has gained since it was bought
+ * (its shares at today's value against what they cost in Kč, fee included). Sales and positions without a
+ * price have none; shares got for free (a spin-off) have no %.
+ */
+export function lotChange(
+  t: Pick<TradeRow, 'side' | 'date' | 'quantity' | 'amountCzk' | 'feeCzk'>,
+  p: Pick<Position, 'quantity' | 'value' | 'dayGain' | 'dayPct'>,
+  today: string,
+): { day: { abs: number; pct: number }; total: { abs: number; pct: number } } | undefined {
+  if (t.side !== 'buy' || p.value === undefined || !(p.quantity > 0)) return undefined;
+  const cost = t.amountCzk + t.feeCzk;
+  const abs = (t.quantity * p.value) / p.quantity - cost;
+  const total = { abs, pct: cost > 0 ? abs / cost : Number.NaN };
+  // bought today: its day began at the purchase, not at yesterday's close
+  const day =
+    t.date === today
+      ? total
+      : { abs: (t.quantity * (p.dayGain ?? 0)) / p.quantity, pct: p.dayPct ?? Number.NaN };
+  return { day, total };
+}
