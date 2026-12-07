@@ -124,6 +124,40 @@ function createTables() {
     sort INTEGER NOT NULL DEFAULT 0
   );
 
+  -- portfolio: trades (Fio from the Yahoo CSV, later Trading 212) and a Yahoo price cache
+  CREATE TABLE IF NOT EXISTS trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    broker TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    date TEXT NOT NULL,
+    side TEXT NOT NULL CHECK (side IN ('buy', 'sell')),
+    quantity REAL NOT NULL,
+    price REAL NOT NULL,
+    currency TEXT NOT NULL DEFAULT '',
+    fee REAL NOT NULL DEFAULT 0,
+    fee_currency TEXT NOT NULL DEFAULT '',
+    fee_estimated INTEGER NOT NULL DEFAULT 0,
+    external_key TEXT
+  );
+  CREATE INDEX IF NOT EXISTS trades_symbol ON trades(symbol);
+
+  CREATE TABLE IF NOT EXISTS quotes (
+    symbol TEXT PRIMARY KEY,
+    price REAL NOT NULL,
+    previous_close REAL,
+    currency TEXT NOT NULL DEFAULT '',
+    price_divisor REAL NOT NULL DEFAULT 1,
+    fetched_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS price_history (
+    symbol TEXT NOT NULL,
+    date TEXT NOT NULL,
+    close REAL NOT NULL,
+    PRIMARY KEY (symbol, date)
+  );
+
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

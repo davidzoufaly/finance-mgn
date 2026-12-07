@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import type { Category, FinanceState, Mortgage, MortgageExtra, MortgageRate, Plan, Settings, SnapshotInput, TransactionInput } from '../shared/types.ts';
 import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
+import * as portfolio from './portfolio.ts';
 
 const app = new Hono().basePath('/api');
 
@@ -243,6 +244,27 @@ app.delete('/mortgage', (c) => {
   repo.saveMortgage(null);
   return c.json({ ok: true });
 });
+
+// portfolio
+app.get('/portfolio', (c) => {
+  const data = portfolio.portfolioData();
+  if (data.stale) portfolio.refreshInBackground();
+  return c.json(data);
+});
+app.post('/portfolio/import', async (c) => {
+  const text = await c.req.text();
+  if (text.length > 1_000_000) throw new Error('Soubor je příliš velký.');
+  return c.json(await portfolio.importCsv(text));
+});
+app.put('/portfolio/settings', async (c) => {
+  const b = (await c.req.json()) as { skipSymbols?: unknown };
+  const skipSymbols = [
+    ...new Set(list<string>(b.skipSymbols, 'Přeskakované symboly').map((s) => String(s).trim().toUpperCase()).filter(Boolean)),
+  ];
+  portfolio.savePortfolioSettings({ skipSymbols });
+  return c.json({ ok: true });
+});
+app.post('/portfolio/refresh', async (c) => c.json(await portfolio.refreshAll({ force: true })));
 
 const root = new Hono();
 root.route('/', app);
