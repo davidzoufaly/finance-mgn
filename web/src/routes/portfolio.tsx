@@ -6,6 +6,7 @@ import { InlineField } from '@/components/tx/InlineField';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Overview, type Range } from '../components/portfolio/Overview';
+import { TradesTab } from '../components/portfolio/TradesTab';
 import { Empty } from '../components/widgets';
 import { useImportPortfolio, usePortfolio, useRefreshPrices, useSavePortfolioSettings } from '../lib/api';
 import { mortgageAsOf } from '../lib/mortgage';
@@ -137,7 +138,7 @@ function PortfolioPage() {
               }
             />
           ) : (
-            <p className="text-sm text-muted-foreground">Obchody…</p>
+            <TradesTab data={data} asOf={asOf} today={today} year={year} />
           )}
           <SkipList symbols={data.skipSymbols} />
         </div>
