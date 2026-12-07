@@ -33,8 +33,4 @@ describe('adjustForSplits', () => {
     expect(a).toMatchObject({ quantity: 9, price: 120 });
     expect(b).toMatchObject({ quantity: 40, price: 10 });
   });
-  it('the Yahoo export is already adjusted: left as it is', () => {
-    const [a] = adjustForSplits([t('yahoo-csv', '2021-12-15', 50, 28.5)], splits);
-    expect(a).toMatchObject({ quantity: 50, price: 28.5 });
-  });
 });

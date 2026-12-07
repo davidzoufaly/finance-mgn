@@ -13,7 +13,7 @@ import type {
   TransactionInput,
 } from '../../shared/types.ts';
 import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic.ts';
-import { importMessage } from './yahooCsv';
+import { importMessage } from './portfolioImport';
 import { useYear } from './year.ts';
 
 const call = async <T>(method: string, url: string, body?: unknown): Promise<T> => {
@@ -171,15 +171,6 @@ export const useImportPortfolio = () => {
       toast(importMessage(r));
       void qc.invalidateQueries({ queryKey: ['portfolio'] });
     },
-    onError: (e) => toast.error(e.message),
-  });
-};
-
-export const useSavePortfolioSettings = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (s: { skipSymbols: string[] }) => call('PUT', '/portfolio/settings', s),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio'] }),
     onError: (e) => toast.error(e.message),
   });
 };

@@ -19,7 +19,7 @@ import {
 let nextId = 1;
 const trade = (t: Partial<Trade> & Pick<Trade, 'symbol' | 'date' | 'side' | 'quantity' | 'price'>): Trade => ({
   id: nextId++,
-  source: 'yahoo-csv',
+  source: 'fio-csv',
   broker: 'fio',
   currency: t.symbol.endsWith('.PR') ? 'CZK' : 'USD',
   fee: 0,
@@ -50,7 +50,6 @@ const data = (trades: Trade[], extra: Partial<PortfolioData> = {}): PortfolioDat
       ['2026-12-04', 300],
     ],
   },
-  skipSymbols: [],
   ...extra,
 });
 
@@ -263,7 +262,6 @@ const flat = (trades: Trade[], benchFrom: Record<string, [string, number][]> = {
     'SXR8.DE': [['2026-03-02', 10]],
     ...benchFrom,
   },
-  skipSymbols: [],
 });
 const buy1 = trade({ symbol: 'AAA', date: '2026-03-02', side: 'buy', quantity: 10, price: 100, fee: 7.95, feeCurrency: 'USD' });
 

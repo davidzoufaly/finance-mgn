@@ -303,18 +303,6 @@ app.post('/portfolio/import', async (c) => {
   if (text.length > 1_000_000) throw new Error('Soubor je příliš velký.');
   return c.json(await portfolio.importCsv(text));
 });
-app.put('/portfolio/settings', async (c) => {
-  const b = (await c.req.json()) as { skipSymbols?: unknown };
-  const skipSymbols = [
-    ...new Set(
-      list<string>(b.skipSymbols, 'Přeskakované symboly')
-        .map((s) => String(s).trim().toUpperCase())
-        .filter(Boolean),
-    ),
-  ];
-  portfolio.savePortfolioSettings({ skipSymbols });
-  return c.json({ ok: true });
-});
 app.post('/portfolio/t212/sync', async (c) => c.json(await t212.syncT212Once()));
 app.put('/portfolio/t212/mapping', async (c) => {
   const b = (await c.req.json()) as { ticker?: unknown; symbol?: unknown };

@@ -1,9 +1,9 @@
 import type { CashEvent, ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
 import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
-import { isFioCsv, parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
+import { parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
 import { adjustForSplits } from '../src/lib/splits.ts';
 import { applyMapping } from '../src/lib/t212.ts';
-import { csvToTrades } from '../src/lib/yahooCsv.ts';
+import { notFioReason } from '../src/lib/portfolioImport.ts';
 import { db, tx } from './db.ts';
 
 type Row = Record<string, unknown>;
@@ -92,19 +92,6 @@ export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
         t.fxCzk ?? null,
       );
   });
-
-// ---------- settings ----------
-export const getPortfolioSettings = (): { skipSymbols: string[] } => {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'portfolio'").get() as Row | undefined;
-  return { skipSymbols: ['EWG.L'], ...(row ? (JSON.parse(String(row.value)) as object) : {}) };
-};
-
-export const savePortfolioSettings = (s: { skipSymbols: string[] }) =>
-  db
-    .prepare(
-      "INSERT INTO settings (key, value) VALUES ('portfolio', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    )
-    .run(JSON.stringify(s));
 
 // ---------- price cache ----------
 const quoteRows = () => db.prepare('SELECT * FROM quotes').all() as Row[];
@@ -304,27 +291,17 @@ export function portfolioData(): PortfolioData {
     cash: listCash(),
     quotes,
     history,
-    skipSymbols: getPortfolioSettings().skipSymbols,
     // symbols in a back-off (failed / unknown) don't count, so the page stops polling for them
     stale: needed.some((s) => needsFetch(state.get(s) ?? {}, now)),
   };
 }
 
 // ---------- import ----------
+/** Imports a Fio e-Broker export; anything else (e.g. the old Yahoo portfolio CSV) is turned away. */
 export async function importCsv(text: string): Promise<ImportSummary> {
-  const skip = getPortfolioSettings().skipSymbols;
-  if (isFioCsv(text)) return importFio(text, skip);
-  // check the file before asking Yahoo anything (throws on a wrong file; nothing is stored then)
-  const symbols = [...new Set(csvToTrades(text, {}, skip).trades.map((t) => t.symbol))];
-  // learn each symbol's currency (and pence) from Yahoo; symbols it can't reach fall back to the suffix
-  const { unknown, failed } = await refresh(symbols);
-  const known: Record<string, { currency: string; priceDivisor: number }> = {};
-  for (const q of quoteRows())
-    known[String(q.symbol)] = { currency: String(q.currency), priceDivisor: Number(q.price_divisor) };
-  const { trades, summary } = csvToTrades(text, known, skip);
-  replaceCsvTrades(trades);
-  const traded = (s: string) => trades.some((t) => t.symbol === s);
-  return { ...summary, unknown: unknown.filter(traded), failed: failed.filter(traded) };
+  const reason = notFioReason(text);
+  if (reason) throw new Error(reason);
+  return importFio(text);
 }
 
 /**
@@ -332,9 +309,8 @@ export async function importCsv(text: string): Promise<ImportSummary> {
  * Its trades replace every Fio trade and its dividends / taxes / fees every Fio cash row — each part only
  * when the file has some, so a trades-only export keeps the dividends and the other way round.
  */
-async function importFio(text: string, skip: string[]): Promise<ImportSummary> {
-  const all = parseFioCsv(text);
-  const trades = all.filter((t) => !skip.includes(t.symbol));
+async function importFio(text: string): Promise<ImportSummary> {
+  const trades = parseFioCsv(text);
   const cash = parseFioCash(text);
   if (trades.length === 0 && cash.length === 0)
     throw new Error('V souboru nejsou žádné obchody ani dividendy.');
@@ -347,8 +323,6 @@ async function importFio(text: string, skip: string[]): Promise<ImportSummary> {
   return {
     imported: trades.length,
     cash: cash.length,
-    watchlist: 0,
-    skipped: [...new Set(all.filter((t) => skip.includes(t.symbol)).map((t) => t.symbol))],
     unknown,
     failed,
   };

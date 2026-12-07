@@ -33,7 +33,9 @@ and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock spli
 |---|---|---|
 | **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs |
 | **Trading 212** | live, read-only API key in `web/.env` | orders, positions, free cash |
-| Yahoo Finance portfolio CSV | the same button (older way, before the Fio export) | trades only, fees estimated |
+
+The Yahoo Finance portfolio CSV import was removed: the Fio export has everything it had, with real fees and
+exchange rates. A Yahoo file is turned away with a pointer to the Fio export.
 
 ### Fio: export and import
 
@@ -47,8 +49,7 @@ and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock spli
    or click **Importovat obchody** on the Portfolio page and pick the file. Both print / toast what came in.
 3. Repeat whenever you trade. An import **replaces** the Fio data, so nothing doubles. The trades part and the
    dividends part are replaced separately, and only when the file has them: an export of trades only
-   (`TYPES` in the skill) keeps the stored dividends, and the other way round. Don't import an old Yahoo
-   portfolio CSV afterwards: it would replace the exact Fio trades with estimated ones.
+   (`TYPES` in the skill) keeps the stored dividends, and the other way round.
 
 What the app reads from the export (format defined by the skill: `;`-separated, UTF-8 with BOM, decimal comma,
 quoted fields may hold `;`):
@@ -84,4 +85,3 @@ quoted fields may hold `;`):
 3. `npm run dev` restarts the API when `.env` changes. The page syncs on open (at most every 15 min) and with
    **Synchronizovat**; a long order history is fetched over a few syncs within T212's rate limit. Each T212
    ticker gets a Yahoo symbol automatically (from the ticker and the ISIN); fix one in the Trading 212 panel.
-   The import skip list (default `EWG.L`) keeps T212 holdings out of a Yahoo CSV import.

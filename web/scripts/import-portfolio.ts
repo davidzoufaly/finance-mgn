@@ -1,6 +1,6 @@
 /**
- * Imports a Fio e-Broker export (from the fio-ebroker-export skill) or a Yahoo portfolio CSV into the
- * running app, like the "Importovat obchody" button.
+ * Imports a Fio e-Broker export (from the fio-ebroker-export skill) into the running app, like the
+ * "Importovat obchody" button.
  *
  *   npm run import:fio                      # the newest ~/Downloads/Fio_obchody_*.csv
  *   npm run import:fio -- path/to/file.csv  # a given file
@@ -11,7 +11,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ImportSummary } from '../shared/types.ts';
-import { importMessage } from '../src/lib/yahooCsv.ts';
+import { importMessage } from '../src/lib/portfolioImport.ts';
 
 const newestFioExport = (): string | undefined => {
   const dir = join(homedir(), 'Downloads');

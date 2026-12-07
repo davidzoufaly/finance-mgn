@@ -114,7 +114,7 @@ const t212Trade = (symbol: string, quantity: number): Trade => ({
 
 describe('applyMapping', () => {
   it('T212 trades get their Yahoo symbol; unmapped tickers are listed', () => {
-    const fio: Trade = { ...t212Trade('GOOG', 1), source: 'yahoo-csv', broker: 'fio' };
+    const fio: Trade = { ...t212Trade('GOOG', 1), source: 'fio-csv', broker: 'fio' };
     const r = applyMapping(
       [t212Trade('VWCEd_EQ', 1), t212Trade('ABCd_EQ', 1), fio],
       [

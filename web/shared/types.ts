@@ -155,7 +155,7 @@ export interface Mortgage {
 
 // ---------- portfolio ----------
 export type Broker = 'fio' | 't212';
-export type TradeSource = 'yahoo-csv' | 'fio-csv' | 't212';
+export type TradeSource = 'fio-csv' | 't212';
 
 export interface Trade {
   id: number;
@@ -209,7 +209,6 @@ export interface PortfolioData {
   quotes: Record<string, Quote>;
   /** symbol → ascending [YYYY-MM-DD, close] (instrument currency, GBp already /100) */
   history: Record<string, [string, number][]>;
-  skipSymbols: string[];
   /** some prices are older than 15 min and are being refreshed in the background */
   stale?: boolean;
   t212?: T212Status;
@@ -242,10 +241,8 @@ export interface T212Status {
 
 export interface ImportSummary {
   imported: number;
-  /** dividend / tax / fee rows (Fio export) */
-  cash?: number;
-  watchlist: number;
-  skipped: string[];
+  /** dividend / tax / fee rows */
+  cash: number;
   /** symbols Yahoo doesn't know */
   unknown: string[];
   /** symbols Yahoo couldn't be asked about (down, timeout): currency guessed from the suffix */
