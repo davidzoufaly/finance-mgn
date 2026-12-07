@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
 import { type Bar, ChartBox, type DateEvent, DateLines, Pie, type SeriesRow } from '@/components/charts';
 import { Hint } from '@/components/ui/hint';
@@ -155,6 +155,7 @@ export function Overview({
   year,
   range,
   onRange,
+  toolbar,
 }: {
   data: PortfolioData;
   /** the day shown (today, or 31. 12. of a past year) */
@@ -163,6 +164,8 @@ export function Overview({
   year: number;
   range: Range;
   onRange: (r: Range) => void;
+  /** the page's tabs and actions, shown right under the headline */
+  toolbar?: ReactNode;
 }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
   const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
@@ -300,6 +303,7 @@ export function Overview({
           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
         )}
       </Hero>
+      {toolbar}
 
       <div className="grid grid-cols-2 gap-2.5">
         <Tile

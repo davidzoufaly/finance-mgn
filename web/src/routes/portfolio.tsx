@@ -22,10 +22,9 @@ export interface PortfolioSearch {
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
     view: s.view === 'obchody' || s.view === 'prehled' ? s.view : undefined,
-    range:
-      RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
-        ? (s.range as (typeof RANGE_IDS)[number])
-        : undefined,
+    range: RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
+      ? (s.range as (typeof RANGE_IDS)[number])
+      : undefined,
   }),
   component: PortfolioPage,
 });
@@ -65,19 +64,32 @@ function PortfolioPage() {
   const now = useToday();
   const today = isoLocal(now);
   const asOf = isoLocal(mortgageAsOf(year, now));
+  // tabs on the left, the price refresh on the right; on Přehled this row sits under the headline
+  const toolbar = (
+    <div className="flex items-center justify-between gap-2">
+      <Tabs
+        value={tab}
+        onValueChange={(v) =>
+          navigate({ search: (s) => ({ ...s, view: v === 'obchody' ? 'obchody' : undefined }) })
+        }
+      >
+        <TabsList aria-label="Pohled">
+          <TabsTrigger value="prehled" className="px-3">
+            Přehled
+          </TabsTrigger>
+          <TabsTrigger value="obchody" className="px-3">
+            Obchody
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+        <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} /> Obnovit ceny
+      </Button>
+    </div>
+  );
   return (
     <div>
-      <PageHeader
-        title="Portfolio"
-        actions={
-          <>
-            <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-              <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} /> Obnovit ceny
-            </Button>
-            <ImportButton />
-          </>
-        }
-      />
+      <PageHeader title="Portfolio" actions={<ImportButton />} />
       {data.trades.length === 0 ? (
         <Empty title="Zatím žádné obchody">
           Nahraj export obchodů z Fio e-Brokeru (skill /fio-ebroker-export), nebo spusť{' '}
@@ -88,21 +100,6 @@ function PortfolioPage() {
         </Empty>
       ) : (
         <div className="space-y-2.5">
-          <Tabs
-            value={tab}
-            onValueChange={(v) =>
-              navigate({ search: (s) => ({ ...s, view: v === 'obchody' ? 'obchody' : undefined }) })
-            }
-          >
-            <TabsList aria-label="Pohled">
-              <TabsTrigger value="prehled" className="px-3">
-                Přehled
-              </TabsTrigger>
-              <TabsTrigger value="obchody" className="px-3">
-                Obchody
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
           {tab === 'prehled' ? (
             <Overview
               data={data}
@@ -110,12 +107,16 @@ function PortfolioPage() {
               today={today}
               year={year}
               range={search.range ?? 'ytd'}
+              toolbar={toolbar}
               onRange={(r: Range) =>
                 navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) })
               }
             />
           ) : (
-            <TradesTab data={data} asOf={asOf} today={today} year={year} />
+            <>
+              {toolbar}
+              <TradesTab data={data} asOf={asOf} today={today} year={year} />
+            </>
           )}
         </div>
       )}
