@@ -159,3 +159,23 @@ describe('fillsToTrades in pence', () => {
     expect(t).toMatchObject({ symbol: 'EWGl_EQ', price: 1.032, currency: 'GBP', fee: 0, feeCurrency: '' });
   });
 });
+
+describe('t212Error without a scope in the body', () => {
+  it('names the permission from the endpoint', () => {
+    expect(t212Error(403, 'Forbidden', '/equity/history/orders?limit=50')).toBe('Klíči chybí oprávnění „history:orders“.');
+    expect(t212Error(403, '', '/equity/account/summary')).toBe('Klíči chybí oprávnění „account“.');
+    expect(t212Error(403, '', '/equity/positions')).toBe('Klíči chybí oprávnění „portfolio“.');
+  });
+});
+
+describe('reconcile both ways', () => {
+  it('warns about a holding the trades show but Trading 212 no longer has', () => {
+    expect(
+      reconcile(
+        [{ symbol: 'VWCE.DE', broker: 't212', quantity: 4 }],
+        [],
+        [{ ticker: 'VWCEd_EQ', name: 'Vanguard FTSE All-World', yahoo: 'VWCE.DE' }],
+      ),
+    ).toEqual(['Vanguard FTSE All-World: Trading 212 drží 0 ks, z obchodů vychází 4 ks']);
+  });
+});

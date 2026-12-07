@@ -28,7 +28,7 @@ async function get(path: string): Promise<unknown> {
   } catch {
     throw new T212Failure('Trading 212 neodpovídá.');
   }
-  if (!res.ok) throw new T212Failure(t212Error(res.status, await res.text().catch(() => '')));
+  if (!res.ok) throw new T212Failure(t212Error(res.status, await res.text().catch(() => ''), url.pathname));
   return res.json();
 }
 
@@ -67,6 +67,7 @@ export function t212Status(): T212Status {
     cash: getState<{ available: number; currency: string }>('cash'),
     instruments: listInstruments(),
     positions: getState<{ ticker: string; quantity: number }[]>('positions') ?? [],
+    positionsKnown: getState<unknown>('positions') !== undefined,
   };
 }
 
@@ -120,54 +121,68 @@ async function mapNewInstruments() {
   }
 }
 
+/** at most 20 history requests a minute: one every 3.1 s keeps a long first read under the limit */
+const PAGE_GAP_MS = 3100;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
- * Order history, newest first, page by page. Once the whole history has been read, a sync stops at the
- * first page of only known fills; until then (e.g. after a 429 midway) it walks every page again.
- * Counts added fills into `counter`, so a failure midway still reports them.
+ * Order history, newest first, page by page. Until the whole history has been read once, a sync goes on
+ * from the page it stopped at (the saved cursor), so a long history finishes over a few syncs. After
+ * that, a sync starts at the newest page and stops at the first page of only known fills. A fill is
+ * stored once even when two syncs overlap (unique key + INSERT OR IGNORE).
  */
 async function syncOrders(counter: { added: number }): Promise<void> {
   const complete = getState<boolean>('history_complete') === true;
-  const known = new Set(
-    (db.prepare("SELECT external_key FROM trades WHERE source = 't212'").all() as Row[]).map((r) =>
-      String(r.external_key),
-    ),
-  );
   const ins = db.prepare(
-    `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key)
+    `INSERT OR IGNORE INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
   );
-  let path: string | null = '/equity/history/orders?limit=50';
+  let path: string | null = complete
+    ? '/equity/history/orders?limit=50'
+    : (getState<string>('history_cursor') ?? '/equity/history/orders?limit=50');
+  let first = true;
   while (path) {
+    if (!first) await sleep(PAGE_GAP_MS);
+    first = false;
     const page = (await get(path)) as {
       items?: { order?: { instrument?: InstrumentJson } }[];
       nextPagePath?: string | null;
     };
     const items = page.items ?? [];
     const trades = fillsToTrades(items);
-    const fresh = trades.filter((t) => !known.has(t.externalKey));
+    let fresh = 0;
     tx(() => {
-      for (const it of items) upsertInstrument(it.order?.instrument ?? {});
-      for (const t of fresh) {
-        ins.run(
-          t.source,
-          t.broker,
-          t.symbol,
-          t.date,
-          t.side,
-          t.quantity,
-          t.price,
-          t.currency,
-          t.fee,
-          t.feeCurrency,
-          t.externalKey,
+      for (const it of items)
+        if (it.order && (it.order as { status?: string }).status !== 'CANCELLED')
+          upsertInstrument(it.order.instrument ?? {});
+      for (const t of trades)
+        fresh += Number(
+          ins.run(
+            t.source,
+            t.broker,
+            t.symbol,
+            t.date,
+            t.side,
+            t.quantity,
+            t.price,
+            t.currency,
+            t.fee,
+            t.feeCurrency,
+            t.externalKey,
+          ).changes,
         );
-        known.add(t.externalKey);
-      }
     });
-    counter.added += fresh.length;
+    counter.added += fresh;
     const next = page.nextPagePath ?? null;
-    if (!next) setState('history_complete', true);
-    path = complete && trades.length > 0 && fresh.length === 0 ? null : next;
+    if (!complete) {
+      // remember where to go on if the next page fails (429)
+      if (next) setState('history_cursor', next);
+      else {
+        setState('history_complete', true);
+        setState('history_cursor', undefined);
+      }
+    }
+    path = complete && trades.length > 0 && fresh === 0 ? null : next;
   }
 }
 
@@ -176,7 +191,7 @@ export async function syncT212(): Promise<{ added: number; error?: string }> {
   if (!t212Configured()) return { added: 0, error: 'Trading 212 není nastavený.' };
   const counter = { added: 0 };
   try {
-    await syncOrders(counter);
+    // cash and positions first: a rate limit on the (long) history mustn't block them
     const summary = (await get('/equity/account/summary')) as {
       currency?: string;
       cash?: { availableToTrade?: number };
@@ -198,6 +213,7 @@ export async function syncT212(): Promise<{ added: number; error?: string }> {
         .filter((p) => p.instrument?.ticker)
         .map((p) => ({ ticker: p.instrument!.ticker!, quantity: Number(p.quantity) })),
     );
+    await syncOrders(counter);
     await mapNewInstruments();
     setState('synced_at', new Date().toISOString());
     setState('error', undefined);
@@ -209,7 +225,15 @@ export async function syncT212(): Promise<{ added: number; error?: string }> {
   }
 }
 
-let running: Promise<unknown> | null = null;
+let running: Promise<{ added: number; error?: string }> | null = null;
+/** One sync at a time: the button joins a sync that is already running instead of starting another. */
+export function syncT212Once(): Promise<{ added: number; error?: string }> {
+  running ??= syncT212().finally(() => {
+    running = null;
+  });
+  return running;
+}
+export const t212Syncing = () => running !== null;
 /** Syncs in the background when configured, not synced for 15 min, and not right after an error. */
 export function syncT212InBackground() {
   if (!t212Configured() || running) return;
@@ -217,7 +241,5 @@ export function syncT212InBackground() {
   const err = getState<{ at: string }>('error');
   if (synced && Date.now() - Date.parse(synced) < SYNC_EVERY_MS) return;
   if (err && Date.now() - Date.parse(err.at) < ERROR_BACKOFF_MS) return;
-  running = syncT212().finally(() => {
-    running = null;
-  });
+  void syncT212Once();
 }

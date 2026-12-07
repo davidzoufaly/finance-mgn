@@ -66,9 +66,11 @@ export function Overview({
     return [
       ...pos.warnings,
       ...unmapped,
-      ...reconcile([...pos.open, ...pos.closed], t212.positions, t212.instruments),
+      ...(t212.positionsKnown && asOf >= today
+        ? reconcile([...pos.open, ...pos.closed], t212.positions, t212.instruments)
+        : []),
     ];
-  }, [pos, data.t212]);
+  }, [pos, data.t212, asOf, today]);
   const cash = data.t212?.configured ? data.t212.cash : undefined;
   // donut: the 6 biggest positions and the rest together (the chart palette has 7 colours), in tis. Kč like the other charts
   const donut = useMemo<Bar[]>(() => {

@@ -219,6 +219,8 @@ export interface T212Status {
   instruments: T212Instrument[];
   /** T212's own position quantities, to check the trades against */
   positions: { ticker: string; quantity: number }[];
+  /** T212's positions were fetched at least once (before that, no quantity check) */
+  positionsKnown?: boolean;
 }
 
 export interface ImportSummary {

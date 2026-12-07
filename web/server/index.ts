@@ -315,7 +315,7 @@ app.put('/portfolio/settings', async (c) => {
   portfolio.savePortfolioSettings({ skipSymbols });
   return c.json({ ok: true });
 });
-app.post('/portfolio/t212/sync', async (c) => c.json(await t212.syncT212()));
+app.post('/portfolio/t212/sync', async (c) => c.json(await t212.syncT212Once()));
 app.put('/portfolio/t212/mapping', async (c) => {
   const b = (await c.req.json()) as { ticker?: unknown; symbol?: unknown };
   if (typeof b.ticker !== 'string' || !b.ticker) throw new Error('Chybí ticker.');

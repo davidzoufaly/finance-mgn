@@ -23,10 +23,13 @@ export function pickYahooSymbol(
 }
 
 /** A Trading 212 error in words the user can act on. */
-export function t212Error(status: number, body: string): string {
+export function t212Error(status: number, body: string, path = ''): string {
   if (status === 401) return 'Trading 212 odmítl klíč (zkontroluj T212_API_KEY a T212_API_SECRET).';
   if (status === 403) {
-    const scope = /Scope\(\s*([^)\s]+)\s*\)/.exec(body)?.[1];
+    // the body names the scope ("Scope( portfolio ) missing…"); else the endpoint tells which one it needs
+    const scope =
+      /Scope\(\s*([^)\s]+)\s*\)/.exec(body)?.[1] ??
+      (path.includes('/history/orders') ? 'history:orders' : path.includes('/account/') ? 'account' : path.includes('/positions') ? 'portfolio' : undefined);
     if (scope) return `Klíči chybí oprávnění „${scope}“.`;
   }
   if (status === 429) return 'Trading 212 omezuje počet dotazů, zkus to za minutu.';
@@ -109,12 +112,16 @@ export function reconcile(
   instruments: { ticker: string; name: string; yahoo: string | null }[],
 ): string[] {
   const fmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 6 });
-  return t212.flatMap((p) => {
-    const inst = instruments.find((i) => i.ticker === p.ticker);
-    const symbol = inst?.yahoo ?? p.ticker;
-    const mine = positions.find((x) => x.broker === 't212' && x.symbol === symbol)?.quantity ?? 0;
-    return Math.abs(mine - p.quantity) > 1e-6
-      ? [`${inst?.name || p.ticker}: Trading 212 drží ${fmt.format(p.quantity)} ks, z obchodů vychází ${fmt.format(mine)} ks`]
-      : [];
+  const symbolOf = (ticker: string) => instruments.find((i) => i.ticker === ticker)?.yahoo ?? ticker;
+  const nameOf = (symbol: string) =>
+    instruments.find((i) => (i.yahoo ?? i.ticker) === symbol)?.name || instruments.find((i) => i.ticker === symbol)?.name || symbol;
+  // T212's own quantities, and the app's open T212 holdings T212 doesn't list (counted as 0 there)
+  const theirs = new Map(t212.map((p) => [symbolOf(p.ticker), p.quantity]));
+  const mine = new Map(positions.filter((x) => x.broker === 't212').map((x) => [x.symbol, x.quantity]));
+  const symbols = new Set([...theirs.keys(), ...[...mine].filter(([, q]) => q > 1e-6).map(([s]) => s)]);
+  return [...symbols].flatMap((s) => {
+    const a = theirs.get(s) ?? 0;
+    const b = mine.get(s) ?? 0;
+    return Math.abs(a - b) > 1e-6 ? [`${nameOf(s)}: Trading 212 drží ${fmt.format(a)} ks, z obchodů vychází ${fmt.format(b)} ks`] : [];
   });
 }

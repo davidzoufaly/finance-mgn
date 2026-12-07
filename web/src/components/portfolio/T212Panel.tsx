@@ -31,7 +31,10 @@ export function T212Panel({ status }: { status: T212Status | undefined }) {
               Do souboru <code>web/.env</code> napsat <code>T212_API_KEY=…</code> a{' '}
               <code>T212_API_SECRET=…</code> (soubor se do gitu nedostane).
             </li>
-            <li>Server se sám restartuje a obchody se stáhnou.</li>
+            <li>
+              Server se po uložení souboru sám restartuje a obchody se stáhnou (pokud ne, restartuj{' '}
+              <code>npm run dev</code>).
+            </li>
           </ol>
         </div>
       </Panel>
