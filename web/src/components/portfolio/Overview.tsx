@@ -147,31 +147,55 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
-/** A small ring of shares (e.g. the portfolio by currency, by Kč value), in the chart palette's order. */
+/**
+ * A ring of shares (e.g. the portfolio by currency, by Kč value), in the chart palette's order, with each
+ * big enough slice's % written on it.
+ */
 function CurrencyRing({ parts }: { parts: number[] }) {
   const total = parts.reduce((a, p) => a + Math.max(0, p), 0);
   if (!total) return null;
   const r = 24;
   const c = 2 * Math.PI * r;
-  // each slice's length and where it starts along the ring
-  const lens = parts.map((p) => (Math.max(0, p) / total) * c);
+  const shares = parts.map((p) => Math.max(0, p) / total);
+  const lens = shares.map((f) => f * c);
+  // each slice's start along the ring, and the angle of its middle (0 = top, clockwise)
   const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, l) => a + l, 0));
+  const mid = (i: number) => ((starts[i]! + lens[i]! / 2) / c) * 2 * Math.PI;
   return (
-    <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden>
-      {lens.map((len, i) => (
-        <circle
-          // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
-          key={i}
-          cx="32"
-          cy="32"
-          r={r}
-          fill="none"
-          stroke={chartColor(i)}
-          strokeWidth="10"
-          strokeDasharray={`${len} ${c - len}`}
-          strokeDashoffset={-starts[i]!}
-        />
-      ))}
+    <svg viewBox="0 0 64 64" className="size-28 shrink-0" aria-hidden>
+      <g transform="rotate(-90 32 32)">
+        {lens.map((len, i) => (
+          <circle
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
+            key={i}
+            cx="32"
+            cy="32"
+            r={r}
+            fill="none"
+            stroke={chartColor(i)}
+            strokeWidth="14"
+            strokeDasharray={`${len} ${c - len}`}
+            strokeDashoffset={-starts[i]!}
+          />
+        ))}
+      </g>
+      {shares.map((f, i) =>
+        f >= 0.06 ? (
+          <text
+            // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
+            key={i}
+            x={32 + r * Math.sin(mid(i))}
+            y={32 - r * Math.cos(mid(i))}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#fff"
+            fontSize="6.5"
+            fontWeight="600"
+          >
+            {Math.round(f * 100)} %
+          </text>
+        ) : null,
+      )}
     </svg>
   );
 }
