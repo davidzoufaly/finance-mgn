@@ -131,6 +131,14 @@ export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
 const TYPES = ['akcie', 'cash', 'valuty', 'krypto', 'zlato', 'nemovitost', 'závazkové vztahy'];
 
+/** Rows keep a fixed order (type as in TYPES, then name), so editing a value never moves them. */
+const typeRank = (t: string) => {
+  const i = TYPES.indexOf(t);
+  return i === -1 ? TYPES.length : i;
+};
+const byTypeThenName = (a: { type: string; name: string }, b: { type: string; name: string }) =>
+  typeRank(a.type) - typeRank(b.type) || a.type.localeCompare(b.type, 'cs') || a.name.localeCompare(b.name, 'cs');
+
 const periodLabel = (s: Pick<Snapshot, 'date'>) => {
   const p = snapshotPeriod(s);
   return `${p.year}-Q${p.quarter}`;
@@ -363,7 +371,7 @@ function AssetsPage() {
                             {g.label}
                           </th>
                         </tr>
-                        {g.items.map((it) => {
+                        {[...g.items].sort(byTypeThenName).map((it) => {
                           const pv = prevValue(it);
                           const i = items.indexOf(it);
                           return (
