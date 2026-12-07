@@ -193,7 +193,11 @@ export function Overview({
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile label="Hodnota" value={fczk(t.value)} sub={`Investováno ${fczk(t.cost)}`} />
-        <Tile label="Zisk celkem" value={signed(fczk(t.gain), t.gain)} sub={pct(t.gainPct)} />
+        <Tile
+          label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
+          value={signed(fczk(t.unrealized), t.unrealized)}
+          sub={pct(t.cost ? t.unrealized / t.cost : Number.NaN)}
+        />
         <Tile
           label={closed ? 'Změna 31. 12.' : 'Dnes'}
           value={signed(fczk(t.dayGain), t.dayGain)}
@@ -269,6 +273,7 @@ export function Overview({
           { label: 'Výnos p.a.', value: pct(ret.pa) },
           { label: 'MSCI World p.a.', value: pct(ret.msciPa) },
           { label: 'S&P 500 p.a.', value: pct(ret.sp500Pa) },
+          { label: 'Zisk celkem', value: signed(fczk(t.gain), t.gain) },
           { label: 'Od začátku', value: pct(t.gainPct) },
         ]}
       />
