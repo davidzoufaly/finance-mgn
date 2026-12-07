@@ -17,7 +17,7 @@ import {
   valueSeries,
 } from '@/lib/portfolio';
 import { reconcile } from '@/lib/t212';
-import { SmallKpis, Tile, type Tone } from '../widgets';
+import { SmallKpis, Tile } from '../widgets';
 import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
 import { T212Panel } from './T212Panel';
@@ -49,7 +49,6 @@ const when = new Intl.DateTimeFormat('cs-CZ', {
 });
 const toneText = (n: number) => (n > 0 ? 'text-green' : n < 0 ? 'text-red' : '');
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
-const tone = (n: number): Tone => (n > 0 ? 'good' : n < 0 ? 'bad' : 'neutral');
 /** `iso` n months earlier, the day clamped to the month's end (31. 3. − 1 month → 28. 2.) */
 const monthsBefore = (iso: string, n: number) => {
   const idx = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 - n;
@@ -127,7 +126,8 @@ export function Overview({
   );
 
   const r = RANGES.find((x) => x.id === range)!;
-  const start = range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
+  const start =
+    range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
   const from = [start, firstTrade].toSorted().at(-1)!;
   // daily points up to 3 years, weekly beyond
   const daily = range === 'ytd' || (r.months > 0 && r.months <= 36);
@@ -192,16 +192,10 @@ export function Overview({
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile label="Hodnota" value={fczk(t.value)} sub={`náklady ${fczk(t.cost)}`} />
-        <Tile
-          label="Zisk celkem"
-          value={signed(fczk(t.gain), t.gain)}
-          tone={tone(t.gain)}
-          sub={pct(t.gainPct)}
-        />
+        <Tile label="Zisk celkem" value={signed(fczk(t.gain), t.gain)} sub={pct(t.gainPct)} />
         <Tile
           label={closed ? 'Změna 31. 12.' : 'Dnes'}
           value={signed(fczk(t.dayGain), t.dayGain)}
-          tone={tone(t.dayGain)}
           sub={pct(t.dayPct)}
         />
         <Tile
@@ -241,12 +235,18 @@ export function Overview({
           </Tabs>
         }
       >
-        <div className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums" aria-label="Změna za období">
+        <div
+          className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums"
+          aria-label="Změna za období"
+        >
           {changes
             .filter((c) => !hidden.includes(c.name))
             .map((c) => (
               <span key={c.name} className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${SERIES.indexOf(c.name) + 1})` }} />
+                <span
+                  className="size-2 rounded-full"
+                  style={{ background: `var(--ts-chart-${SERIES.indexOf(c.name) + 1})` }}
+                />
                 <span className="text-muted-foreground">{c.name}</span>
                 <span className={toneText(c.abs)}>
                   {signed(fczk(c.abs), c.abs)} · {pct(c.pct)}
@@ -265,30 +265,27 @@ export function Overview({
 
       <SmallKpis
         cells={[
-          { label: 'Výnos p.a.', value: pct(ret.pa), tone: tone(ret.pa) },
+          { label: 'Výnos p.a.', value: pct(ret.pa) },
           { label: 'MSCI World p.a.', value: pct(ret.msciPa) },
           { label: 'S&P 500 p.a.', value: pct(ret.sp500Pa) },
-          { label: 'Od začátku', value: pct(t.gainPct), tone: tone(t.gainPct) },
+          { label: 'Od začátku', value: pct(t.gainPct) },
         ]}
       />
       <SmallKpis
         cells={[
-          { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci), tone: tone(ret.vsMsci) },
-          { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500), tone: tone(ret.vsSp500) },
+          { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci) },
+          { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500) },
           {
             label: `Dividendy ${year}`,
             value: signed(fczk(incomeYear), incomeYear),
-            tone: tone(incomeYear),
           },
           {
             label: 'Dividendy celkem',
             value: signed(fczk(incomeTotal), incomeTotal),
-            tone: tone(incomeTotal),
           },
           {
             label: `Realizovaný zisk ${year}`,
             value: signed(fczk(realized), realized),
-            tone: tone(realized),
           },
         ]}
       />
@@ -298,13 +295,11 @@ export function Overview({
           {
             label: 'Vliv měny',
             value: signed(fczk(t.fxEffect), t.fxEffect),
-            tone: tone(t.fxEffect),
             sub: t.spread ? `z toho přirážka Fio ${signed(fczk(-t.spread), -t.spread)}` : undefined,
           },
           ...t.fxByCurrency.map((c) => ({
             label: `Vliv ${c.currency}`,
             value: signed(fczk(c.value), c.value),
-            tone: tone(c.value),
           })),
           cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
