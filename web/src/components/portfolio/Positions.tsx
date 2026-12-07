@@ -106,12 +106,40 @@ function Toggle({
   );
 }
 
-const HEAD = ['Symbol', 'ks', 'Prům. cena', 'Cena', 'Dnes', 'Zisk', 'Investováno', 'Hodnota'];
+type SortKey = 'symbol' | 'quantity' | 'dayGain' | 'gain' | 'cost' | 'value';
+/** the columns; prices are in each stock's own currency, so they don't sort (no `sort`) */
+const HEAD: { label: string; sort?: SortKey }[] = [
+  { label: 'Symbol', sort: 'symbol' },
+  { label: 'ks', sort: 'quantity' },
+  { label: 'Prům. cena' },
+  { label: 'Cena' },
+  { label: 'Dnes', sort: 'dayGain' },
+  { label: 'Zisk', sort: 'gain' },
+  { label: 'Investováno', sort: 'cost' },
+  { label: 'Hodnota', sort: 'value' },
+];
+
+/** Sorts positions by a column; positions without that number (no price) go last either way. */
+const sortPositions = (ps: Position[], key: SortKey, desc: boolean) =>
+  ps.toSorted((a, b) => {
+    if (key === 'symbol') return (desc ? -1 : 1) * a.symbol.localeCompare(b.symbol);
+    const x = a[key];
+    const y = b[key];
+    const okX = typeof x === 'number' && Number.isFinite(x);
+    const okY = typeof y === 'number' && Number.isFinite(y);
+    if (!okX || !okY) return okX ? -1 : okY ? 1 : 0;
+    return desc ? y - x : x - y;
+  });
 
 /** Open positions as an accordion; closed ones in a collapsed section below. */
 export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showClosed, setShowClosed] = useState(false);
+  // by value, biggest first, until a header is clicked; a second click flips the order
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'value', desc: true });
+  const rows = sortPositions(open, sort.key, sort.desc);
+  const sortBy = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'symbol' }));
   const closedRealized = closed.reduce((a, p) => a + p.realizedCzk, 0);
   const toggle = (key: string) =>
     setExpanded((s) => {
@@ -127,15 +155,35 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
-                {HEAD.map((h, i) => (
-                  <th key={h} className={`py-1.5 font-medium ${i === 0 ? 'text-left' : 'num'}`}>
-                    {h}
-                  </th>
-                ))}
+                {HEAD.map((h, i) => {
+                  const active = h.sort === sort.key;
+                  return (
+                    <th
+                      key={h.label}
+                      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
+                      className={`py-1.5 font-medium ${i === 0 ? 'text-left' : 'num'}`}
+                    >
+                      {h.sort ? (
+                        <button
+                          type="button"
+                          onClick={() => sortBy(h.sort!)}
+                          className={`inline-flex items-center gap-0.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${active ? 'text-foreground' : ''}`}
+                        >
+                          {h.label}
+                          <span aria-hidden className={active ? '' : 'opacity-0'}>
+                            {active && !sort.desc ? '↑' : '↓'}
+                          </span>
+                        </button>
+                      ) : (
+                        h.label
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {open.map((p) => {
+              {rows.map((p) => {
                 const isOpen = expanded.has(p.key);
                 return (
                   <Fragment key={p.key}>
