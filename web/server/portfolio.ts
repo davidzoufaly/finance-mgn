@@ -1,5 +1,6 @@
 import type { ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
 import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
+import { applyMapping } from '../src/lib/t212.ts';
 import { csvToTrades } from '../src/lib/yahooCsv.ts';
 import { db, tx } from './db.ts';
 
@@ -28,6 +29,16 @@ const toTrade = (r: Row): Trade => ({
 
 export const listTrades = (): Trade[] =>
   (db.prepare('SELECT * FROM trades ORDER BY date, id').all() as Row[]).map(toTrade);
+
+/** All trades, T212 ones under their Yahoo symbol (mapping edits apply at once); `unmapped` T212 tickers have none. */
+const mappedTrades = () =>
+  applyMapping(
+    listTrades(),
+    (db.prepare('SELECT ticker, yahoo FROM t212_instruments').all() as Row[]).map((r) => ({
+      ticker: String(r.ticker),
+      yahoo: r.yahoo === null ? null : String(r.yahoo),
+    })),
+  );
 
 /** The CSV is the source of truth for Fio: an import replaces every CSV trade, in one transaction. */
 export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
@@ -193,7 +204,9 @@ export async function refresh(
 
 /** Every symbol the page needs: traded ones, the benchmarks and the Kč rates of all trade currencies. */
 const neededSymbols = () => {
-  const trades = listTrades();
+  const { trades: all, unmapped } = mappedTrades();
+  // unmapped T212 tickers mean nothing to Yahoo
+  const trades = all.filter((t) => !unmapped.includes(t.symbol));
   const currencies = new Set([...trades.map((t) => t.currency), ...trades.map((t) => t.feeCurrency), 'EUR']);
   const fx = [...currencies].map((c) => (c ? fxSymbol(c) : null)).filter((s): s is string => s !== null);
   return [...new Set([...trades.map((t) => t.symbol), ...BENCHMARKS, ...fx])];
@@ -236,7 +249,7 @@ export function portfolioData(): PortfolioData {
   const state = fetchState();
   const now = Date.now();
   return {
-    trades: listTrades(),
+    trades: mappedTrades().trades,
     quotes,
     history,
     skipSymbols: getPortfolioSettings().skipSymbols,

@@ -1,6 +1,9 @@
 import type { Broker, PortfolioData, Trade } from '../../shared/types.ts';
 import { fxSymbol } from './yahoo';
 
+/** Fractional shares leave float dust (0.1 + 0.2 − 0.3): below a billionth counts as none. */
+const snap = (q: number) => (Math.abs(q) < 1e-9 ? 0 : q);
+
 /** Index of the last entry dated on or before `date`, else −1. */
 const lastIndex = (series: readonly [string, number][], date: string) => {
   let lo = 0;
@@ -129,7 +132,11 @@ export function buildPositions(
       if (Number.isFinite(gainCzk)) realizedCzk += gainCzk;
       costCcy -= costCcy * share;
       cost -= cost * share;
-      qty -= q;
+      qty = snap(qty - q);
+      if (qty === 0) {
+        costCcy = 0;
+        cost = 0;
+      }
       return { ...t, amountCzk: q * t.price * fx, feeCzk, realized, realizedCzk: gainCzk };
     });
     const { price, previousClose } = qty > 0 ? priceOn(data, first.symbol, asOf, today) : { price: undefined, previousClose: undefined };
@@ -231,7 +238,7 @@ export function cashFlows(data: PortfolioData, asOf: string): Flow[] {
       const key = `${t.symbol}|${t.broker}`;
       const have = held.get(key) ?? 0;
       const q = t.side === 'buy' ? t.quantity : Math.min(t.quantity, have);
-      held.set(key, t.side === 'buy' ? have + q : have - q);
+      held.set(key, snap(t.side === 'buy' ? have + q : have - q));
       const fx = fxOn(data, t.currency, t.date);
       const fee = t.fee ? t.fee * (t.feeCurrency ? fxOn(data, t.feeCurrency, t.date) : fx) : 0;
       const gross = q * t.price * fx;
@@ -322,7 +329,7 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
       } else {
         const q = Math.min(t.quantity, h.qty);
         if (h.qty > 0) h.cost -= h.cost * (q / h.qty);
-        h.qty -= q;
+        h.qty = snap(h.qty - q);
       }
       held.set(key, h);
     }

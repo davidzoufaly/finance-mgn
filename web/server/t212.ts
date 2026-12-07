@@ -109,7 +109,9 @@ async function mapNewInstruments() {
       const currency = await yahooCurrency(symbol);
       if (currency) candidates.push({ symbol, currency });
     }
-    const pick = pickYahooSymbol(i.ticker, i.currency, candidates);
+    // T212 quotes London in pence (GBX); Yahoo's parsed currency is GBP
+    const currency = i.currency === 'GBX' || i.currency === 'GBp' ? 'GBP' : i.currency;
+    const pick = pickYahooSymbol(i.ticker, currency, candidates);
     if (pick)
       db.prepare('UPDATE t212_instruments SET yahoo = ?, yahoo_auto = 1 WHERE ticker = ?').run(
         pick,
@@ -126,7 +128,9 @@ async function mapNewInstruments() {
 async function syncOrders(counter: { added: number }): Promise<void> {
   const complete = getState<boolean>('history_complete') === true;
   const known = new Set(
-    (db.prepare("SELECT external_key FROM trades WHERE source = 't212'").all() as Row[]).map((r) => String(r.external_key)),
+    (db.prepare("SELECT external_key FROM trades WHERE source = 't212'").all() as Row[]).map((r) =>
+      String(r.external_key),
+    ),
   );
   const ins = db.prepare(
     `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key)
@@ -134,14 +138,29 @@ async function syncOrders(counter: { added: number }): Promise<void> {
   );
   let path: string | null = '/equity/history/orders?limit=50';
   while (path) {
-    const page = (await get(path)) as { items?: { order?: { instrument?: InstrumentJson } }[]; nextPagePath?: string | null };
+    const page = (await get(path)) as {
+      items?: { order?: { instrument?: InstrumentJson } }[];
+      nextPagePath?: string | null;
+    };
     const items = page.items ?? [];
     const trades = fillsToTrades(items);
     const fresh = trades.filter((t) => !known.has(t.externalKey));
     tx(() => {
       for (const it of items) upsertInstrument(it.order?.instrument ?? {});
       for (const t of fresh) {
-        ins.run(t.source, t.broker, t.symbol, t.date, t.side, t.quantity, t.price, t.currency, t.fee, t.feeCurrency, t.externalKey);
+        ins.run(
+          t.source,
+          t.broker,
+          t.symbol,
+          t.date,
+          t.side,
+          t.quantity,
+          t.price,
+          t.currency,
+          t.fee,
+          t.feeCurrency,
+          t.externalKey,
+        );
         known.add(t.externalKey);
       }
     });

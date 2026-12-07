@@ -389,3 +389,19 @@ describe('cashFlows with an oversell', () => {
     ]);
   });
 });
+
+describe('fractional shares', () => {
+  it('0.1 + 0.2 bought, 0.3 sold: closed, no phantom position', () => {
+    const out = buildPositions(
+      data([
+        trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 0.1, price: 100 }),
+        trade({ symbol: 'AAA', date: '2026-08-04', side: 'buy', quantity: 0.2, price: 100 }),
+        trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 0.3, price: 100 }),
+      ]),
+      TODAY,
+      TODAY,
+    );
+    expect(out.open).toEqual([]);
+    expect(out.closed).toHaveLength(1);
+  });
+});

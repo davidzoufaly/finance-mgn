@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fillsToTrades, guessYahooSymbol, pickYahooSymbol, t212Error } from './t212';
+import type { Trade } from '../../shared/types.ts';
+import { applyMapping, fillsToTrades, guessYahooSymbol, pickYahooSymbol, reconcile, t212Error } from './t212';
 
 describe('guessYahooSymbol', () => {
   it('reads the exchange from the T212 ticker', () => {
@@ -93,5 +94,68 @@ describe('fillsToTrades', () => {
       ['fill:1', 'sell', '2026-03-20'],
       ['fill:3', 'buy', '2026-04-01'],
     ]);
+  });
+});
+
+const t212Trade = (symbol: string, quantity: number): Trade => ({
+  id: 1,
+  source: 't212',
+  broker: 't212',
+  symbol,
+  date: '2026-03-20',
+  side: 'buy',
+  quantity,
+  price: 100,
+  currency: 'EUR',
+  fee: 0,
+  feeCurrency: '',
+  feeEstimated: false,
+});
+
+describe('applyMapping', () => {
+  it('T212 trades get their Yahoo symbol; unmapped tickers are listed', () => {
+    const fio: Trade = { ...t212Trade('GOOG', 1), source: 'yahoo-csv', broker: 'fio' };
+    const r = applyMapping(
+      [t212Trade('VWCEd_EQ', 1), t212Trade('ABCd_EQ', 1), fio],
+      [
+        { ticker: 'VWCEd_EQ', yahoo: 'VWCE.DE' },
+        { ticker: 'ABCd_EQ', yahoo: null },
+      ],
+    );
+    expect(r.trades.map((t) => t.symbol)).toEqual(['VWCE.DE', 'ABCd_EQ', 'GOOG']);
+    expect(r.unmapped).toEqual(['ABCd_EQ']);
+  });
+});
+
+describe('reconcile', () => {
+  const inst = [{ ticker: 'VWCEd_EQ', name: 'Vanguard FTSE All-World', yahoo: 'VWCE.DE' }];
+  it('warns when T212 holds a different quantity than the trades add up to', () => {
+    expect(reconcile([{ symbol: 'VWCE.DE', broker: 't212', quantity: 10 }], [{ ticker: 'VWCEd_EQ', quantity: 12 }], inst)).toEqual([
+      'Vanguard FTSE All-World: Trading 212 drží 12 ks, z obchodů vychází 10 ks',
+    ]);
+  });
+  it('quiet when they agree (within rounding) and for Fio positions', () => {
+    expect(
+      reconcile(
+        [
+          { symbol: 'VWCE.DE', broker: 't212', quantity: 12.0000001 },
+          { symbol: 'GOOG', broker: 'fio', quantity: 3 },
+        ],
+        [{ ticker: 'VWCEd_EQ', quantity: 12 }],
+        inst,
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('fillsToTrades in pence', () => {
+  it('a GBX (pence) fill becomes pounds', () => {
+    const [t] = fillsToTrades([
+      {
+        order: { id: 5, ticker: 'EWGl_EQ', instrument: { ticker: 'EWGl_EQ', currency: 'GBX' }, side: 'BUY', status: 'FILLED' },
+        fill: { id: 5, filledAt: '2026-11-05T10:00:00Z', price: 103.2, quantity: 1029, walletImpact: { taxes: [] } },
+      },
+    ]);
+    expect(t).toMatchObject({ symbol: 'EWGl_EQ', price: 1.032, currency: 'GBP', fee: 0, feeCurrency: '' });
   });
 });

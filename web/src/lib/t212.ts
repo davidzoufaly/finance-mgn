@@ -57,7 +57,10 @@ export function fillsToTrades(items: unknown[]): (Omit<Trade, 'id'> & { external
     if (!order || !fill || fill.id === undefined || !fill.filledAt) continue;
     if (order.status !== 'FILLED' && order.status !== 'PARTIALLY_FILLED') continue;
     const quantity = Math.abs(Number(fill.quantity));
-    const price = Number(fill.price);
+    // London quotes in pence (GBX / GBp), like Yahoo's; keep everything in pounds
+    const rawCurrency = order.instrument?.currency ?? '';
+    const pence = rawCurrency === 'GBX' || rawCurrency === 'GBp';
+    const price = Number(fill.price) / (pence ? 100 : 1);
     if (!(quantity > 0) || !Number.isFinite(price)) continue;
     const taxes = fill.walletImpact?.taxes ?? [];
     const feeCurrency = taxes[0]?.currency ?? '';
@@ -70,7 +73,7 @@ export function fillsToTrades(items: unknown[]): (Omit<Trade, 'id'> & { external
       side: order.side === 'SELL' ? 'sell' : 'buy',
       quantity,
       price,
-      currency: order.instrument?.currency ?? '',
+      currency: pence ? 'GBP' : rawCurrency,
       fee,
       feeCurrency,
       feeEstimated: false,
@@ -78,4 +81,40 @@ export function fillsToTrades(items: unknown[]): (Omit<Trade, 'id'> & { external
     });
   }
   return out;
+}
+
+/** T212 trades carry the T212 ticker; give them their Yahoo symbol (when known) so prices and charts work. */
+export function applyMapping(
+  trades: Trade[],
+  instruments: { ticker: string; yahoo: string | null }[],
+): { trades: Trade[]; unmapped: string[] } {
+  const map = new Map(instruments.map((i) => [i.ticker, i.yahoo]));
+  const unmapped = new Set<string>();
+  const out = trades.map((t) => {
+    if (t.source !== 't212') return t;
+    const y = map.get(t.symbol);
+    if (!y) {
+      unmapped.add(t.symbol);
+      return t;
+    }
+    return { ...t, symbol: y };
+  });
+  return { trades: out, unmapped: [...unmapped] };
+}
+
+/** Warnings where Trading 212's own quantity differs from what its trades add up to (a split, a transfer…). */
+export function reconcile(
+  positions: { symbol: string; broker: string; quantity: number }[],
+  t212: { ticker: string; quantity: number }[],
+  instruments: { ticker: string; name: string; yahoo: string | null }[],
+): string[] {
+  const fmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 6 });
+  return t212.flatMap((p) => {
+    const inst = instruments.find((i) => i.ticker === p.ticker);
+    const symbol = inst?.yahoo ?? p.ticker;
+    const mine = positions.find((x) => x.broker === 't212' && x.symbol === symbol)?.quantity ?? 0;
+    return Math.abs(mine - p.quantity) > 1e-6
+      ? [`${inst?.name || p.ticker}: Trading 212 drží ${fmt.format(p.quantity)} ks, z obchodů vychází ${fmt.format(mine)} ks`]
+      : [];
+  });
 }
