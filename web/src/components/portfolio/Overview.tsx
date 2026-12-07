@@ -61,6 +61,13 @@ const monthsBefore = (iso: string, n: number) => {
 };
 
 /** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
+/**
+ * Trade marks: colours none of the lines use (blue portfolio, orange MSCI, green S&P) — white buys,
+ * pink sells, yellow for a point with both.
+ */
+const BUY = '#f2f2f7';
+const SELL = '#ff375f';
+const MIXED = '#ffd60a';
 /** shares: Czech decimal comma, at most 4 decimals (T212 buys fractions) */
 const qtyFmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 /** "nákup GOOG 7 ks · 293,68 US$" (the day is the heading above it) */
@@ -81,7 +88,7 @@ const tradeRows = (trades: TradeRow[]) => {
       ...list.map((x) => ({
         label: tradeLabel(x),
         value: fczk(x.amountCzk),
-        color: x.side === 'buy' ? 'var(--color-green)' : 'var(--color-red)',
+        color: x.side === 'buy' ? BUY : SELL,
       })),
     ];
   });
@@ -210,7 +217,7 @@ export function Overview({
       return {
         x: m.x,
         value: m.value,
-        color: buys && sells ? 'var(--color-orange)' : sells ? 'var(--color-red)' : 'var(--color-green)',
+        color: buys && sells ? MIXED : sells ? SELL : BUY,
         rows: tradeRows(m.trades),
       };
     });
@@ -264,8 +271,8 @@ export function Overview({
             className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${showTrades ? '' : 'line-through opacity-45'}`}
           >
             <span className="inline-flex gap-0.5">
-              <span className="size-2 rounded-full bg-green" />
-              <span className="size-2 rounded-full bg-red" />
+              <span className="size-2 rounded-full" style={{ background: BUY }} />
+              <span className="size-2 rounded-full" style={{ background: SELL }} />
             </span>
             Obchody
           </button>
