@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HypotekaRouteImport } from './routes/hypoteka'
 import { Route as MajetekRouteImport } from './routes/majetek'
 import { Route as PrijmyRouteImport } from './routes/prijmy'
 import { Route as RozpocetRouteImport } from './routes/rozpocet'
@@ -19,6 +20,11 @@ import { Route as VydajeRouteImport } from './routes/vydaje'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HypotekaRoute = HypotekaRouteImport.update({
+  id: '/hypoteka',
+  path: '/hypoteka',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MajetekRoute = MajetekRouteImport.update({
@@ -49,6 +55,7 @@ const VydajeRoute = VydajeRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/hypoteka': typeof HypotekaRoute
   '/majetek': typeof MajetekRoute
   '/prijmy': typeof PrijmyRoute
   '/rozpocet': typeof RozpocetRoute
@@ -57,6 +64,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/hypoteka': typeof HypotekaRoute
   '/majetek': typeof MajetekRoute
   '/prijmy': typeof PrijmyRoute
   '/rozpocet': typeof RozpocetRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/hypoteka': typeof HypotekaRoute
   '/majetek': typeof MajetekRoute
   '/prijmy': typeof PrijmyRoute
   '/rozpocet': typeof RozpocetRoute
@@ -75,12 +84,26 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/majetek' | '/prijmy' | '/rozpocet' | '/transakce' | '/vydaje'
+    | '/'
+    | '/hypoteka'
+    | '/majetek'
+    | '/prijmy'
+    | '/rozpocet'
+    | '/transakce'
+    | '/vydaje'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/majetek' | '/prijmy' | '/rozpocet' | '/transakce' | '/vydaje'
+  to:
+    | '/'
+    | '/hypoteka'
+    | '/majetek'
+    | '/prijmy'
+    | '/rozpocet'
+    | '/transakce'
+    | '/vydaje'
   id:
     | '__root__'
     | '/'
+    | '/hypoteka'
     | '/majetek'
     | '/prijmy'
     | '/rozpocet'
@@ -90,6 +113,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HypotekaRoute: typeof HypotekaRoute
   MajetekRoute: typeof MajetekRoute
   PrijmyRoute: typeof PrijmyRoute
   RozpocetRoute: typeof RozpocetRoute
@@ -104,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/hypoteka': {
+      id: '/hypoteka'
+      path: '/hypoteka'
+      fullPath: '/hypoteka'
+      preLoaderRoute: typeof HypotekaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/majetek': {
@@ -146,6 +177,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HypotekaRoute: HypotekaRoute,
   MajetekRoute: MajetekRoute,
   PrijmyRoute: PrijmyRoute,
   RozpocetRoute: RozpocetRoute,

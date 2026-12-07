@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
-import type { Category, FinanceState, Plan, Settings, SnapshotInput, TransactionInput } from '../shared/types.ts';
+import type { Category, FinanceState, Mortgage, MortgageExtra, MortgageRate, Plan, Settings, SnapshotInput, TransactionInput } from '../shared/types.ts';
 import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
 
@@ -175,6 +175,72 @@ app.put('/settings', async (c) => {
     initialExpensePlan: undefined,
     byYear: { ...stored.byYear, [String(year)]: own },
   });
+  return c.json({ ok: true });
+});
+
+// mortgage
+const num = (v: unknown, what: string, min = 0, max = Number.POSITIVE_INFINITY) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${what} musí být číslo od ${min} do ${max}.`);
+  return n;
+};
+/** A real calendar day: the regex alone lets 2026-02-30 through. */
+const isRealDate = (s: unknown): s is string => {
+  if (!isDate(s)) return false;
+  const [y, m, d] = (s as string).split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) === s;
+};
+const list = <T>(v: unknown, what: string): T[] => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new Error(`${what}: čekám seznam.`);
+  return v as T[];
+};
+/** 50 years; more is a typo, and the schedule would run for ages. */
+const MAX_TERM_MONTHS = 600;
+const parseMortgage = (b: Partial<Mortgage>): Mortgage => {
+  if (!isRealDate(b.firstPayment)) throw new Error('Neplatné datum první splátky.');
+  const rates = list<MortgageRate>(b.rates, 'Sazby').map((r) => {
+    if (!isRealDate(r?.from)) throw new Error('Neplatné datum sazby.');
+    return { from: r.from, rate: num(r.rate, 'Sazba', 0, 1) };
+  });
+  if (rates.length === 0) throw new Error('Chybí úroková sazba.');
+  if (b.contractDate !== undefined && !isRealDate(b.contractDate)) throw new Error('Neplatné datum smlouvy.');
+  return {
+    principal: Math.round(num(b.principal, 'Výše úvěru', 1)),
+    ...(b.contractDate ? { contractDate: b.contractDate } : {}),
+    ...(b.paymentCategory?.name
+      ? { paymentCategory: { parent: String(b.paymentCategory.parent ?? ''), name: String(b.paymentCategory.name) } }
+      : {}),
+    firstPayment: b.firstPayment,
+    termMonths: Math.round(num(b.termMonths, 'Doba splácení (měsíce)', 1, MAX_TERM_MONTHS)),
+    rates: rates.toSorted((a, c) => a.from.localeCompare(c.from)),
+    extras: list<MortgageExtra>(b.extras, 'Mimořádné splátky').map((e) => {
+      if (!isRealDate(e?.date)) throw new Error('Neplatné datum mimořádné splátky.');
+      return { id: String(e.id || crypto.randomUUID()), date: e.date, amount: Math.round(num(e.amount, 'Částka')), note: String(e.note ?? '') };
+    }),
+    afterExtra: b.afterExtra === 'term' ? 'term' : 'payment',
+  };
+};
+app.get('/mortgage', (c) => c.json({ mortgage: repo.getMortgage() }));
+/** Expenses booked in the mortgage's payment category, over all years (the category is found by name each year). */
+app.get('/mortgage/payments', (c) => {
+  const cat = repo.getMortgage()?.paymentCategory;
+  if (!cat) return c.json({ payments: [] });
+  const payments = repo.categoryYears().flatMap((year) => {
+    const cats = repo.listCategories(year).filter((x) => x.kind === 'expense');
+    const parentId = cat.parent ? cats.find((x) => !x.parentId && x.name === cat.parent)?.id : null;
+    if (parentId === undefined) return [];
+    const hit = cats.find((x) => x.name === cat.name && (x.parentId ?? null) === parentId);
+    return hit ? repo.listTransactions(year).filter((t) => t.kind === 'expense' && t.categoryId === hit.id) : [];
+  });
+  return c.json({ payments });
+});
+app.put('/mortgage', async (c) => {
+  repo.saveMortgage(parseMortgage(await c.req.json()));
+  return c.json({ ok: true });
+});
+app.delete('/mortgage', (c) => {
+  repo.saveMortgage(null);
   return c.json({ ok: true });
 });
 

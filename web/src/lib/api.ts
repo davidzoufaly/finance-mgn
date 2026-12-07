@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import type {
   Category,
   FinanceState,
+  Mortgage,
   Plan,
   Settings,
   SnapshotInput,
@@ -68,6 +69,72 @@ export const useSaveSettings = () => {
       toast.error(e.message);
       qc.invalidateQueries({ queryKey: ['state'] });
     },
+  });
+};
+
+export const mortgageQuery = queryOptions({
+  queryKey: ['mortgage'],
+  queryFn: () => call<{ mortgage: Mortgage | null }>('GET', '/mortgage').then((r) => r.mortgage),
+});
+export const useMortgage = () => useSuspenseQuery(mortgageQuery).data;
+
+/** Expenses in the mortgage's payment category. Keyed under 'state', so adding a transaction refreshes it. */
+export const mortgagePaymentsQuery = queryOptions({
+  queryKey: ['state', 'mortgage-payments'],
+  queryFn: () => call<{ payments: Transaction[] }>('GET', '/mortgage/payments').then((r) => r.payments),
+});
+export const useMortgagePayments = () => useSuspenseQuery(mortgagePaymentsQuery).data;
+
+const MORTGAGE_KEY = ['mortgage'];
+/**
+ * After the last queued mortgage change settles, load the server's copy. Not earlier: a refetch after
+ * the first of two quick edits would paint over the second one's optimistic state, and the next edit
+ * would be built on that and drop it.
+ */
+const settleMortgage = (qc: ReturnType<typeof useQueryClient>) => {
+  if (qc.isMutating({ mutationKey: MORTGAGE_KEY }) > 1) return;
+  void qc.invalidateQueries({ queryKey: MORTGAGE_KEY });
+  void qc.invalidateQueries({ queryKey: ['state', 'mortgage-payments'] });
+};
+
+/** Saves the whole mortgage; the page shows the change at once and rolls back if the server says no. */
+export const useSaveMortgage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: MORTGAGE_KEY,
+    mutationFn: (m: Mortgage) => call('PUT', '/mortgage', m),
+    // one at a time, in click order (saves and deletes alike)
+    scope: { id: 'mortgage' },
+    onMutate: async (m) => {
+      await qc.cancelQueries({ queryKey: MORTGAGE_KEY });
+      const prev = qc.getQueryData<Mortgage | null>(MORTGAGE_KEY);
+      qc.setQueryData(MORTGAGE_KEY, m);
+      return { prev };
+    },
+    onError: (e, _m, ctx) => {
+      qc.setQueryData(MORTGAGE_KEY, ctx?.prev ?? null);
+      toast.error(e.message);
+    },
+    onSettled: () => settleMortgage(qc),
+  });
+};
+export const useDeleteMortgage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: MORTGAGE_KEY,
+    mutationFn: () => call('DELETE', '/mortgage'),
+    scope: { id: 'mortgage' },
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: MORTGAGE_KEY });
+      const prev = qc.getQueryData<Mortgage | null>(MORTGAGE_KEY);
+      qc.setQueryData(MORTGAGE_KEY, null);
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      qc.setQueryData(MORTGAGE_KEY, ctx?.prev ?? null);
+      toast.error(e.message);
+    },
+    onSettled: () => settleMortgage(qc),
   });
 };
 

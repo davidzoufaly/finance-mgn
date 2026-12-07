@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   type Category,
   DEFAULT_SETTINGS,
+  type Mortgage,
   type Plan,
   type Settings,
   type Snapshot,
@@ -327,6 +328,21 @@ export const saveSettings = (s: Settings) =>
       "INSERT INTO settings (key, value) VALUES ('budget', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
     )
     .run(JSON.stringify(s));
+
+// ---------- mortgage ----------
+export const getMortgage = (): Mortgage | null => {
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'mortgage'").get() as Row | undefined;
+  return row ? (JSON.parse(String(row.value)) as Mortgage) : null;
+};
+
+export const saveMortgage = (m: Mortgage | null) =>
+  m
+    ? db
+        .prepare(
+          "INSERT INTO settings (key, value) VALUES ('mortgage', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        )
+        .run(JSON.stringify(m))
+    : db.prepare("DELETE FROM settings WHERE key = 'mortgage'").run();
 
 // ---------- misc ----------
 export const listYears = (): number[] => {

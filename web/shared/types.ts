@@ -114,3 +114,41 @@ export interface FinanceState {
   snapshots: Snapshot[];
   settings: Settings;
 }
+
+export interface MortgageRate {
+  /** YYYY-MM-DD: the rate applies to payments on or after this date */
+  from: string;
+  /** yearly, e.g. 0.0489 */
+  rate: number;
+}
+
+export interface MortgageExtra {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** CZK */
+  amount: number;
+  note: string;
+}
+
+/** One mortgage (annuity loan). Money in whole CZK, not thousands. */
+export interface Mortgage {
+  /** CZK borrowed */
+  principal: number;
+  /**
+   * Expense category the payments are booked in, by name (ids differ between years), e.g.
+   * { parent: 'Pozemek', name: 'Splátky' }; parent '' = a top-level category. Unset = no check.
+   */
+  paymentCategory?: { parent: string; name: string };
+  /** YYYY-MM-DD the contract was signed; a free extra payment is allowed on each anniversary (default: firstPayment) */
+  contractDate?: string;
+  /** YYYY-MM-DD of the first regular payment; later payments fall on the same day each month */
+  firstPayment: string;
+  /** original term in months */
+  termMonths: number;
+  /** sorted by `from`; the first one applies from the start */
+  rates: MortgageRate[];
+  extras: MortgageExtra[];
+  /** after an extra payment the bank lowers the monthly payment ('payment') or keeps it and shortens the term ('term') */
+  afterExtra: 'payment' | 'term';
+}
