@@ -370,12 +370,11 @@ function AssetsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             {[
               ['Celkem', t.netWorth, pt.netWorth],
               ['Aktiva', t.assets, pt.assets],
               ['Likvidní', t.liquid, pt.liquid],
-              ['Pohledávky − dluhy', t.receivables, pt.receivables],
               ['Movitý majetek', t.property, pt.property],
             ].map(([label, v, p]) => {
               const delta = (v as number) - (p as number);
