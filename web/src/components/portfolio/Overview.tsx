@@ -327,11 +327,16 @@ export function Overview({
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
           label={`${ytd.value.abs < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'} YTD`}
-          value={signed(fczk(ytd.value.abs), ytd.value.abs)}
+          // the % right behind the amount, smaller, like Rozpočet's "Ušetřím / měsíc"
+          value={
+            <>
+              {signed(fczk(ytd.value.abs), ytd.value.abs)}{' '}
+              <span className="text-sm font-medium">{pct(ytd.value.pct)}</span>
+            </>
+          }
           sub={
             <>
-              {/* the portfolio's % this year; then how far ahead / behind each index it is, the index's own % in brackets */}
-              <span className="block truncate">{pct(ytd.value.pct)}</span>
+              {/* how far ahead / behind each index the portfolio is this year, the index's own % in brackets */}
               <span className="block truncate">
                 vs. MSCI World {pp(ytd.value.pct - ytd.msci.pct)} ({pct(ytd.msci.pct)})
               </span>
