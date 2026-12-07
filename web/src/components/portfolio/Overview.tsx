@@ -12,8 +12,10 @@ import {
   type TradeRow,
   valueSeries,
 } from '@/lib/portfolio';
+import { reconcile } from '@/lib/t212';
 import { SmallKpis, Tile, type Tone } from '../widgets';
 import { Positions } from './Positions';
+import { T212Panel } from './T212Panel';
 
 export type Range = '1r' | '3r' | '5r' | 'vse';
 const RANGES: { id: Range; label: string; years: number }[] = [
@@ -53,6 +55,20 @@ export function Overview({
   const t = useMemo(() => portfolioTotals(pos), [pos]);
   const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
+  // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
+  const warnings = useMemo(() => {
+    const t212 = data.t212;
+    if (!t212?.configured) return pos.warnings;
+    const unmapped = t212.instruments
+      .filter((i) => !i.yahoo)
+      .map((i) => `${i.name || i.ticker}: chybí symbol na Yahoo (cena podle nákupu)`);
+    return [
+      ...pos.warnings,
+      ...unmapped,
+      ...reconcile([...pos.open, ...pos.closed], t212.positions, t212.instruments),
+    ];
+  }, [pos, data.t212]);
+  const cash = data.t212?.configured ? data.t212.cash : undefined;
   const firstTrade = useMemo(
     () => data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf),
     [data.trades, asOf],
@@ -158,10 +174,12 @@ export function Overview({
             value: signed(fczk(realized), realized),
             tone: tone(realized),
           },
+          cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
       />
       <Positions open={pos.open} closed={pos.closed} />
-      {pos.warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{pos.warnings.join(' · ')}</p>}
+      {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
+      <T212Panel status={data.t212} />
     </div>
   );
 }

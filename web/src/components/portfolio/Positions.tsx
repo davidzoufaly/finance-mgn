@@ -189,7 +189,11 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
               Uzavřené pozice ({closed.length})
             </Toggle>
           }
-          aside={<span className={toneOf(closedRealized)}>realizováno {signed(fczk(closedRealized), closedRealized)}</span>}
+          aside={
+            <span className={toneOf(closedRealized)}>
+              realizováno {signed(fczk(closedRealized), closedRealized)}
+            </span>
+          }
         >
           {showClosed && (
             <table className="w-full text-sm">

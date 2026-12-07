@@ -184,6 +184,28 @@ export const useSavePortfolioSettings = () => {
   });
 };
 
+export const useSyncT212 = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<{ added: number; error?: string }>('POST', '/portfolio/t212/sync'),
+    onSuccess: (r) => {
+      if (r.error) toast.error(r.error);
+      else toast(r.added ? `Trading 212: ${r.added} nových obchodů` : 'Trading 212: nic nového');
+      void qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+};
+
+export const useSaveT212Mapping = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (m: { ticker: string; symbol: string }) => call('PUT', '/portfolio/t212/mapping', m),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio'] }),
+    onError: (e) => toast.error(e.message),
+  });
+};
+
 export const useRefreshPrices = () => {
   const qc = useQueryClient();
   return useMutation({
