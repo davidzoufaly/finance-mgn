@@ -7,10 +7,10 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { InlineField } from '@/components/tx/InlineField';
 import { NativeSelect } from '@/components/ui/native-select';
-import { EditableNumber, Empty, Hero, Panel, Tile } from '../components/widgets';
+import { EditableNumber, Empty, Panel, Tile } from '../components/widgets';
 import { useDeleteSnapshot, useFinance, useSaveSnapshot } from '../lib/api';
 import { assetGroups, assetSummary, avgDaysPerMillion, millionGaps, millionMilestones, snapshotPeriod, snapshotTotals, waterfall } from '../lib/calc';
-import { fczk, fdate, fk, fpct, signed } from '../lib/format';
+import { fdate, fk, fpct, signed } from '../lib/format';
 import { useToday, useYear } from '../lib/year';
 
 /** 257 days → "8 měs.", 400 days → "1 r 1 měs." */
@@ -290,18 +290,9 @@ function AssetsPage() {
             )}
           </div>
 
-          {/* the total, big and centred like Přehled's net worth */}
-          <Hero label={selected ? `Celkem k ${fdate(selected.date)}` : 'Celkem'} value={fczk(t.netWorth * 1000)}>
-            {prev && (
-              <p className="text-[13px] text-muted-foreground tabular-nums">
-                {signed(fczk((t.netWorth - pt.netWorth) * 1000), t.netWorth - pt.netWorth)} (
-                {signed(fpct((t.netWorth - pt.netWorth) / pt.netWorth), t.netWorth - pt.netWorth)}) proti {fdate(prev.date)}
-              </p>
-            )}
-          </Hero>
-
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {[
+              ['Celkem', t.netWorth, pt.netWorth],
               ['Aktiva', t.assets, pt.assets],
               ['Likvidní', t.liquid, pt.liquid],
               ['Pohledávky − dluhy', t.receivables, pt.receivables],
