@@ -151,6 +151,13 @@ function createTables() {
     fetched_at TEXT NOT NULL
   );
 
+  -- what each holding is (sector, country / a fund's sector weights) from Yahoo; profile NULL = Yahoo had none
+  CREATE TABLE IF NOT EXISTS symbol_profiles (
+    symbol TEXT PRIMARY KEY,
+    profile TEXT,
+    fetched_at TEXT NOT NULL
+  );
+
   -- the last failed / unknown Yahoo attempt per symbol, so it isn't asked again right away
   CREATE TABLE IF NOT EXISTS price_attempts (
     symbol TEXT PRIMARY KEY,

@@ -19,9 +19,10 @@ import {
   type TradeRow,
   valueSeries,
 } from '@/lib/portfolio';
+import { exposure } from '@/lib/profiles';
 import { reconcile } from '@/lib/t212';
 import { Hero, SmallKpis, Tile } from '../widgets';
-import { Heatmap } from './Heatmap';
+import { type HeatTile, Heatmap, HeatTiles } from './Heatmap';
 import { Positions } from './Positions';
 
 export type Range = '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
@@ -148,6 +149,14 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
+/** what the heatmap and the donut split the portfolio by */
+export const MIXES = [
+  { id: 'pozice', label: 'Pozice' },
+  { id: 'odvetvi', label: 'Odvětví' },
+  { id: 'region', label: 'Region' },
+] as const;
+export type Mix = (typeof MIXES)[number]['id'];
+
 /** The page headline, on both tabs: the portfolio's value, today's change and the value in dollars. */
 export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf: string; today: string }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
@@ -181,6 +190,8 @@ export function Overview({
   year,
   range,
   onRange,
+  mix = 'pozice',
+  onMix,
 }: {
   data: PortfolioData;
   /** the day shown (today, or 31. 12. of a past year) */
@@ -189,6 +200,9 @@ export function Overview({
   year: number;
   range: Range;
   onRange: (r: Range) => void;
+  /** what the heatmap and the donut split the portfolio by */
+  mix?: Mix;
+  onMix?: (m: Mix) => void;
 }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
   const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
@@ -341,6 +355,41 @@ export function Overview({
       };
     });
   }, [pos, points]);
+
+  // by sector / region: a fund counts in each sector by its weights (Yahoo's profiles)
+  const buckets = useMemo(
+    () => (mix === 'pozice' ? [] : exposure(pos.open, data.profiles ?? {}, mix === 'odvetvi' ? 'sector' : 'region')),
+    [mix, pos.open, data.profiles],
+  );
+  const mixTotal = buckets.reduce((a, b) => a + b.value, 0);
+  const mixTiles = useMemo<HeatTile[]>(
+    () =>
+      buckets.map((b) => {
+        const before = b.value - b.dayGain;
+        return {
+          key: b.label,
+          label: b.label,
+          value: b.value,
+          dayGain: b.dayGain,
+          dayPct: before ? b.dayGain / before : undefined,
+          rows: [
+            { label: 'Podíl', value: fpct(mixTotal ? b.value / mixTotal : Number.NaN) },
+            {
+              label: 'Pozice',
+              value: b.symbols.length > 4 ? `${b.symbols.slice(0, 4).join(', ')} +${b.symbols.length - 4}` : b.symbols.join(', '),
+            },
+          ],
+        };
+      }),
+    [buckets, mixTotal],
+  );
+  // the donut: the 6 biggest and the rest together (the chart palette has 7 colours), in tis. Kč
+  const pieRows = useMemo<Bar[]>(() => {
+    if (mix === 'pozice') return donut;
+    const vals = buckets.map((b) => ({ label: b.label, value: b.value / 1000 }));
+    const rest = vals.slice(6).reduce((a, v) => a + v.value, 0);
+    return rest > 0 ? [...vals.slice(0, 6), { label: 'Ostatní', value: rest }] : vals;
+  }, [mix, buckets, donut]);
 
   return (
     <div className="space-y-2.5">
@@ -508,14 +557,28 @@ export function Overview({
           cashKpi,
         ]}
       />
+      {/* the portfolio split by position, sector or region: one switch for the heatmap and the donut */}
+      <Tabs value={mix} onValueChange={(v) => onMix?.(v as Mix)}>
+        <TabsList aria-label="Rozložení podle">
+          {MIXES.map((m) => (
+            <TabsTrigger key={m.id} value={m.id} className="px-3">
+              {m.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <div className="grid gap-2.5 lg:grid-cols-[2fr_1fr]">
         <ChartBox
-          title={`Pozice · velikost podle hodnoty, barva podle ${closed ? 'změny 31. 12.' : 'dnešní změny'}`}
+          title={`${MIXES.find((m) => m.id === mix)?.label} · velikost podle hodnoty, barva podle ${closed ? 'změny 31. 12.' : 'dnešní změny'}`}
         >
-          <Heatmap positions={pos.open} />
+          {mix === 'pozice' ? (
+            <Heatmap positions={pos.open} />
+          ) : (
+            <HeatTiles tiles={mixTiles} label={`Portfolio podle ${mix === 'odvetvi' ? 'odvětví' : 'regionu'}`} />
+          )}
         </ChartBox>
-        <ChartBox title="Rozložení · tis. Kč" legend={donut.map((d) => d.label)}>
-          <Pie rows={donut} label="Rozložení portfolia" height={260} donut />
+        <ChartBox title="Rozložení · tis. Kč" legend={pieRows.map((d) => d.label)}>
+          <Pie rows={pieRows} label="Rozložení portfolia" height={260} donut />
         </ChartBox>
       </div>
       <Positions open={pos.open} closed={pos.closed} />

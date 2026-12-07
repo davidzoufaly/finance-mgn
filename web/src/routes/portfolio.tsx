@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
+import { type Mix, Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
 import { TradesTab } from '../components/portfolio/TradesTab';
 import { Empty } from '../components/widgets';
 import { useImportPortfolio, usePortfolio, useRefreshPrices, useSyncT212 } from '../lib/api';
@@ -17,6 +17,8 @@ const RANGE_IDS = ['1m', '3m', '6m', 'ytd', '1r', '3r', '5r', 'vse'] as const;
 export interface PortfolioSearch {
   view?: 'prehled' | 'obchody';
   range?: '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
+  /** the heatmap / donut split: by sector or region (by position when left out) */
+  mix?: 'odvetvi' | 'region';
 }
 
 export const Route = createFileRoute('/portfolio')({
@@ -25,6 +27,7 @@ export const Route = createFileRoute('/portfolio')({
     range: RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
       ? (s.range as (typeof RANGE_IDS)[number])
       : undefined,
+    mix: s.mix === 'odvetvi' || s.mix === 'region' ? s.mix : undefined,
   }),
   component: PortfolioPage,
 });
@@ -122,8 +125,13 @@ function PortfolioPage() {
               today={today}
               year={year}
               range={search.range ?? 'ytd'}
+              mix={search.mix ?? 'pozice'}
+              onMix={(m: Mix) =>
+                // the switch sits mid-page: stay where you are
+                navigate({ search: (s) => ({ ...s, mix: m === 'pozice' ? undefined : m }), resetScroll: false })
+              }
               onRange={(r: Range) =>
-                navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) })
+                navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }), resetScroll: false })
               }
             />
           ) : (

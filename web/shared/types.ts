@@ -206,6 +206,18 @@ export interface Quote {
   fetchedAt: string;
 }
 
+/** What a holding is, from Yahoo: a stock's sector and country, a fund's sector weights. */
+export interface SymbolProfile {
+  name: string;
+  kind: 'stock' | 'fund';
+  /** a stock's sector (Yahoo's English name) */
+  sector?: string;
+  /** a stock's country */
+  country?: string;
+  /** a fund's sector weights (Yahoo's keys, e.g. technology: 0.3) */
+  sectors?: Record<string, number>;
+}
+
 /** Cash at Fio e-Broker per currency, from its "Peníze" export. */
 export interface FioBalances {
   /** YYYY-MM-DDTHH:MM of the export */
@@ -229,6 +241,8 @@ export interface PortfolioData {
   t212?: T212Status;
   /** cash at Fio from the latest "Peníze" export; none until one is imported */
   fioCash?: FioBalances;
+  /** symbol → what it is and where (sector / region views); missing until Yahoo was asked */
+  profiles?: Record<string, SymbolProfile>;
 }
 
 export interface T212Instrument {

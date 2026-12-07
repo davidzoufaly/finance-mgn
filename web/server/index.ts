@@ -18,6 +18,7 @@ import type {
 import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
 import * as portfolio from './portfolio.ts';
+import * as profiles from './profiles.ts';
 import * as t212 from './t212.ts';
 import { parseManualCash } from '../src/lib/manualCash.ts';
 import { foreignOrigin } from '../src/lib/yahoo.ts';
@@ -305,7 +306,9 @@ app.get('/portfolio', (c) => {
   const data = portfolio.portfolioData();
   if (data.stale) portfolio.refreshInBackground();
   t212.syncT212InBackground();
-  return c.json({ ...data, t212: t212.t212Status() });
+  // sector / region of each holding: asked once, kept for a month
+  profiles.profilesInBackground(data.trades.map((t) => t.symbol));
+  return c.json({ ...data, t212: t212.t212Status(), profiles: profiles.listProfiles() });
 });
 app.post('/portfolio/import', async (c) => {
   const text = await c.req.text();

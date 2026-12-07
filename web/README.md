@@ -33,6 +33,7 @@ and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock spli
 |---|---|---|
 | **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs; cash per currency (`Fio_penize_*.csv`) |
 | **Trading 212** | live, read-only API key in the root `.env` | orders, dividends, positions, free cash |
+| **Yahoo profiles** | asked by the server in the background, kept 30 days (`symbol_profiles`) | a stock's sector and country, a fund's sector weights: the **Odvětví** / **Region** switch above the heatmap |
 
 The Yahoo Finance portfolio CSV import was removed: the Fio export has everything it had, with real fees and
 exchange rates. A Yahoo file is turned away with a pointer to the Fio export.

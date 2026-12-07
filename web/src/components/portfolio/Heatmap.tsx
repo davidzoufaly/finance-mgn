@@ -26,24 +26,63 @@ function TipRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** One tile: its size (Kč), today's change and what its tooltip says. */
+export interface HeatTile {
+  key: string;
+  label: string;
+  value: number;
+  dayGain?: number;
+  dayPct?: number;
+  /** the tooltip's heading (default: the label) */
+  title?: string;
+  /** extra tooltip rows under Hodnota / Dnes */
+  rows?: { label: string; value: string }[];
+}
+
 /** Open positions as tiles: size = market value, colour = today's change. */
 export function Heatmap({ positions }: { positions: Position[] }) {
+  const tiles = useMemo<HeatTile[]>(
+    () =>
+      positions.map((p) => ({
+        key: p.key,
+        label: p.symbol,
+        value: p.value ?? 0,
+        dayGain: p.dayGain,
+        dayPct: p.dayPct,
+        title: `${p.symbol} · ${p.broker === 'fio' ? 'Fio' : 'T212'}`,
+        rows: [
+          {
+            label: 'Zisk',
+            value:
+              p.gain === undefined
+                ? '—'
+                : `${signed(fczk(p.gain), p.gain)} · ${signed(fpct(p.gainPct ?? 0), p.gainPct ?? 0)}`,
+          },
+        ],
+      })),
+    [positions],
+  );
+  return <HeatTiles tiles={tiles} label="Pozice podle hodnoty a dnešní změny" />;
+}
+
+/** Tiles laid out by value (a treemap), coloured by today's change, each with a tooltip. */
+export function HeatTiles({ tiles, label }: { tiles: HeatTile[]; label: string }) {
   const rects = useMemo(
     () =>
       treemap(
-        positions.map((p) => ({ key: p.key, value: p.value ?? 0 })),
+        tiles.map((t) => ({ key: t.key, value: t.value })),
         W,
         H,
       ),
-    [positions],
+    [tiles],
   );
-  const byKey = useMemo(() => new Map(positions.map((p) => [p.key, p])), [positions]);
+  const byKey = useMemo(() => new Map(tiles.map((t) => [t.key, t])), [tiles]);
   return (
     <TooltipPrimitive.Provider delayDuration={80}>
       <div
         className="relative aspect-[100/56] w-full overflow-hidden rounded-[10px]"
         role="img"
-        aria-label="Pozice podle hodnoty a dnešní změny"
+        aria-label={label}
       >
         {rects.map((r) => {
           const p = byKey.get(r.key)!;
@@ -64,7 +103,7 @@ export function Heatmap({ positions }: { positions: Position[] }) {
                 >
                   {big && (
                     <>
-                      <span className="truncate px-1 text-[12px] font-semibold text-white">{p.symbol}</span>
+                      <span className="truncate px-1 text-[12px] font-semibold text-white">{p.label}</span>
                       <span className="text-[11px] text-white/80 tabular-nums">
                         {p.dayPct === undefined ? '—' : signed(fpct(p.dayPct), p.dayPct)}
                       </span>
@@ -79,9 +118,7 @@ export function Heatmap({ positions }: { positions: Position[] }) {
                   collisionPadding={8}
                   className="z-50 min-w-44 rounded-[10px] border border-separator bg-raised px-[0.55rem] py-[0.4rem] text-[10.5px] leading-[1.4] font-medium whitespace-nowrap text-foreground shadow-[0_6px_24px_rgb(0_0_0/0.14)]"
                 >
-                  <div className="mb-[0.3rem] font-[650]">
-                    {p.symbol} · {p.broker === 'fio' ? 'Fio' : 'T212'}
-                  </div>
+                  <div className="mb-[0.3rem] font-[650]">{p.title ?? p.label}</div>
                   <TipRow label="Hodnota" value={fczk(p.value)} />
                   <TipRow
                     label="Dnes"
@@ -91,14 +128,9 @@ export function Heatmap({ positions }: { positions: Position[] }) {
                         : `${signed(fczk(p.dayGain), p.dayGain)} · ${signed(fpct(p.dayPct ?? 0), p.dayPct ?? 0)}`
                     }
                   />
-                  <TipRow
-                    label="Zisk"
-                    value={
-                      p.gain === undefined
-                        ? '—'
-                        : `${signed(fczk(p.gain), p.gain)} · ${signed(fpct(p.gainPct ?? 0), p.gainPct ?? 0)}`
-                    }
-                  />
+                  {p.rows?.map((row) => (
+                    <TipRow key={row.label} label={row.label} value={row.value} />
+                  ))}
                 </TooltipPrimitive.Content>
               </TooltipPrimitive.Portal>
             </TooltipPrimitive.Root>
