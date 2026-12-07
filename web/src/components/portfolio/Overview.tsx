@@ -324,7 +324,7 @@ export function Overview({
       {/* this year first: the change against the market, dividends, sales, currencies */}
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
-          label={`${ytd.value.abs < 0 ? 'Ztráta' : 'Zisk'} ${year}`}
+          label={`${ytd.value.abs < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'} YTD`}
           value={signed(fczk(ytd.value.abs), ytd.value.abs)}
           sub={
             <>
