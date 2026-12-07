@@ -104,14 +104,17 @@ interface TipPoint {
  */
 const tip = (
   title: (d: Record<string, unknown>) => string,
-  row: (d: Record<string, unknown>, p: TipPoint) => { label: string; value: string },
+  row: (d: Record<string, unknown>, p: TipPoint) => { label: string; value: string; color?: string },
 ) => ({
   use: tooltip,
   content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
     const first = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
     return {
       title: first ? fullMonth(title(first.datum as Record<string, unknown>)) : '',
-      rows: points.map((p) => ({ ...row(p.datum as Record<string, unknown>, p), color: p.color })),
+      rows: points.map((p) => {
+        const r = row(p.datum as Record<string, unknown>, p);
+        return { ...r, color: r.color ?? p.color };
+      }),
     };
   },
 });
@@ -673,6 +676,8 @@ export function Pie({
   const definition = useMemo(() => {
     const data = rows.filter((r) => r.value > 0);
     const slices = pie(data, { value: 'value' });
+    // the palette, in order; a rest slice ("Ostatní") is always grey (matches ChartBox's legend dots)
+    const colors = data.map((r, i) => (r.label === 'Ostatní' ? 'var(--ts-chart-7)' : `var(--ts-chart-${(i % 6) + 1})`));
     return defineChart({
       marks: [
         polar({
@@ -705,16 +710,18 @@ export function Pie({
         }),
       ],
       scales: { x: null, y: null },
-      // the palette, in order; a rest slice ("Ostatní") is always grey (matches ChartBox's legend dots)
-      color: {
-        domain: data.map((r) => r.label),
-        range: data.map((r, i) => (r.label === 'Ostatní' ? 'var(--ts-chart-7)' : `var(--ts-chart-${(i % 6) + 1})`)),
-      },
+      color: { domain: data.map((r) => r.label), range: colors },
       tooltip: tip(
         (d) => String(d.label),
         (d) => {
           const total = data.reduce((a, r) => a + r.value, 0);
-          return { label: 'hodnota', value: `${tipFormat(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}` };
+          // the slice's colour (the hovered point may be its % label, drawn in the text colour)
+          const i = data.findIndex((r) => r.label === d.label);
+          return {
+            label: 'hodnota',
+            value: `${tipFormat(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}`,
+            color: i < 0 ? undefined : colors[i],
+          };
         },
       ),
     });

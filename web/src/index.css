@@ -120,6 +120,10 @@
   font-size: 11px;
 }
 
+/* chart tooltips size to their content (within the max width), even in a narrow chart */
+.ts-chart-tooltip {
+  width: max-content;
+}
 /* chart tooltips: room between the title and rows, and between rows */
 .ts-chart-tooltip__title {
   margin-bottom: 0.4rem;

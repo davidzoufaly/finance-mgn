@@ -305,6 +305,7 @@ export function Overview({
         />
         <Tile
           label="Podle měny"
+          clip={false}
           value={
             t.byCurrency.length ? (
               <span className="flex items-center justify-between gap-3">
@@ -317,7 +318,11 @@ export function Overview({
                   ))}
                 </span>
                 {/* the shared chart donut; `.chart` gives it the palette (its colours are scoped to charts) */}
-                <span className="chart block w-44 shrink-0">
+                <span
+                  className="chart block w-44 shrink-0"
+                  // the tooltip may be wider than this small chart (the default caps it at 80 % of it)
+                  style={{ ['--ts-chart-tooltip-max-width' as string]: '16rem' }}
+                >
                   <Pie
                     rows={t.byCurrency.map((c) => ({ label: c.currency, value: c.czk / 1000 }))}
                     label="Portfolio podle měny"

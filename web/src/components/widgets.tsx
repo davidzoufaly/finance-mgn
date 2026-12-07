@@ -163,13 +163,22 @@ export function Tile({
   value,
   sub,
   tone = 'neutral',
-}: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+  clip = true,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  tone?: Tone;
+  /** cut an overlong value with "…"; off for values holding a chart, whose tooltip must not be clipped */
+  clip?: boolean;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
       <div className="truncate text-xs text-muted-foreground">{label}</div>
       <div
         className={cn(
-          'truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
+          'text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
+          clip && 'truncate',
           toneText[tone],
         )}
       >
