@@ -470,24 +470,6 @@ export function Overview({
       <SmallKpis
         cells={[
           { label: 'Výnos p.a.', value: pct(ret.pa) },
-          { label: 'MSCI World p.a.', value: pct(ret.msciPa) },
-          { label: 'S&P 500 p.a.', value: pct(ret.sp500Pa) },
-          { label: 'Zisk celkem', value: signed(fczk(t.gain), t.gain) },
-        ]}
-      />
-      <SmallKpis
-        cells={[
-          { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci) },
-          { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500) },
-        ]}
-      />
-      {/* the currency effect per currency (the total is up top) */}
-      <SmallKpis
-        cells={[
-          ...t.fxByCurrency.map((c) => ({
-            label: `Vliv ${c.currency}`,
-            value: signed(fczk(c.value), c.value),
-          })),
           cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
       />
