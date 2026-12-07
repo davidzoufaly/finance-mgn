@@ -163,7 +163,7 @@ function CurrencyRing({ parts }: { parts: number[] }) {
   const mid = (i: number) => ((starts[i]! + lens[i]! / 2) / c) * 2 * Math.PI;
   return (
     // a margin around the ring for the labels
-    <svg viewBox="-18 -8 100 80" className="h-32 w-40 shrink-0 overflow-visible" aria-hidden>
+    <svg viewBox="-24 -14 112 92" className="h-36 w-44 shrink-0 overflow-visible" aria-hidden>
       <g transform="rotate(-90 32 32)">
         {lens.map((len, i) => (
           <circle
@@ -183,7 +183,7 @@ function CurrencyRing({ parts }: { parts: number[] }) {
       {shares.map((f, i) => {
         if (f < 0.02) return null;
         // just outside the ring, anchored away from it on the left / right side
-        const out = r + 7 + 3.5;
+        const out = r + 7 + 8;
         const x = 32 + out * Math.sin(mid(i));
         const y = 32 - out * Math.cos(mid(i));
         const side = Math.sin(mid(i));
