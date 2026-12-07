@@ -271,8 +271,8 @@ export function Overview({
             className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${showTrades ? '' : 'line-through opacity-45'}`}
           >
             <span className="inline-flex gap-0.5">
-              <span className="size-2 rounded-full" style={{ background: BUY }} />
-              <span className="size-2 rounded-full" style={{ background: SELL }} />
+              <span className="size-2 rounded-full border-[1.5px]" style={{ borderColor: BUY }} />
+              <span className="size-2 rounded-full border-[1.5px]" style={{ borderColor: SELL }} />
             </span>
             Obchody
           </button>
