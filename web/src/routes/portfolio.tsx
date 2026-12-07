@@ -64,7 +64,7 @@ function PortfolioPage() {
   const now = useToday();
   const today = isoLocal(now);
   const asOf = isoLocal(mortgageAsOf(year, now));
-  // tabs on the left, the price refresh on the right; on Přehled this row sits under the headline
+  // tabs on the left, price refresh and import on the right; on Přehled this row sits under the headline
   const toolbar = (
     <div className="flex items-center justify-between gap-2">
       <Tabs
@@ -82,14 +82,17 @@ function PortfolioPage() {
           </TabsTrigger>
         </TabsList>
       </Tabs>
-      <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
-        <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} /> Obnovit ceny
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="ghost" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+          <RefreshCw className={refresh.isPending ? 'animate-spin' : ''} /> Obnovit ceny
+        </Button>
+        <ImportButton />
+      </div>
     </div>
   );
   return (
     <div>
-      <PageHeader title="Portfolio" actions={<ImportButton />} />
+      <PageHeader title="Portfolio" />
       {data.trades.length === 0 ? (
         <Empty title="Zatím žádné obchody">
           Nahraj export obchodů z Fio e-Brokeru (skill /fio-ebroker-export), nebo spusť{' '}
