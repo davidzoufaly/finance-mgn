@@ -288,9 +288,8 @@ export function Overview({
           <p className="text-[13px] text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
         )}
         {/* today's change (a past year: the change on its 31. 12.) */}
-        <p className="mt-0.5 text-[13px] tabular-nums">
-          <span className="text-muted-foreground">{closed ? 'Změna 31. 12.' : 'Dnes'} </span>
-          {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
+        <p className={`mt-0.5 text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
+          {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
         </p>
       </Hero>
 
