@@ -330,10 +330,10 @@ export function Overview({
             <>
               <span className="block truncate">{pct(ytd.value.pct)}</span>
               <span className="block truncate">
-                proti MSCI World {signed(fczk(ytd.value.abs - ytd.msci.abs), ytd.value.abs - ytd.msci.abs)}
+                vs. MSCI World {signed(fczk(ytd.value.abs - ytd.msci.abs), ytd.value.abs - ytd.msci.abs)}
               </span>
               <span className="block truncate">
-                proti S&P 500 {signed(fczk(ytd.value.abs - ytd.sp500.abs), ytd.value.abs - ytd.sp500.abs)}
+                vs. S&P 500 {signed(fczk(ytd.value.abs - ytd.sp500.abs), ytd.value.abs - ytd.sp500.abs)}
               </span>
             </>
           }
