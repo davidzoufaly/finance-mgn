@@ -41,6 +41,7 @@ const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
 /** the benchmark lines can be switched off in the legend; the choice is remembered in this browser */
 const INDEXES = ['MSCI World', 'S&P 500'];
 const HIDDEN_KEY = 'portfolio.hiddenIndexes';
+const TRADES_KEY = 'portfolio.hideTrades';
 
 const when = new Intl.DateTimeFormat('cs-CZ', {
   day: 'numeric',
@@ -169,6 +170,13 @@ export function Overview({
       localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
       return next;
     });
+  // buy / sell marks on the chart, switchable like the index lines
+  const [showTrades, setShowTrades] = useState(() => localStorage.getItem(TRADES_KEY) !== '1');
+  const toggleTrades = () =>
+    setShowTrades((v) => {
+      localStorage.setItem(TRADES_KEY, v ? '1' : '0');
+      return !v;
+    });
   // hidden lines leave the chart (and its axis range); colours stay tied to the full legend
   const shownRows = useMemo(() => rows.filter((row) => !hidden.includes(row.series)), [rows, hidden]);
   const events = useMemo<DateEvent[]>(() => {
@@ -228,6 +236,21 @@ export function Overview({
         toggleable={INDEXES}
         hidden={hidden}
         onToggle={toggle}
+        legendExtra={
+          <button
+            type="button"
+            aria-pressed={showTrades}
+            title={showTrades ? 'Skrýt obchody v grafu' : 'Zobrazit obchody v grafu'}
+            onClick={toggleTrades}
+            className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${showTrades ? '' : 'line-through opacity-45'}`}
+          >
+            <span className="inline-flex gap-0.5">
+              <span className="size-2 rounded-full bg-green" />
+              <span className="size-2 rounded-full bg-red" />
+            </span>
+            Obchody
+          </button>
+        }
         actions={
           <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
             <TabsList aria-label="Období grafu">
@@ -263,7 +286,7 @@ export function Overview({
           rows={shownRows}
           series={SERIES}
           muted={INDEXES}
-          events={events}
+          events={showTrades ? events : []}
           label="Hodnota portfolia proti trhu"
           height={320}
         />

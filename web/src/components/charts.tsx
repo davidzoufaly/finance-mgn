@@ -29,6 +29,7 @@ export function ChartBox({
   toggleable,
   hidden,
   onToggle,
+  legendExtra,
   children,
 }: {
   title?: string;
@@ -40,12 +41,14 @@ export function ChartBox({
   /** legend items switched off (drawn faded, struck through) */
   hidden?: string[];
   onToggle?: (series: string) => void;
+  /** more legend items after the series (e.g. a switch for trade marks) */
+  legendExtra?: ReactNode;
   children: ReactNode;
 }) {
   return (
     // fills its grid cell; the chart sits vertically centred under the title/legend row
     <div className="chart flex h-full min-w-0 flex-col rounded-[18px] bg-card p-4">
-      {(title || legend || actions) && (
+      {(title || legend || actions || legendExtra) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
           {legend?.map((s, i) => {
@@ -72,6 +75,7 @@ export function ChartBox({
               </button>
             );
           })}
+          {legendExtra}
           {actions && <span className="ml-auto">{actions}</span>}
         </div>
       )}
