@@ -116,7 +116,7 @@ const HEAD: { label: string; sort?: SortKey }[] = [
   { label: 'Cena' },
   { label: 'Dnes', sort: 'dayGain' },
   { label: 'Zisk', sort: 'gain' },
-  { label: 'Investováno', sort: 'cost' },
+  { label: 'Nákupní cena', sort: 'cost' },
   { label: 'Hodnota', sort: 'value' },
 ];
 

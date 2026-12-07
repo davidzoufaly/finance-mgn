@@ -216,6 +216,13 @@ export function Overview({
   const points = useMemo(() => valueSeries(data, from, asOf, daily ? 1 : 7), [data, from, asOf, daily]);
   // each visible line's change over the period, without the money put in or taken out meanwhile
   const flows = useMemo(() => cashFlows(data, asOf, { income: true }), [data, asOf]);
+  // own money in and out (the Vloženo card): buys (incl. fees) − sales (after fees) − net dividends received
+  const money = useMemo(() => {
+    const trades = cashFlows(data, asOf);
+    const buys = -trades.filter((f) => f.amount < 0).reduce((a, f) => a + f.amount, 0);
+    const sells = trades.filter((f) => f.amount > 0).reduce((a, f) => a + f.amount, 0);
+    return { buys, sells, income: incomeTotal, net: buys - sells - incomeTotal };
+  }, [data, asOf, incomeTotal]);
   const changes = useMemo(
     () =>
       (
@@ -275,7 +282,7 @@ export function Overview({
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
         <Tile
           label="Hodnota"
           value={fczk(t.value)}
@@ -283,7 +290,6 @@ export function Overview({
             <>
               {/* the whole portfolio in dollars, at the day's USD rate */}
               {Number.isFinite(usdRate) && <span className="block truncate">{fmoney(t.value / usdRate, 'USD', 0)}</span>}
-              <span className="block truncate">Investováno {fczk(t.cost)}</span>
             </>
           }
         />
@@ -300,9 +306,28 @@ export function Overview({
         <Tile
           label="Podle měny"
           value={
-            <span className="text-[17px]">
-              {t.byCurrency.map((c) => fmoney(c.value, c.currency, 0)).join(' · ') || '—'}
+            <span className="block text-[15px] leading-snug">
+              {t.byCurrency.length
+                ? t.byCurrency.map((c) => (
+                    <span key={c.currency} className="block truncate">
+                      {fmoney(c.value, c.currency, 0)}
+                    </span>
+                  ))
+                : '—'}
             </span>
+          }
+        />
+        {/* own money in: purchases − sales − dividends that came back; the held positions' purchase price apart */}
+        <Tile
+          label="Vloženo"
+          value={fczk(money.net)}
+          sub={
+            <>
+              <span className="block truncate">Nákupy {fczk(money.buys)}</span>
+              <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
+              <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
+              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
+            </>
           }
         />
       </div>
