@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
 import { type Bar, ChartBox, type DateEvent, DateLines, Pie, type SeriesRow } from '@/components/charts';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -32,6 +32,9 @@ const RANGES: { id: Range; label: string; years: number }[] = [
 /** the benchmarks follow the same money in and out (dividends taken out included), so the line is just the value */
 const PORTFOLIO = 'Portfolio';
 const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
+/** the benchmark lines can be switched off in the legend; the choice is remembered in this browser */
+const INDEXES = ['MSCI World', 'S&P 500'];
+const HIDDEN_KEY = 'portfolio.hiddenIndexes';
 
 const when = new Intl.DateTimeFormat('cs-CZ', {
   day: 'numeric',
@@ -126,6 +129,22 @@ export function Overview({
       ]),
     [points],
   );
+  const [hidden, setHidden] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as unknown;
+      return Array.isArray(v) ? v.filter((x): x is string => INDEXES.includes(String(x))) : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (series: string) =>
+    setHidden((h) => {
+      const next = h.includes(series) ? h.filter((x) => x !== series) : [...h, series];
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+      return next;
+    });
+  // hidden lines leave the chart (and its axis range); colours stay tied to the full legend
+  const shownRows = useMemo(() => rows.filter((row) => !hidden.includes(row.series)), [rows, hidden]);
   const events = useMemo<DateEvent[]>(() => {
     const all = [...pos.open, ...pos.closed].flatMap((p) => p.trades);
     return tradeMarks(all, points).map((m) => {
@@ -182,6 +201,9 @@ export function Overview({
       <ChartBox
         title="Hodnota · tis. Kč"
         legend={SERIES}
+        toggleable={INDEXES}
+        hidden={hidden}
+        onToggle={toggle}
         actions={
           <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
             <TabsList aria-label="Období grafu">
@@ -195,7 +217,7 @@ export function Overview({
         }
       >
         <DateLines
-          rows={rows}
+          rows={shownRows}
           series={SERIES}
           events={events}
           label="Hodnota portfolia proti trhu"

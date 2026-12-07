@@ -26,12 +26,20 @@ export function ChartBox({
   title,
   legend,
   actions,
+  toggleable,
+  hidden,
+  onToggle,
   children,
 }: {
   title?: string;
   legend?: string[];
   /** controls on the right of the title row (e.g. a period switch) */
   actions?: ReactNode;
+  /** legend items that can be switched off: clicking one calls `onToggle` (others stay plain labels) */
+  toggleable?: string[];
+  /** legend items switched off (drawn faded, struck through) */
+  hidden?: string[];
+  onToggle?: (series: string) => void;
   children: ReactNode;
 }) {
   return (
@@ -40,12 +48,30 @@ export function ChartBox({
       {(title || legend || actions) && (
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
-          {legend?.map((s, i) => (
-            <span key={s} className="inline-flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${i + 1})` }} />
-              {s}
-            </span>
-          ))}
+          {legend?.map((s, i) => {
+            const swatch = <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${i + 1})` }} />;
+            if (!toggleable?.includes(s) || !onToggle)
+              return (
+                <span key={s} className="inline-flex items-center gap-1.5 text-muted-foreground">
+                  {swatch}
+                  {s}
+                </span>
+              );
+            const off = hidden?.includes(s) ?? false;
+            return (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={!off}
+                title={off ? `Zobrazit ${s}` : `Skrýt ${s}`}
+                onClick={() => onToggle(s)}
+                className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${off ? 'line-through opacity-45' : ''}`}
+              >
+                {swatch}
+                {s}
+              </button>
+            );
+          })}
           {actions && <span className="ml-auto">{actions}</span>}
         </div>
       )}
