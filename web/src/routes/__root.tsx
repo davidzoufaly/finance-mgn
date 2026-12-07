@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, Outlet, retainSearchParams } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { Nav } from '@/components/shell/Nav';
+import { OmahaSkyline } from '@/components/shell/OmahaSkyline';
 import { ErrorBox } from '../components/widgets';
 
 interface RootSearch {
@@ -27,6 +28,8 @@ function RootLayout() {
           <Outlet />
         </Suspense>
       </main>
+      {/* at the foot of every page: a faint Omaha skyline, for Warren */}
+      <OmahaSkyline />
     </div>
   );
 }
