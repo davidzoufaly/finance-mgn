@@ -128,16 +128,23 @@
   display: grid;
   row-gap: 0.25rem;
 }
-/* a row without a colour and without a value is a section heading (e.g. "Obchody (3)"): a divider above it */
+/*
+ * A row without a colour and without a value is a section heading (e.g. "Obchody 12. 11. 2026"): a divider
+ * above it, the text like the tooltip's title (the date at the top) and, like it, not indented.
+ */
 .ts-chart-tooltip__row:has(> span:first-child:not(.ts-chart-tooltip__swatch)):has(> span:last-child:empty) {
   margin-top: 0.35rem;
   padding-top: 0.45rem;
   border-top: 1px solid var(--color-separator);
-  color: var(--color-muted-foreground);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  color: var(--ts-chart-tooltip-color);
+  font-weight: 650;
+}
+.ts-chart-tooltip__row:has(> span:first-child:not(.ts-chart-tooltip__swatch)):has(> span:last-child:empty) > span:first-child,
+.ts-chart-tooltip__row:has(> span:first-child:not(.ts-chart-tooltip__swatch)):has(> span:last-child:empty) > span:last-child {
+  display: none;
+}
+.ts-chart-tooltip__row:has(> span:first-child:not(.ts-chart-tooltip__swatch)):has(> span:last-child:empty) > span:nth-child(2) {
+  grid-column: 1 / -1;
 }
 
 /* a table row reached from a link flashes once */
