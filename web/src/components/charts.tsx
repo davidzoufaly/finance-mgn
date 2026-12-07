@@ -560,6 +560,7 @@ export function DateLines({
   label,
   height = 300,
   events = [],
+  muted = [],
   format = fk0,
   tipFormat = kczk,
 }: {
@@ -570,6 +571,8 @@ export function DateLines({
   events?: readonly DateEvent[];
   format?: Fmt;
   tipFormat?: Fmt;
+  /** series drawn fainter and thinner (e.g. benchmarks next to the portfolio) */
+  muted?: string[];
 }) {
   const definition = useMemo(() => {
     const xs = [...new Set(rows.map((r) => r.x))];
@@ -589,9 +592,21 @@ export function DateLines({
     const colours = [...new Set(events.map((e) => e.color))];
     return defineChart({
       marks: [
-        lineY(
-          rows.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null })),
-          { x: 'x', y: 'value', z: 'series', color: 'series', key: (d) => `${d.x}|${d.series}` },
+        // the main lines, then the muted ones (e.g. benchmarks) fainter and thinner so the main one leads
+        ...[false, true].map((faint) =>
+          lineY(
+            rows
+              .filter((r) => muted.includes(r.series) === faint)
+              .map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null })),
+            {
+              x: 'x',
+              y: 'value',
+              z: 'series',
+              color: 'series',
+              key: (d) => `${faint ? 'm' : 'l'}|${d.x}|${d.series}`,
+              ...(faint ? { strokeOpacity: 0.45, strokeWidth: 1.25 } : {}),
+            },
+          ),
         ),
         ...colours.map((c) =>
           dot(
@@ -621,7 +636,7 @@ export function DateLines({
         (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fdate(x) : x),
       ),
     });
-  }, [rows, series, events, format, tipFormat]);
+  }, [rows, series, events, format, tipFormat, muted]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 

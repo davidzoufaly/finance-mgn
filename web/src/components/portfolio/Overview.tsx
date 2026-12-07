@@ -262,6 +262,7 @@ export function Overview({
         <DateLines
           rows={shownRows}
           series={SERIES}
+          muted={INDEXES}
           events={events}
           label="Hodnota portfolia proti trhu"
           height={320}
