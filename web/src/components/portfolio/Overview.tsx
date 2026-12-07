@@ -477,7 +477,12 @@ export function Overview({
 
       <SmallKpis
         cells={[
-          { label: 'Výnos p.a.', value: pct(ret.pa) },
+          {
+            label: 'Výnos p.a.',
+            value: pct(ret.pa),
+            // the indexes' yearly return on the same money and days
+            sub: `MSCI World ${pct(ret.msciPa)} · S&P 500 ${pct(ret.sp500Pa)}`,
+          },
           cash ? { label: 'Hotovost T212', value: fmoney(cash.available, cash.currency, 0) } : null,
         ]}
       />
