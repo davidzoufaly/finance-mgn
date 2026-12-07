@@ -7,6 +7,7 @@ import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import {
   buildPositions,
   cashFlows,
+  fxOn,
   cashInCzk,
   periodChange,
   seriesStart,
@@ -165,6 +166,7 @@ export function Overview({
   const t = useMemo(() => portfolioTotals(pos, incomeTotal), [pos, incomeTotal]);
   const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
+  const usdRate = fxOn(data, 'USD', asOf);
   // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
   const warnings = useMemo(() => {
     const t212 = data.t212;
@@ -274,7 +276,17 @@ export function Overview({
   return (
     <div className="space-y-2.5">
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Tile label="Hodnota" value={fczk(t.value)} sub={`Investováno ${fczk(t.cost)}`} />
+        <Tile
+          label="Hodnota"
+          value={fczk(t.value)}
+          sub={
+            <>
+              {/* the whole portfolio in dollars, at the day's USD rate */}
+              {Number.isFinite(usdRate) && <span className="block truncate">{fmoney(t.value / usdRate, 'USD', 0)}</span>}
+              <span className="block truncate">Investováno {fczk(t.cost)}</span>
+            </>
+          }
+        />
         <Tile
           label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
           value={signed(fczk(t.unrealized), t.unrealized)}
