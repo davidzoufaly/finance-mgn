@@ -9,6 +9,7 @@ import { tooltip } from '@tanstack/charts/tooltip';
 import { type ReactNode, useMemo } from 'react';
 import { MONTHS, MONTHS_SHORT } from '../lib/calc';
 import { fdate, fk, fk0, fpct } from '../lib/format';
+import { Hint } from './ui/hint';
 
 export interface SeriesRow {
   x: string;
@@ -62,17 +63,18 @@ export function ChartBox({
               );
             const off = hidden?.includes(s) ?? false;
             return (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={!off}
-                title={off ? `Zobrazit ${s}` : `Skrýt ${s}`}
-                onClick={() => onToggle(s)}
-                className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${off ? 'line-through opacity-45' : ''}`}
-              >
-                {swatch}
-                {s}
-              </button>
+              <Hint key={s} title={s} content={<span className="text-muted-foreground">Kliknutím {off ? 'zobrazíš' : 'skryješ'}</span>}>
+                <button
+                  type="button"
+                  aria-pressed={!off}
+                  aria-label={off ? `Zobrazit ${s}` : `Skrýt ${s}`}
+                  onClick={() => onToggle(s)}
+                  className={`-mx-1 inline-flex items-center gap-1.5 rounded-full px-1 text-muted-foreground transition-opacity outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${off ? 'line-through opacity-45' : ''}`}
+                >
+                  {swatch}
+                  {s}
+                </button>
+              </Hint>
             );
           })}
           {legendExtra}

@@ -3,6 +3,7 @@ import { type FormEvent, useMemo, useState } from 'react';
 import type { Broker, PortfolioData } from '../../../shared/types.ts';
 import { NativeSelect } from '@/components/ui/native-select';
 import { fczk, fdate, fmoney, signed } from '@/lib/format';
+import { Hint } from '@/components/ui/hint';
 import { useAddCash, useDeleteCash } from '@/lib/api';
 import { buildPositions, cashInCzk } from '@/lib/portfolio';
 import { Empty, Panel } from '../widgets';
@@ -231,8 +232,16 @@ export function TradesTab({
                 <td className="py-1.5 pr-3 tabular-nums">{fdate(c.date)}</td>
                 <td className="py-1.5 pr-3 font-medium">{c.symbol || '—'}</td>
                 <td className="py-1.5 pr-3 text-muted-foreground">{c.broker === 'fio' ? 'Fio' : 'T212'}</td>
-                <td className="py-1.5 pr-3 text-muted-foreground" title={c.note}>
-                  {CASH_LABEL[c.kind]}
+                <td className="py-1.5 pr-3 text-muted-foreground">
+                  {c.note ? (
+                    <Hint title={c.note}>
+                      <span tabIndex={0} className="underline decoration-dotted underline-offset-4 outline-none">
+                        {CASH_LABEL[c.kind]}
+                      </span>
+                    </Hint>
+                  ) : (
+                    CASH_LABEL[c.kind]
+                  )}
                   {c.source === 'manual' && <span className="ml-1 text-[11px]">(ručně)</span>}
                 </td>
                 <td className="py-1.5">{c.source === 'manual' && <DeleteCash id={c.id} date={c.date} />}</td>

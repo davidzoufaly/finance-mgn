@@ -109,9 +109,9 @@ function PortfolioPage() {
               asOf={asOf}
               today={today}
               year={year}
-              range={search.range ?? 'vse'}
+              range={search.range ?? 'ytd'}
               onRange={(r: Range) =>
-                navigate({ search: (s) => ({ ...s, range: r === 'vse' ? undefined : r }) })
+                navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }) })
               }
             />
           ) : (

@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
 import type { Position, TradeRow } from '@/lib/portfolio';
+import { Hint } from '@/components/ui/hint';
 import { Panel } from '../widgets';
 
 const toneOf = (n: number | undefined) =>
@@ -214,13 +215,11 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                         <Money czk={p.gain} ccy={p.gainCcy} currency={p.currency} sign tone />
                         <Pct value={p.gainPct} />
                         {p.currency !== 'CZK' && p.stockGain !== undefined && p.fxGain !== undefined && (
-                          <span
-                            className="block text-[11px] whitespace-nowrap text-muted-foreground"
-                            title="Zisk = akcie + měna"
-                          >
-                            akcie {signed(fczk(p.stockGain), p.stockGain)} · měna{' '}
-                            {signed(fczk(p.fxGain), p.fxGain)}
-                          </span>
+                          <Hint title="Zisk = akcie + měna" content="Akcie: pohyb ceny při dnešním kurzu. Měna: jak se od nákupu změnil kurz.">
+                            <span tabIndex={0} className="block text-[11px] whitespace-nowrap text-muted-foreground outline-none">
+                              akcie {signed(fczk(p.stockGain), p.stockGain)} · měna {signed(fczk(p.fxGain), p.fxGain)}
+                            </span>
+                          </Hint>
                         )}
                       </td>
                       <td className="num py-1.5">
