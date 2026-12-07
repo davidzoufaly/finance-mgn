@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { Suspense } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useFinance } from '@/lib/api';
+import warren from '@/assets/warren.png';
 import { useSetYear, useToday, useYear } from '@/lib/year';
 
 const NAV = [
@@ -41,7 +42,9 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur">
       <div className="mx-auto grid max-w-[1320px] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 py-3">
-        <Link to="/" className="text-sm font-semibold">
+        <Link to="/" className="inline-flex items-center gap-2 justify-self-start text-sm font-semibold">
+          {/* a small black-and-white bust of Warren Buffett, as the app's mark */}
+          <img src={warren} alt="" className="size-7" />
           Warren
         </Link>
         <nav className="flex flex-wrap justify-center gap-1">
