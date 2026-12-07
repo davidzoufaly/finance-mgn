@@ -328,12 +328,13 @@ export function Overview({
           value={signed(fczk(ytd.value.abs), ytd.value.abs)}
           sub={
             <>
+              {/* the portfolio's % this year, then the indexes' own % over the same days and money */}
               <span className="block truncate">{pct(ytd.value.pct)}</span>
               <span className="block truncate">
-                vs. MSCI World {signed(fczk(ytd.value.abs - ytd.msci.abs), ytd.value.abs - ytd.msci.abs)}
+                vs. MSCI World {pct(ytd.msci.pct)}
               </span>
               <span className="block truncate">
-                vs. S&P 500 {signed(fczk(ytd.value.abs - ytd.sp500.abs), ytd.value.abs - ytd.sp500.abs)}
+                vs. S&P 500 {pct(ytd.sp500.pct)}
               </span>
             </>
           }
