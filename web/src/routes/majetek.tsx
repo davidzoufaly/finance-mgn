@@ -129,6 +129,11 @@ function AddRow({ onClick }: { onClick: () => void }) {
 
 export const Route = createFileRoute('/majetek')({ component: AssetsPage });
 
+/** the chart's lines: net worth leads, the other two are fainter and can be hidden */
+const SERIES = ['Celkem', 'Aktiva', 'Likvidní'];
+const SECONDARY = ['Aktiva', 'Likvidní'];
+const HIDDEN_KEY = 'majetek-chart-hidden';
+
 const TYPES = ['akcie', 'cash', 'valuty', 'krypto', 'zlato', 'nemovitost', 'závazkové vztahy'];
 
 /** Rows keep a fixed order (type as in TYPES, then name), so editing a value never moves them. */
@@ -175,6 +180,23 @@ function AssetsPage() {
         }),
     [sorted],
   );
+
+  // Aktiva and Likvidní can be hidden (like the indexes on Portfolio); the choice is remembered
+  const [hidden, setHidden] = useState<string[]>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]') as unknown;
+      return Array.isArray(v) ? v.filter((x): x is string => SECONDARY.includes(String(x))) : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (series: string) =>
+    setHidden((h) => {
+      const next = h.includes(series) ? h.filter((x) => x !== series) : [...h, series];
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+      return next;
+    });
+  const shownRows = useMemo(() => chartRows.filter((r) => !hidden.includes(r.series)), [chartRows, hidden]);
 
   // the sheet's asset blocks with subtotals, and its summary rows
   const groups = assetGroups(selected);
@@ -310,13 +332,21 @@ function AssetsPage() {
             })}
           </div>
 
-          <ChartBox title="Vývoj · tis. Kč po čtvrtletích" legend={['Celkem', 'Aktiva', 'Likvidní']}>
+          <ChartBox
+            title="Vývoj · tis. Kč po čtvrtletích"
+            legend={SERIES}
+            toggleable={SECONDARY}
+            hidden={hidden}
+            onToggle={toggle}
+          >
             <Lines
-              rows={chartRows}
-              series={['Celkem', 'Aktiva', 'Likvidní']}
+              rows={shownRows}
+              series={SERIES}
               label="Vývoj čistého jmění"
               height={320}
               markers={millionMarkers}
+              muted={SECONDARY}
+              points={false}
             />
           </ChartBox>
           {/* million milestones: a compact row under the chart */}

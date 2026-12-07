@@ -399,6 +399,9 @@ const LABEL = { x: 'x', y: 'value', z: 'series', color: 'series', dy: -9, fontSi
  * Lines over ordered categories. `ratio` adds one more line on its own % axis on the right
  * (the sheet's "Poměr ušetřeno" on the secondary axis). Non-finite values are gaps, like #N/A.
  */
+/** a stable empty default (a fresh [] would rebuild the chart on every render) */
+const NO_SERIES: string[] = [];
+
 export function Lines({
   rows,
   series,
@@ -411,6 +414,8 @@ export function Lines({
   refLines,
   markers,
   diff,
+  muted = NO_SERIES,
+  points = true,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
@@ -418,6 +423,10 @@ export function Lines({
   height?: number;
   format?: Fmt;
   ratio?: { series: string; rows: readonly SeriesRow[] };
+  /** series drawn fainter and thinner (secondary lines next to the main one) */
+  muted?: string[];
+  /** a dot on every point; off: dots only on the hovered column */
+  points?: boolean;
   /** print each point's value next to it; 'last' only at the latest x where every series has a value */
   labels?: boolean | 'last';
   tipFormat?: Fmt;
@@ -430,7 +439,7 @@ export function Lines({
 }) {
   const definition = useMemo(() => {
     const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
-    const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points: true } as const;
+    const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points } as const;
     const ratioValues = (ratio?.rows ?? []).map((r) => r.value).filter(Number.isFinite);
     const values = rows.map((r) => r.value).filter(Number.isFinite);
     // spread labels of one x apart: highest above its point, lowest below, the middle one toward the bigger gap
@@ -451,7 +460,14 @@ export function Lines({
     const labelled = (rs: readonly SeriesRow[]) => rs.filter((r) => Number.isFinite(r.value) && (labels !== 'last' || r.x === lastX));
     return defineChart({
       marks: [
-        lineY(gaps(rows), { ...opts, key: (d) => `${d.x}|${d.series}` }),
+        // the main lines, then the muted ones fainter and thinner so the main one leads
+        ...[false, true].map((faint) =>
+          lineY(gaps(rows.filter((r) => muted.includes(r.series) === faint)), {
+            ...opts,
+            key: (d) => `${faint ? 'm' : 'l'}|${d.x}|${d.series}`,
+            ...(faint ? { strokeOpacity: 0.45, strokeWidth: 1.25 } : {}),
+          }),
+        ),
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
         ...(refLines?.length
           ? [
@@ -544,7 +560,7 @@ export function Lines({
         diffRows(diff, tipFormat),
       ),
     });
-  }, [rows, series, format, ratio, labels, tipFormat, refLines, markers, diff]);
+  }, [rows, series, format, ratio, labels, tipFormat, refLines, markers, diff, muted, points]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
