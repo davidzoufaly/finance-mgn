@@ -193,6 +193,30 @@ export interface PortfolioData {
   skipSymbols: string[];
   /** some prices are older than 15 min and are being refreshed in the background */
   stale?: boolean;
+  t212?: T212Status;
+}
+
+export interface T212Instrument {
+  ticker: string;
+  name: string;
+  isin: string;
+  currency: string;
+  /** Yahoo symbol; null when none was found */
+  yahoo: string | null;
+  /** found automatically (true) or set by the user */
+  auto: boolean;
+}
+
+export interface T212Status {
+  /** a key and secret are in web/.env */
+  configured: boolean;
+  /** ISO time of the last finished sync */
+  syncedAt?: string;
+  error?: string;
+  cash?: { available: number; currency: string };
+  instruments: T212Instrument[];
+  /** T212's own position quantities, to check the trades against */
+  positions: { ticker: string; quantity: number }[];
 }
 
 export interface ImportSummary {

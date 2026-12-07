@@ -1,0 +1,204 @@
+import type { T212Instrument, T212Status } from '../shared/types.ts';
+import { fillsToTrades, guessYahooSymbol, pickYahooSymbol, t212Error } from '../src/lib/t212.ts';
+import { db, tx } from './db.ts';
+import { yahooCurrency } from './portfolio.ts';
+
+type Row = Record<string, unknown>;
+
+const BASE = () => process.env.T212_BASE ?? 'https://live.trading212.com/api/v0';
+const SYNC_EVERY_MS = 15 * 60 * 1000;
+/** after a failed sync, wait this long before the background tries again */
+const ERROR_BACKOFF_MS = 5 * 60 * 1000;
+
+export const t212Configured = () => Boolean(process.env.T212_API_KEY && process.env.T212_API_SECRET);
+
+class T212Failure extends Error {}
+
+/** GET a T212 path (relative to the API base, or a `nextPagePath` from a previous page). */
+async function get(path: string): Promise<unknown> {
+  const base = new URL(BASE());
+  const url = path.startsWith(base.pathname) ? new URL(path, base.origin) : new URL(BASE() + path);
+  const auth = Buffer.from(`${process.env.T212_API_KEY}:${process.env.T212_API_SECRET}`).toString('base64');
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { authorization: `Basic ${auth}` },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new T212Failure('Trading 212 neodpovídá.');
+  }
+  if (!res.ok) throw new T212Failure(t212Error(res.status, await res.text().catch(() => '')));
+  return res.json();
+}
+
+// ---------- state ----------
+const getState = <T>(key: string): T | undefined => {
+  const r = db.prepare('SELECT value FROM t212_state WHERE key = ?').get(key) as Row | undefined;
+  return r ? (JSON.parse(String(r.value)) as T) : undefined;
+};
+const setState = (key: string, value: unknown) =>
+  value === undefined
+    ? db.prepare('DELETE FROM t212_state WHERE key = ?').run(key)
+    : db
+        .prepare(
+          'INSERT INTO t212_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        )
+        .run(key, JSON.stringify(value));
+
+export const listInstruments = (): T212Instrument[] =>
+  (db.prepare('SELECT * FROM t212_instruments ORDER BY ticker').all() as Row[]).map((r) => ({
+    ticker: String(r.ticker),
+    name: String(r.name),
+    isin: String(r.isin),
+    currency: String(r.currency),
+    yahoo: r.yahoo === null ? null : String(r.yahoo),
+    auto: Number(r.yahoo_auto) === 1,
+  }));
+
+export const setMapping = (ticker: string, symbol: string | null) =>
+  db.prepare('UPDATE t212_instruments SET yahoo = ?, yahoo_auto = 0 WHERE ticker = ?').run(symbol, ticker);
+
+export function t212Status(): T212Status {
+  return {
+    configured: t212Configured(),
+    syncedAt: getState<string>('synced_at'),
+    error: getState<{ message: string }>('error')?.message,
+    cash: getState<{ available: number; currency: string }>('cash'),
+    instruments: listInstruments(),
+    positions: getState<{ ticker: string; quantity: number }[]>('positions') ?? [],
+  };
+}
+
+// ---------- sync ----------
+interface InstrumentJson {
+  ticker?: string;
+  isin?: string;
+  name?: string;
+  currency?: string;
+}
+
+const upsertInstrument = (i: InstrumentJson) => {
+  if (!i.ticker) return;
+  db.prepare(
+    `INSERT INTO t212_instruments (ticker, isin, name, currency) VALUES (?, ?, ?, ?)
+     ON CONFLICT(ticker) DO UPDATE SET isin = excluded.isin, name = excluded.name, currency = excluded.currency`,
+  ).run(i.ticker, i.isin ?? '', i.name ?? '', i.currency ?? '');
+};
+
+/** Finds a Yahoo symbol for instruments without one: the ticker's guess and Yahoo's ISIN search, in the right currency. */
+async function mapNewInstruments() {
+  for (const i of listInstruments().filter((x) => x.yahoo === null && x.auto)) {
+    const names = new Set<string>();
+    const guess = guessYahooSymbol(i.ticker);
+    if (guess) names.add(guess);
+    if (i.isin) {
+      try {
+        const res = await fetch(
+          `https://query2.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(i.isin)}&quotesCount=10&newsCount=0`,
+          { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) },
+        );
+        const json = (await res.json()) as { quotes?: { symbol?: string }[] };
+        for (const q of json.quotes ?? []) if (q.symbol) names.add(q.symbol);
+      } catch {
+        // Yahoo down: try the guess only
+      }
+    }
+    const candidates: { symbol: string; currency: string }[] = [];
+    for (const symbol of [...names].slice(0, 6)) {
+      const currency = await yahooCurrency(symbol);
+      if (currency) candidates.push({ symbol, currency });
+    }
+    const pick = pickYahooSymbol(i.ticker, i.currency, candidates);
+    if (pick)
+      db.prepare('UPDATE t212_instruments SET yahoo = ?, yahoo_auto = 1 WHERE ticker = ?').run(
+        pick,
+        i.ticker,
+      );
+  }
+}
+
+/**
+ * Order history, newest first, page by page. Once the whole history has been read, a sync stops at the
+ * first page of only known fills; until then (e.g. after a 429 midway) it walks every page again.
+ * Counts added fills into `counter`, so a failure midway still reports them.
+ */
+async function syncOrders(counter: { added: number }): Promise<void> {
+  const complete = getState<boolean>('history_complete') === true;
+  const known = new Set(
+    (db.prepare("SELECT external_key FROM trades WHERE source = 't212'").all() as Row[]).map((r) => String(r.external_key)),
+  );
+  const ins = db.prepare(
+    `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+  );
+  let path: string | null = '/equity/history/orders?limit=50';
+  while (path) {
+    const page = (await get(path)) as { items?: { order?: { instrument?: InstrumentJson } }[]; nextPagePath?: string | null };
+    const items = page.items ?? [];
+    const trades = fillsToTrades(items);
+    const fresh = trades.filter((t) => !known.has(t.externalKey));
+    tx(() => {
+      for (const it of items) upsertInstrument(it.order?.instrument ?? {});
+      for (const t of fresh) {
+        ins.run(t.source, t.broker, t.symbol, t.date, t.side, t.quantity, t.price, t.currency, t.fee, t.feeCurrency, t.externalKey);
+        known.add(t.externalKey);
+      }
+    });
+    counter.added += fresh.length;
+    const next = page.nextPagePath ?? null;
+    if (!next) setState('history_complete', true);
+    path = complete && trades.length > 0 && fresh.length === 0 ? null : next;
+  }
+}
+
+/** Pulls orders, cash and positions from Trading 212. Keeps what it got when something fails midway. */
+export async function syncT212(): Promise<{ added: number; error?: string }> {
+  if (!t212Configured()) return { added: 0, error: 'Trading 212 není nastavený.' };
+  const counter = { added: 0 };
+  try {
+    await syncOrders(counter);
+    const summary = (await get('/equity/account/summary')) as {
+      currency?: string;
+      cash?: { availableToTrade?: number };
+    };
+    setState('cash', {
+      available: Number(summary.cash?.availableToTrade ?? 0),
+      currency: summary.currency ?? '',
+    });
+    const positions = (await get('/equity/positions')) as {
+      quantity?: number;
+      instrument?: InstrumentJson;
+    }[];
+    tx(() => {
+      for (const p of positions) upsertInstrument(p.instrument ?? {});
+    });
+    setState(
+      'positions',
+      positions
+        .filter((p) => p.instrument?.ticker)
+        .map((p) => ({ ticker: p.instrument!.ticker!, quantity: Number(p.quantity) })),
+    );
+    await mapNewInstruments();
+    setState('synced_at', new Date().toISOString());
+    setState('error', undefined);
+    return { added: counter.added };
+  } catch (e) {
+    const message = e instanceof T212Failure ? e.message : `Trading 212: ${(e as Error).message}`;
+    setState('error', { message, at: new Date().toISOString() });
+    return { added: counter.added, error: message };
+  }
+}
+
+let running: Promise<unknown> | null = null;
+/** Syncs in the background when configured, not synced for 15 min, and not right after an error. */
+export function syncT212InBackground() {
+  if (!t212Configured() || running) return;
+  const synced = getState<string>('synced_at');
+  const err = getState<{ at: string }>('error');
+  if (synced && Date.now() - Date.parse(synced) < SYNC_EVERY_MS) return;
+  if (err && Date.now() - Date.parse(err.at) < ERROR_BACKOFF_MS) return;
+  running = syncT212().finally(() => {
+    running = null;
+  });
+}

@@ -1,10 +1,28 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Hono } from 'hono';
-import type { Category, FinanceState, Mortgage, MortgageExtra, MortgageRate, Plan, Settings, SnapshotInput, TransactionInput } from '../shared/types.ts';
+import type {
+  Category,
+  FinanceState,
+  Mortgage,
+  MortgageExtra,
+  MortgageRate,
+  Plan,
+  Settings,
+  SnapshotInput,
+  TransactionInput,
+} from '../shared/types.ts';
 import { snapshotPeriod } from '../src/lib/calc.ts';
 import * as repo from './db.ts';
 import * as portfolio from './portfolio.ts';
+import * as t212 from './t212.ts';
+
+// web/.env holds the Trading 212 key (never committed); read it when it exists
+const envFile = resolve(dirname(fileURLToPath(import.meta.url)), '../.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const app = new Hono().basePath('/api');
 
@@ -23,7 +41,8 @@ const parseTransaction = (b: Partial<TransactionInput>): TransactionInput => {
   if (b.kind !== 'investment' && b.categoryId) {
     const year = Number((b.date as string).slice(0, 4));
     repo.ensureCategories(year);
-    if (!repo.hasCategory(year, b.categoryId)) throw new Error(`Kategorie ${b.categoryId} v roce ${year} neexistuje.`);
+    if (!repo.hasCategory(year, b.categoryId))
+      throw new Error(`Kategorie ${b.categoryId} v roce ${year} neexistuje.`);
   }
   return {
     kind: b.kind,
@@ -47,8 +66,13 @@ const settingsFor = (year: number, categories: Category[]): Settings => {
   const latest = repo.categoryYears().at(-1);
   let land = s.landCategoryId;
   if (latest !== undefined && latest !== year) {
-    const name = repo.listCategories(latest).find((x) => x.id === s.landCategoryId)?.name.toLowerCase();
-    land = (name ? categories.find((x) => x.kind === 'expense' && x.name.toLowerCase() === name) : undefined)?.id ?? '';
+    const name = repo
+      .listCategories(latest)
+      .find((x) => x.id === s.landCategoryId)
+      ?.name.toLowerCase();
+    land =
+      (name ? categories.find((x) => x.kind === 'expense' && x.name.toLowerCase() === name) : undefined)
+        ?.id ?? '';
   }
   return {
     ...s,
@@ -132,7 +156,12 @@ const parseSnapshot = (b: Partial<SnapshotInput>): SnapshotInput => {
     label: b.label ?? '',
     items: (b.items ?? [])
       .filter((i) => i.name?.trim())
-      .map((i) => ({ section: i.section, name: i.name.trim(), type: i.type ?? '', value: Number(i.value) || 0 })),
+      .map((i) => ({
+        section: i.section,
+        name: i.name.trim(),
+        type: i.type ?? '',
+        value: Number(i.value) || 0,
+      })),
   };
 };
 app.post('/snapshots', async (c) => {
@@ -157,10 +186,14 @@ app.put('/settings', async (c) => {
   const b = (await c.req.json()) as Settings;
   const current = settingsFor(year, repo.listCategories(year));
   const own = { ...stored.byYear?.[String(year)] };
-  if (b.landCategoryId !== undefined && b.landCategoryId !== current.landCategoryId) own.landCategoryId = b.landCategoryId;
+  if (b.landCategoryId !== undefined && b.landCategoryId !== current.landCategoryId)
+    own.landCategoryId = b.landCategoryId;
   if (b.disposableIncomeIds && b.disposableIncomeIds.join() !== current.disposableIncomeIds.join())
     own.disposableIncomeIds = b.disposableIncomeIds;
-  if (Array.isArray(b.accountCategoryIds) && b.accountCategoryIds.join() !== (current.accountCategoryIds ?? []).join())
+  if (
+    Array.isArray(b.accountCategoryIds) &&
+    b.accountCategoryIds.join() !== (current.accountCategoryIds ?? []).join()
+  )
     own.accountCategoryIds = b.accountCategoryIds;
   if (
     typeof b.initialExpensePlan === 'number' &&
@@ -182,7 +215,8 @@ app.put('/settings', async (c) => {
 // mortgage
 const num = (v: unknown, what: string, min = 0, max = Number.POSITIVE_INFINITY) => {
   const n = Number(v);
-  if (!Number.isFinite(n) || n < min || n > max) throw new Error(`${what} musí být číslo od ${min} do ${max}.`);
+  if (!Number.isFinite(n) || n < min || n > max)
+    throw new Error(`${what} musí být číslo od ${min} do ${max}.`);
   return n;
 };
 /** A real calendar day: the regex alone lets 2026-02-30 through. */
@@ -210,14 +244,24 @@ const parseMortgage = (b: Partial<Mortgage>): Mortgage => {
     principal: Math.round(num(b.principal, 'Výše úvěru', 1)),
     ...(b.contractDate ? { contractDate: b.contractDate } : {}),
     ...(b.paymentCategory?.name
-      ? { paymentCategory: { parent: String(b.paymentCategory.parent ?? ''), name: String(b.paymentCategory.name) } }
+      ? {
+          paymentCategory: {
+            parent: String(b.paymentCategory.parent ?? ''),
+            name: String(b.paymentCategory.name),
+          },
+        }
       : {}),
     firstPayment: b.firstPayment,
     termMonths: Math.round(num(b.termMonths, 'Doba splácení (měsíce)', 1, MAX_TERM_MONTHS)),
     rates: rates.toSorted((a, c) => a.from.localeCompare(c.from)),
     extras: list<MortgageExtra>(b.extras, 'Mimořádné splátky').map((e) => {
       if (!isRealDate(e?.date)) throw new Error('Neplatné datum mimořádné splátky.');
-      return { id: String(e.id || crypto.randomUUID()), date: e.date, amount: Math.round(num(e.amount, 'Částka')), note: String(e.note ?? '') };
+      return {
+        id: String(e.id || crypto.randomUUID()),
+        date: e.date,
+        amount: Math.round(num(e.amount, 'Částka')),
+        note: String(e.note ?? ''),
+      };
     }),
     afterExtra: b.afterExtra === 'term' ? 'term' : 'payment',
   };
@@ -232,7 +276,9 @@ app.get('/mortgage/payments', (c) => {
     const parentId = cat.parent ? cats.find((x) => !x.parentId && x.name === cat.parent)?.id : null;
     if (parentId === undefined) return [];
     const hit = cats.find((x) => x.name === cat.name && (x.parentId ?? null) === parentId);
-    return hit ? repo.listTransactions(year).filter((t) => t.kind === 'expense' && t.categoryId === hit.id) : [];
+    return hit
+      ? repo.listTransactions(year).filter((t) => t.kind === 'expense' && t.categoryId === hit.id)
+      : [];
   });
   return c.json({ payments });
 });
@@ -249,7 +295,8 @@ app.delete('/mortgage', (c) => {
 app.get('/portfolio', (c) => {
   const data = portfolio.portfolioData();
   if (data.stale) portfolio.refreshInBackground();
-  return c.json(data);
+  t212.syncT212InBackground();
+  return c.json({ ...data, t212: t212.t212Status() });
 });
 app.post('/portfolio/import', async (c) => {
   const text = await c.req.text();
@@ -259,9 +306,21 @@ app.post('/portfolio/import', async (c) => {
 app.put('/portfolio/settings', async (c) => {
   const b = (await c.req.json()) as { skipSymbols?: unknown };
   const skipSymbols = [
-    ...new Set(list<string>(b.skipSymbols, 'Přeskakované symboly').map((s) => String(s).trim().toUpperCase()).filter(Boolean)),
+    ...new Set(
+      list<string>(b.skipSymbols, 'Přeskakované symboly')
+        .map((s) => String(s).trim().toUpperCase())
+        .filter(Boolean),
+    ),
   ];
   portfolio.savePortfolioSettings({ skipSymbols });
+  return c.json({ ok: true });
+});
+app.post('/portfolio/t212/sync', async (c) => c.json(await t212.syncT212()));
+app.put('/portfolio/t212/mapping', async (c) => {
+  const b = (await c.req.json()) as { ticker?: unknown; symbol?: unknown };
+  if (typeof b.ticker !== 'string' || !b.ticker) throw new Error('Chybí ticker.');
+  const symbol = typeof b.symbol === 'string' && b.symbol.trim() ? b.symbol.trim().toUpperCase() : null;
+  t212.setMapping(b.ticker, symbol);
   return c.json({ ok: true });
 });
 app.post('/portfolio/refresh', async (c) => c.json(await portfolio.refreshAll({ force: true })));

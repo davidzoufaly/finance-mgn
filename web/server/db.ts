@@ -165,6 +165,20 @@ function createTables() {
     PRIMARY KEY (symbol, date)
   );
 
+  -- Trading 212: instruments seen in positions/orders with their Yahoo symbol, and sync state
+  CREATE TABLE IF NOT EXISTS t212_instruments (
+    ticker TEXT PRIMARY KEY,
+    isin TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    currency TEXT NOT NULL DEFAULT '',
+    yahoo TEXT,
+    yahoo_auto INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE TABLE IF NOT EXISTS t212_state (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL

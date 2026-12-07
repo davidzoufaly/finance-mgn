@@ -209,6 +209,12 @@ export const refreshInBackground = () => {
   });
 };
 
+/** The currency Yahoo quotes a symbol in, or null when it doesn't know it (used to pick T212 mappings). */
+export async function yahooCurrency(symbol: string): Promise<string | null> {
+  const r = await fetchChart(symbol, 'range=5d');
+  return r.kind === 'ok' ? (parseChart(r.json)?.currency ?? null) : null;
+}
+
 // ---------- reads ----------
 /** Everything the page needs, from the cache only (fast, works offline). */
 export function portfolioData(): PortfolioData {
