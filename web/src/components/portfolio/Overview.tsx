@@ -308,12 +308,14 @@ export function Overview({
           sub={
             <>
               <span className="block truncate">{pct(t.cost ? t.unrealized / t.cost : Number.NaN)}</span>
-              {/* own money in: purchases − sales − dividends that came back; the held positions' purchase price apart */}
+              {/* what the gain above is measured from */}
+              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
+              {/* own money in: purchases − sales − dividends that came back; the value minus it is the total gain */}
               <span className="mt-2 block truncate">Vloženo {fczk(money.net)}</span>
               <span className="block truncate">Nákupy {fczk(money.buys)}</span>
               <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
               <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
-              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
+              <span className="block truncate">Zisk celkem {signed(fczk(t.gain), t.gain)}</span>
             </>
           }
         />
