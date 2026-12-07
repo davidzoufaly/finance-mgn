@@ -263,6 +263,15 @@ export function Overview({
       ).map(([name, key]) => ({ name, key, ...periodChange(points, flows, key) })),
     [points, flows],
   );
+  // this year's change (to 31. 12. for a past year), whatever range the chart shows
+  const ytd = useMemo(() => {
+    const pts = valueSeries(data, seriesStart(`${asOf.slice(0, 4)}-01-01`, firstTrade), asOf, 1);
+    return {
+      value: periodChange(pts, flows, 'value'),
+      msci: periodChange(pts, flows, 'msci'),
+      sp500: periodChange(pts, flows, 'sp500'),
+    };
+  }, [data, asOf, firstTrade, flows]);
   const rows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [
@@ -312,59 +321,37 @@ export function Overview({
   return (
     <div className="space-y-2.5">
 
-      <div className="grid grid-cols-2 gap-2.5">
+      {/* this year first: the change against the market, dividends, sales, currencies */}
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
-          label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
-          value={signed(fczk(t.unrealized), t.unrealized)}
+          label={`${ytd.value.abs < 0 ? 'Ztráta' : 'Zisk'} ${year}`}
+          value={signed(fczk(ytd.value.abs), ytd.value.abs)}
           sub={
             <>
-              {/* the gain against what the held positions cost */}
+              <span className="block truncate">{pct(ytd.value.pct)}</span>
               <span className="block truncate">
-                {pct(t.cost ? t.unrealized / t.cost : Number.NaN)} z nákupní ceny {fczk(t.cost)}
+                proti MSCI World {signed(fczk(ytd.value.abs - ytd.msci.abs), ytd.value.abs - ytd.msci.abs)}
               </span>
-              {/* own money in: purchases − sales − dividends that came back; the value minus it is the total gain */}
-              <span className="mt-2 block truncate">Vloženo {fczk(money.net)}</span>
-              <span className="block truncate">Nákupy {fczk(money.buys)}</span>
-              <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
-              <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
-              <span className="block truncate">Zisk celkem {signed(fczk(t.gain), t.gain)}</span>
+              <span className="block truncate">
+                proti S&P 500 {signed(fczk(ytd.value.abs - ytd.sp500.abs), ytd.value.abs - ytd.sp500.abs)}
+              </span>
             </>
           }
         />
         <Tile
-          label="Podle měny"
-          clip={false}
-          value={
-            t.byCurrency.length ? (
-              <span className="flex items-center justify-between gap-3">
-                <span className="block min-w-0 text-[15px] leading-snug">
-                  {t.byCurrency.map((c, i) => (
-                    <span key={c.currency} className="flex items-center gap-1.5 truncate">
-                      <span className="size-2 shrink-0 rounded-full" style={{ background: chartColor(i) }} />
-                      {fmoney(c.value, c.currency, 0)}
-                    </span>
-                  ))}
-                </span>
-                {/* the shared chart donut; `.chart` gives it the palette (its colours are scoped to charts) */}
-                <span
-                  className="chart block w-44 shrink-0"
-                  // the tooltip may be wider than this small chart (the default caps it at 80 % of it)
-                  style={{ ['--ts-chart-tooltip-max-width' as string]: '16rem' }}
-                >
-                  <Pie
-                    rows={t.byCurrency.map((c) => ({ label: c.currency, value: c.czk / 1000 }))}
-                    label="Portfolio podle měny"
-                    height={140}
-                    donut
-                    labelsOutside
-                    minLabel={0.02}
-                  />
-                </span>
-              </span>
-            ) : (
-              '—'
-            )
-          }
+          label={`Dividendy ${year}`}
+          value={signed(fczk(incomeYear), incomeYear)}
+          sub={`celkem ${signed(fczk(incomeTotal), incomeTotal)}`}
+        />
+        <Tile
+          label={`${realized < 0 ? 'Realizovaná ztráta' : 'Realizovaný zisk'} ${year}`}
+          value={signed(fczk(realized), realized)}
+        />
+        {/* how much of the gain the exchange rates made (incl. the broker's margin when converting) */}
+        <Tile
+          label="Vliv měny"
+          value={signed(fczk(t.fxEffect), t.fxEffect)}
+          sub={t.spread ? `z toho přirážka Fio ${signed(fczk(-t.spread), -t.spread)}` : undefined}
         />
       </div>
       {/* the prices' time sits in the headline; only a problem with them gets its own line */}
@@ -424,6 +411,62 @@ export function Overview({
         />
       </ChartBox>
 
+      <div className="grid grid-cols-2 gap-2.5">
+        <Tile
+          label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
+          value={signed(fczk(t.unrealized), t.unrealized)}
+          sub={
+            <>
+              {/* the gain against what the held positions cost */}
+              <span className="block truncate">
+                {pct(t.cost ? t.unrealized / t.cost : Number.NaN)} z nákupní ceny {fczk(t.cost)}
+              </span>
+              {/* own money in: purchases − sales − dividends that came back; the value minus it is the total gain */}
+              <span className="mt-2 block truncate">Vloženo {fczk(money.net)}</span>
+              <span className="block truncate">Nákupy {fczk(money.buys)}</span>
+              <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
+              <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
+              <span className="block truncate">Zisk celkem {signed(fczk(t.gain), t.gain)}</span>
+            </>
+          }
+        />
+        <Tile
+          label="Podle měny"
+          clip={false}
+          value={
+            t.byCurrency.length ? (
+              <span className="flex items-center justify-between gap-3">
+                <span className="block min-w-0 text-[15px] leading-snug">
+                  {t.byCurrency.map((c, i) => (
+                    <span key={c.currency} className="flex items-center gap-1.5 truncate">
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: chartColor(i) }} />
+                      {fmoney(c.value, c.currency, 0)}
+                    </span>
+                  ))}
+                </span>
+                {/* the shared chart donut; `.chart` gives it the palette (its colours are scoped to charts) */}
+                <span
+                  className="chart block w-44 shrink-0"
+                  // the tooltip may be wider than this small chart (the default caps it at 80 % of it)
+                  style={{ ['--ts-chart-tooltip-max-width' as string]: '16rem' }}
+                >
+                  <Pie
+                    rows={t.byCurrency.map((c) => ({ label: c.currency, value: c.czk / 1000 }))}
+                    label="Portfolio podle měny"
+                    height={140}
+                    donut
+                    labelsOutside
+                    minLabel={0.02}
+                  />
+                </span>
+              </span>
+            ) : (
+              '—'
+            )
+          }
+        />
+      </div>
+
       <SmallKpis
         cells={[
           { label: 'Výnos p.a.', value: pct(ret.pa) },
@@ -436,28 +479,11 @@ export function Overview({
         cells={[
           { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci) },
           { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500) },
-          {
-            label: `Dividendy ${year}`,
-            value: signed(fczk(incomeYear), incomeYear),
-          },
-          {
-            label: 'Dividendy celkem',
-            value: signed(fczk(incomeTotal), incomeTotal),
-          },
-          {
-            label: `Realizovaný zisk ${year}`,
-            value: signed(fczk(realized), realized),
-          },
         ]}
       />
-      {/* how much of the gain the exchange rates made (incl. the broker's margin when converting) */}
+      {/* the currency effect per currency (the total is up top) */}
       <SmallKpis
         cells={[
-          {
-            label: 'Vliv měny',
-            value: signed(fczk(t.fxEffect), t.fxEffect),
-            sub: t.spread ? `z toho přirážka Fio ${signed(fczk(-t.spread), -t.spread)}` : undefined,
-          },
           ...t.fxByCurrency.map((c) => ({
             label: `Vliv ${c.currency}`,
             value: signed(fczk(c.value), c.value),
