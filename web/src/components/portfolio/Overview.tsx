@@ -20,8 +20,10 @@ import { Heatmap } from './Heatmap';
 import { Positions } from './Positions';
 import { T212Panel } from './T212Panel';
 
-export type Range = '1r' | '3r' | '5r' | 'vse';
+export type Range = 'ytd' | '1r' | '3r' | '5r' | 'vse';
 const RANGES: { id: Range; label: string; years: number }[] = [
+  // since 1. 1. of the year shown (years 0 is handled below)
+  { id: 'ytd', label: 'YTD', years: 0 },
   { id: '1r', label: '1R', years: 1 },
   { id: '3r', label: '3R', years: 3 },
   { id: '5r', label: '5R', years: 5 },
@@ -109,11 +111,12 @@ export function Overview({
   );
 
   const r = RANGES.find((x) => x.id === range)!;
-  const from = r.years ? [yearsBefore(asOf, r.years), firstTrade].toSorted().at(-1)! : firstTrade;
-  const points = useMemo(
-    () => valueSeries(data, from, asOf, r.years && r.years <= 3 ? 1 : 7),
-    [data, from, asOf, r.years],
-  );
+  const start =
+    range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.years ? yearsBefore(asOf, r.years) : firstTrade;
+  const from = [start, firstTrade].toSorted().at(-1)!;
+  // daily points up to 3 years, weekly beyond
+  const daily = range === 'ytd' || (r.years > 0 && r.years <= 3);
+  const points = useMemo(() => valueSeries(data, from, asOf, daily ? 1 : 7), [data, from, asOf, daily]);
   const rows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [

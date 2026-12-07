@@ -14,14 +14,16 @@ import { useToday, useYear } from '../lib/year';
 
 export interface PortfolioSearch {
   view?: 'prehled' | 'obchody';
-  range?: '1r' | '3r' | '5r' | 'vse';
+  range?: 'ytd' | '1r' | '3r' | '5r' | 'vse';
 }
 
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
     view: s.view === 'obchody' || s.view === 'prehled' ? s.view : undefined,
     range:
-      s.range === '1r' || s.range === '3r' || s.range === '5r' || s.range === 'vse' ? s.range : undefined,
+      s.range === 'ytd' || s.range === '1r' || s.range === '3r' || s.range === '5r' || s.range === 'vse'
+        ? s.range
+        : undefined,
   }),
   component: PortfolioPage,
 });
