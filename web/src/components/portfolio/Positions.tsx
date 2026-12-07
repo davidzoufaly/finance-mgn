@@ -208,7 +208,7 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                 return (
                   <Fragment key={p.key}>
                     <tr
-                      className="cursor-pointer border-b border-separator/60 align-top transition-colors hover:bg-raised/40"
+                      className="h-12 cursor-pointer border-b border-separator/60 align-top transition-colors hover:bg-raised/40"
                       onClick={() => toggle(p.key)}
                     >
                       <td className="py-1.5 pr-3">
@@ -234,15 +234,28 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                         <Pct value={p.dayPct} />
                       </td>
                       <td className="num py-1.5">
-                        <Money czk={p.gain} ccy={p.gainCcy} currency={p.currency} sign tone />
-                        <Pct value={p.gainPct} />
-                        {p.currency !== 'CZK' && p.stockGain !== undefined && p.fxGain !== undefined && (
-                          <Hint title="Zisk = akcie + měna" content="Akcie: pohyb ceny při dnešním kurzu. Měna: jak se od nákupu změnil kurz.">
-                            <span tabIndex={0} className="block text-[11px] whitespace-nowrap text-muted-foreground outline-none">
-                              akcie {signed(fczk(p.stockGain), p.stockGain)} · měna {signed(fczk(p.fxGain), p.fxGain)}
+                        {/* two lines like the other cells: Kč, then % and the gain in the stock's currency;
+                            the split into price and currency move is in the hint */}
+                        <Hint
+                          title="Zisk = akcie + měna"
+                          content={
+                            p.currency !== 'CZK' && p.stockGain !== undefined && p.fxGain !== undefined
+                              ? `akcie ${signed(fczk(p.stockGain), p.stockGain)} · měna ${signed(fczk(p.fxGain), p.fxGain)}`
+                              : 'Celý zisk je z ceny akcie (obchoduje se v Kč).'
+                          }
+                        >
+                          <span tabIndex={0} className="block outline-none">
+                            <Money czk={p.gain} currency="CZK" sign tone />
+                            <span className="block text-[11px] whitespace-nowrap">
+                              {p.gainPct !== undefined && Number.isFinite(p.gainPct) && (
+                                <span className={toneOf(p.gainPct)}>{signed(fpct(p.gainPct), p.gainPct)}</span>
+                              )}
+                              {p.currency !== 'CZK' && p.gainCcy !== undefined && Number.isFinite(p.gainCcy) && (
+                                <span className="text-muted-foreground"> · {signed(fmoney(p.gainCcy, p.currency), p.gainCcy)}</span>
+                              )}
                             </span>
-                          </Hint>
-                        )}
+                          </span>
+                        </Hint>
                       </td>
                       <td className="num py-1.5">
                         <Money czk={p.cost} ccy={p.costCcy} currency={p.currency} />
