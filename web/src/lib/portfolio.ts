@@ -33,6 +33,9 @@ export function fxOn(data: PortfolioData, currency: string, date: string): numbe
   return (sym ? closeOn(data.history[sym], date) : undefined) ?? Number.NaN;
 }
 
+/** Trades in the order they happened: day, then time of day, then the order they were saved. */
+const byWhen = (a: Trade, b: Trade) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id;
+
 /** Kč per unit of a trade's currency: the broker's own rate when known (Fio export), else the day's. */
 const tradeFx = (data: PortfolioData, t: Trade) =>
   t.fxCzk && t.fxCzk > 0 ? t.fxCzk : fxOn(data, t.currency, t.date);
@@ -103,7 +106,7 @@ export function buildPositions(
   const groups = new Map<string, Trade[]>();
   for (const t of data.trades
     .filter((x) => x.date <= asOf)
-    .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+    .toSorted((a, b) => byWhen(a, b))) {
     const key = `${t.symbol}|${t.broker}`;
     groups.set(key, [...(groups.get(key) ?? []), t]);
   }
@@ -264,7 +267,7 @@ export const incomeInYear = (data: PortfolioData, year: number): number =>
 export function cashFlows(data: PortfolioData, asOf: string, { income = false } = {}): Flow[] {
   const trades = data.trades
     .filter((t) => t.date <= asOf)
-    .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+    .toSorted((a, b) => byWhen(a, b))
     .map((t) => {
       const fx = tradeFx(data, t);
       const fee = t.fee
@@ -346,7 +349,7 @@ const benchClose = (data: PortfolioData, symbol: string, date: string) => {
 export function valueSeries(data: PortfolioData, from: string, to: string, stepDays: 1 | 7): ValuePoint[] {
   const trades = data.trades
     .filter((t) => t.date <= to)
-    .toSorted((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+    .toSorted((a, b) => byWhen(a, b));
   const flows = cashFlows(data, to);
   const cash = cashInCzk(data, to);
   let income = 0;

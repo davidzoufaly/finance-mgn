@@ -190,12 +190,15 @@ migrate();
 createTables();
 // portfolio additions after the first release: the broker's own exchange rate per trade, stock splits,
 // and one row per T212 fill even when two syncs overlap
-if (
-  !(db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Row[]).some(
-    (c) => c.name === 'fx_czk',
-  )
-)
-  db.exec('ALTER TABLE trades ADD COLUMN fx_czk REAL');
+const tradeCols = (db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Row[]).map(
+  (c) => c.name,
+);
+if (!tradeCols.includes('fx_czk')) db.exec('ALTER TABLE trades ADD COLUMN fx_czk REAL');
+if (!tradeCols.includes('time')) {
+  // the time of day orders trades of one day; T212 fills already stored get theirs on the next full history read
+  db.exec('ALTER TABLE trades ADD COLUMN time TEXT');
+  db.exec("DELETE FROM t212_state WHERE key IN ('history_complete', 'history_cursor')");
+}
 db.exec(`
   CREATE TABLE IF NOT EXISTS price_splits (
     symbol TEXT NOT NULL,

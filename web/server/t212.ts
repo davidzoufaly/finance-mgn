@@ -134,8 +134,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function syncOrders(counter: { added: number }): Promise<void> {
   const complete = getState<boolean>('history_complete') === true;
   const ins = db.prepare(
-    `INSERT OR IGNORE INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+    `INSERT OR IGNORE INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, external_key, time)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+  );
+  // fills stored before times were kept get theirs
+  const setTime = db.prepare(
+    "UPDATE trades SET time = ? WHERE source = 't212' AND external_key = ? AND time IS NULL",
   );
   let path: string | null = complete
     ? '/equity/history/orders?limit=50'
@@ -169,8 +173,10 @@ async function syncOrders(counter: { added: number }): Promise<void> {
             t.fee,
             t.feeCurrency,
             t.externalKey,
+            t.time ?? null,
           ).changes,
         );
+      for (const t of trades) if (t.time) setTime.run(t.time, t.externalKey);
     });
     counter.added += fresh;
     const next = page.nextPagePath ?? null;

@@ -48,6 +48,10 @@ interface HistoricalOrder {
 }
 
 const pragueDay = (iso: string) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague' }).format(new Date(iso));
+const pragueTime = (iso: string) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Prague', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(
+    new Date(iso),
+  );
 
 /**
  * Filled orders from T212's order history as trades (symbol = the T212 ticker, mapped to Yahoo later).
@@ -73,6 +77,7 @@ export function fillsToTrades(items: unknown[]): (Omit<Trade, 'id'> & { external
       broker: 't212',
       symbol: order.ticker ?? order.instrument?.ticker ?? '',
       date: pragueDay(fill.filledAt),
+      time: pragueTime(fill.filledAt),
       side: order.side === 'SELL' ? 'sell' : 'buy',
       quantity,
       price,

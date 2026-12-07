@@ -80,6 +80,7 @@ describe('fillsToTrades', () => {
       feeCurrency: 'CZK',
       feeEstimated: false,
       externalKey: 'fill:77',
+      time: '10:15:00',
     });
   });
 
@@ -90,9 +91,9 @@ describe('fillsToTrades', () => {
       item({ filledAt: '2026-03-31T22:30:00Z', id: 3 }),
       { order: { id: 9, status: 'CANCELLED' } },
     ]);
-    expect(out.map((t) => [t.externalKey, t.side, t.date])).toEqual([
-      ['fill:1', 'sell', '2026-03-20'],
-      ['fill:3', 'buy', '2026-04-01'],
+    expect(out.map((t) => [t.externalKey, t.side, t.date, t.time])).toEqual([
+      ['fill:1', 'sell', '2026-03-20', '10:15:00'],
+      ['fill:3', 'buy', '2026-04-01', '00:30:00'],
     ]);
   });
 });

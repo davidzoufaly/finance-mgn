@@ -50,6 +50,7 @@ describe('parseFioCsv', () => {
         feeCurrency: 'USD',
         feeEstimated: false,
         fxCzk: 24.9594077,
+        time: '21:30',
       },
     ]);
   });
@@ -100,6 +101,7 @@ describe('parseFioCsv spin-off shares', () => {
         fee: 0,
         feeCurrency: 'USD',
         feeEstimated: false,
+        time: '00:00',
       },
     ]);
   });

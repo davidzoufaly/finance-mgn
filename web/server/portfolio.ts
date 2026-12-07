@@ -27,6 +27,7 @@ const toTrade = (r: Row): Trade => ({
   fee: Number(r.fee),
   feeCurrency: String(r.fee_currency),
   feeEstimated: Number(r.fee_estimated) === 1,
+  ...(typeof r.time === 'string' && r.time ? { time: r.time } : {}),
   ...(typeof r.fx_czk === 'number' && r.fx_czk > 0 ? { fxCzk: r.fx_czk } : {}),
 });
 
@@ -73,8 +74,8 @@ export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
   tx(() => {
     db.prepare("DELETE FROM trades WHERE broker = 'fio'").run();
     const ins = db.prepare(
-      `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, fx_czk)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO trades (source, broker, symbol, date, side, quantity, price, currency, fee, fee_currency, fee_estimated, fx_czk, time)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const t of rows)
       ins.run(
@@ -90,6 +91,7 @@ export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
         t.feeCurrency,
         t.feeEstimated ? 1 : 0,
         t.fxCzk ?? null,
+        t.time ?? null,
       );
   });
 

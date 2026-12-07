@@ -165,6 +165,8 @@ export interface Trade {
   symbol: string;
   /** YYYY-MM-DD */
   date: string;
+  /** local time of the trade (HH:MM or HH:MM:SS), orders trades of one day */
+  time?: string;
   side: 'buy' | 'sell';
   quantity: number;
   /** per share, instrument currency (pence already converted to pounds) */

@@ -471,3 +471,19 @@ describe('dividends and other cash', () => {
     expect(r.vsMsci).toBeCloseTo(20_000 + 100 - 20_159, 6);
   });
 });
+
+describe('same-day order', () => {
+  it('trades of one day go by their time, not by when they were saved', () => {
+    const out = buildPositions(
+      data([
+        // saved newest first, like Trading 212 sends them
+        trade({ symbol: 'AAA', date: '2026-08-03', time: '15:30:05', side: 'sell', quantity: 1, price: 100 }),
+        trade({ symbol: 'AAA', date: '2026-08-03', time: '09:00:00', side: 'buy', quantity: 10, price: 100 }),
+      ]),
+      TODAY,
+      TODAY,
+    );
+    expect(out.warnings).toEqual([]);
+    expect(out.open[0]!.quantity).toBe(9);
+  });
+});
