@@ -1,6 +1,6 @@
-import type { ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
+import type { CashEvent, ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
 import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
-import { isFioCsv, parseFioCsv } from '../src/lib/fioCsv.ts';
+import { isFioCsv, parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
 import { adjustForSplits } from '../src/lib/splits.ts';
 import { applyMapping } from '../src/lib/t212.ts';
 import { csvToTrades } from '../src/lib/yahooCsv.ts';
@@ -29,6 +29,28 @@ const toTrade = (r: Row): Trade => ({
   feeEstimated: Number(r.fee_estimated) === 1,
   ...(typeof r.fx_czk === 'number' && r.fx_czk > 0 ? { fxCzk: r.fx_czk } : {}),
 });
+
+const listCash = (): CashEvent[] =>
+  (db.prepare('SELECT * FROM cash_events ORDER BY date, id').all() as Row[]).map((r) => ({
+    id: Number(r.id),
+    source: r.source as CashEvent['source'],
+    broker: r.broker as CashEvent['broker'],
+    symbol: String(r.symbol),
+    date: String(r.date),
+    kind: r.kind as CashEvent['kind'],
+    amount: Number(r.amount),
+    currency: String(r.currency),
+  }));
+
+/** Replaces every Fio dividend / tax / fee row (the Fio export is their source). */
+const replaceFioCash = (rows: Omit<CashEvent, 'id'>[]) =>
+  tx(() => {
+    db.prepare("DELETE FROM cash_events WHERE broker = 'fio'").run();
+    const ins = db.prepare(
+      'INSERT INTO cash_events (source, broker, symbol, date, kind, amount, currency) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    for (const c of rows) ins.run(c.source, c.broker, c.symbol, c.date, c.kind, c.amount, c.currency);
+  });
 
 export const listTrades = (): Trade[] =>
   (db.prepare('SELECT * FROM trades ORDER BY date, id').all() as Row[]).map(toTrade);
@@ -279,6 +301,7 @@ export function portfolioData(): PortfolioData {
   return {
     // raw trades (Fio export, T212) in today's shares
     trades: adjustForSplits(mappedTrades().trades, allSplits()),
+    cash: listCash(),
     quotes,
     history,
     skipSymbols: getPortfolioSettings().skipSymbols,
@@ -311,7 +334,10 @@ async function importFio(text: string, skip: string[]): Promise<ImportSummary> {
   if (trades.length === 0) throw new Error('V souboru nejsou žádné obchody.');
   const symbols = [...new Set(trades.map((t) => t.symbol))];
   const { unknown, failed } = await refresh(symbols);
-  replaceCsvTrades(trades);
+  tx(() => {
+    replaceCsvTrades(trades);
+    replaceFioCash(parseFioCash(text));
+  });
   return {
     imported: trades.length,
     watchlist: 0,

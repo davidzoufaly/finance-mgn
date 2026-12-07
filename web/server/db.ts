@@ -204,6 +204,17 @@ db.exec(`
     PRIMARY KEY (symbol, date)
   );
   CREATE TABLE IF NOT EXISTS price_splits_checked (symbol TEXT PRIMARY KEY);
+  -- dividends, their withholding tax, broker fees, spin-off cash (signed, in their currency)
+  CREATE TABLE IF NOT EXISTS cash_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    broker TEXT NOT NULL,
+    symbol TEXT NOT NULL DEFAULT '',
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    amount REAL NOT NULL,
+    currency TEXT NOT NULL
+  );
   CREATE UNIQUE INDEX IF NOT EXISTS trades_external ON trades(source, external_key) WHERE external_key IS NOT NULL;
 `);
 db.exec('PRAGMA foreign_keys = ON;');

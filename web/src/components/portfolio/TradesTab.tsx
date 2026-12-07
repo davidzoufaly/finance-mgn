@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import type { Broker, PortfolioData } from '../../../shared/types.ts';
 import { NativeSelect } from '@/components/ui/native-select';
 import { fczk, fdate, fmoney, signed } from '@/lib/format';
-import { buildPositions } from '@/lib/portfolio';
+import { buildPositions, cashInCzk } from '@/lib/portfolio';
 import { Empty, Panel } from '../widgets';
 
+const CASH_LABEL = { dividend: 'dividenda', tax: 'daň', fee: 'poplatek', other: 'kompenzace' } as const;
 const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 const toneOf = (n: number | undefined) =>
   n === undefined || !Number.isFinite(n) ? '' : n > 0 ? 'text-green' : n < 0 ? 'text-red' : '';
@@ -28,10 +29,28 @@ export function TradesTab({
       .filter((t) => t.date.startsWith(`${year}-`))
       .toSorted((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   }, [data, asOf, today, year]);
-  const symbols = useMemo(() => [...new Set(yearRows.map((t) => t.symbol))].toSorted(), [yearRows]);
-  const rows = yearRows.filter((t) => (!symbol || t.symbol === symbol) && (!broker || t.broker === broker));
+  // dividends, their taxes and fees of the year, newest first
+  const yearCash = useMemo(
+    () =>
+      cashInCzk(data, `${year}-12-31`)
+        .filter((c) => c.date.startsWith(`${year}-`))
+        .toReversed(),
+    [data, year],
+  );
+  const symbols = useMemo(
+    () =>
+      [
+        ...new Set([...yearRows.map((t) => t.symbol), ...yearCash.map((c) => c.symbol).filter(Boolean)]),
+      ].toSorted(),
+    [yearRows, yearCash],
+  );
+  const pick = (x: { symbol: string; broker: Broker }) =>
+    (!symbol || x.symbol === symbol) && (!broker || x.broker === broker);
+  const rows = yearRows.filter(pick);
+  const cashRows = yearCash.filter(pick);
+  const income = sum(cashRows.map((c) => c.amountCzk));
 
-  if (yearRows.length === 0) return <Empty title={`V roce ${year} žádné obchody`} />;
+  if (yearRows.length === 0 && yearCash.length === 0) return <Empty title={`V roce ${year} žádné obchody`} />;
   const bought = sum(rows.filter((t) => t.side === 'buy').map((t) => t.amountCzk));
   const sold = sum(rows.filter((t) => t.side === 'sell').map((t) => t.amountCzk));
   const fees = sum(rows.map((t) => t.feeCzk));
@@ -106,6 +125,28 @@ export function TradesTab({
                 </td>
               </tr>
             ))}
+            {cashRows.length > 0 && (
+              <tr>
+                <th colSpan={9} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground">
+                  Dividendy, daně a poplatky
+                </th>
+              </tr>
+            )}
+            {cashRows.map((c) => (
+              <tr key={`c${c.id}`} className="border-b border-separator/60">
+                <td className="py-1.5 pr-3 tabular-nums">{fdate(c.date)}</td>
+                <td className="py-1.5 pr-3 font-medium">{c.symbol || '—'}</td>
+                <td className="py-1.5 pr-3 text-muted-foreground">{c.broker === 'fio' ? 'Fio' : 'T212'}</td>
+                <td className="py-1.5 pr-3 text-muted-foreground">{CASH_LABEL[c.kind]}</td>
+                <td />
+                <td className="num py-1.5 text-muted-foreground">{fmoney(c.amount, c.currency)}</td>
+                <td className={`num py-1.5 ${toneOf(c.amountCzk)}`}>
+                  {signed(fczk(c.amountCzk), c.amountCzk)}
+                </td>
+                <td />
+                <td />
+              </tr>
+            ))}
           </tbody>
           <tfoot>
             <tr className="border-t-2 border-separator text-xs">
@@ -122,6 +163,10 @@ export function TradesTab({
                   <span>
                     <span className="text-muted-foreground">Poplatky </span>
                     <span className="font-semibold">{fczk(fees)}</span>
+                  </span>
+                  <span>
+                    <span className="text-muted-foreground">Dividendy po dani </span>
+                    <span className={`font-semibold ${toneOf(income)}`}>{signed(fczk(income), income)}</span>
                   </span>
                   <span>
                     <span className="text-muted-foreground">Realizováno </span>

@@ -5,6 +5,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import {
   buildPositions,
+  cashInCzk,
+  incomeInYear,
   portfolioTotals,
   realizedInYear,
   returns,
@@ -25,7 +27,9 @@ const RANGES: { id: Range; label: string; years: number }[] = [
   { id: '5r', label: '5R', years: 5 },
   { id: 'vse', label: 'Vše', years: 0 },
 ];
-const SERIES = ['Portfolio', 'MSCI World', 'S&P 500'];
+/** the portfolio line includes dividends received: the benchmarks are accumulating funds that reinvest theirs */
+const PORTFOLIO = 'Portfolio vč. dividend';
+const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
 
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
 const tone = (n: number): Tone => (n > 0 ? 'good' : n < 0 ? 'bad' : 'neutral');
@@ -53,7 +57,9 @@ export function Overview({
   onRange: (r: Range) => void;
 }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
-  const t = useMemo(() => portfolioTotals(pos), [pos]);
+  const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
+  const incomeYear = useMemo(() => incomeInYear(data, year), [data, year]);
+  const t = useMemo(() => portfolioTotals(pos, incomeTotal), [pos, incomeTotal]);
   const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
   // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
@@ -95,7 +101,7 @@ export function Overview({
   const rows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [
-        { x: p.date, series: 'Portfolio', value: p.value / 1000 },
+        { x: p.date, series: PORTFOLIO, value: (p.value + p.income) / 1000 },
         { x: p.date, series: 'MSCI World', value: p.msci / 1000 },
         { x: p.date, series: 'S&P 500', value: p.sp500 / 1000 },
       ]),
@@ -181,6 +187,16 @@ export function Overview({
         cells={[
           { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci), tone: tone(ret.vsMsci) },
           { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500), tone: tone(ret.vsSp500) },
+          {
+            label: `Dividendy ${year}`,
+            value: signed(fczk(incomeYear), incomeYear),
+            tone: tone(incomeYear),
+          },
+          {
+            label: 'Dividendy celkem',
+            value: signed(fczk(incomeTotal), incomeTotal),
+            tone: tone(incomeTotal),
+          },
           {
             label: `Realizovaný zisk ${year}`,
             value: signed(fczk(realized), realized),

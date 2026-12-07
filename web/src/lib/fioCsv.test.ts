@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fioSymbolToYahoo, isFioCsv, parseFioCsv } from './fioCsv';
+import { fioSymbolToYahoo, isFioCsv, parseFioCash, parseFioCsv } from './fioCsv';
 
 const HEADER =
   'Datum;Čas;Typ;Směr;Symbol;Cena;Počet;Měna;Objem CZK;Poplatky CZK;Objem USD;Poplatky USD;Objem EUR;Poplatky EUR;Text Fio';
@@ -79,5 +79,56 @@ describe('parseFioCsv', () => {
       ['NVDA', 'USD', 7.95, 'USD', undefined],
       ['BMW.DE', 'EUR', 3.95, 'EUR', undefined],
     ]);
+  });
+});
+
+describe('parseFioCsv spin-off shares', () => {
+  it('shares credited in a spin-off are a buy at zero price', () => {
+    const trades = parseFioCsv(
+      file("01.10.2025;00:00;Spin-off (připsání akcií);Příchozí;SFGYY;;80;;;;;;;;SONY - Spin-off (0,2 SFGYY p/s)"),
+    );
+    expect(trades).toEqual([
+      {
+        source: 'fio-csv',
+        broker: 'fio',
+        symbol: 'SFGYY',
+        date: '2025-10-01',
+        side: 'buy',
+        quantity: 80,
+        price: 0,
+        currency: 'USD',
+        fee: 0,
+        feeCurrency: 'USD',
+        feeEstimated: false,
+      },
+    ]);
+  });
+});
+
+describe('parseFioCash', () => {
+  it('dividends, their tax, tax corrections, ADR fees, spin-off cash and refunds, signed in their currency', () => {
+    const cash = parseFioCash(
+      file(
+        '27.11.2015;00:00;Dividenda;Příchozí;SBUX;1,00;0,40;USD;;;0,40;0,00;;;SBUX - Dividenda - USA',
+        '27.11.2015;00:00;Daň z dividendy;Odchozí;SBUX;1,00;-0,06;USD;;;-0,06;0,00;;;SBUX - Daň z divid.',
+        '15.04.2024;00:00;Oprava daně z dividendy;Příchozí;MSFT;1,00;4,05;USD;;;4,05;0,00;;;MSFT - Oprava daně',
+        '12.12.2023;00:00;ADR poplatek;Odchozí;SONY;1,00;-2,17;USD;;;-2,17;0,00;;;SONY - ADR Fee',
+        '08.11.2021;00:00;Kompenzace spin-off;Příchozí;IBM;1,00;4,14;USD;;;4,14;0,00;;;IBM - Finanční kompenzace',
+        '13.10.2026;00:00;Vrácení poplatku FINRA;Příchozí;;;0,07;USD;;;0,07;-0,07;;;Vrácení poplatků FINRA',
+        '20.06.2024;00:00;Dividenda;Příchozí;BAACEZ;1,00;1520,00;CZK;1520,00;0,00;;;;;CEZ - Dividenda',
+        '26.05.2017;00:00;Převod USD;Odchozí;;;;USD;;;-20,00;0,00;;;Převod na účet',
+        '31.07.2015;21:30;Nákup;Nákup;DIS;119,94;2,00;USD;;;-247,83;7,95;;;Nákup',
+      ),
+    );
+    expect(cash.map((c) => [c.date, c.kind, c.symbol, c.amount, c.currency])).toEqual([
+      ['2015-11-27', 'dividend', 'SBUX', 0.4, 'USD'],
+      ['2015-11-27', 'tax', 'SBUX', -0.06, 'USD'],
+      ['2024-04-15', 'tax', 'MSFT', 4.05, 'USD'],
+      ['2023-12-12', 'fee', 'SONY', -2.17, 'USD'],
+      ['2021-11-08', 'other', 'IBM', 4.14, 'USD'],
+      ['2026-10-13', 'fee', '', 0.07, 'USD'],
+      ['2024-06-20', 'dividend', 'CEZ.PR', 1520, 'CZK'],
+    ]);
+    expect(cash[0]).toMatchObject({ source: 'fio-csv', broker: 'fio' });
   });
 });

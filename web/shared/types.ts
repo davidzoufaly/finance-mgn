@@ -178,6 +178,21 @@ export interface Trade {
   fxCzk?: number;
 }
 
+/** Money that isn't a trade: dividends, their withholding tax, broker fees, spin-off cash. Signed. */
+export interface CashEvent {
+  id: number;
+  source: TradeSource;
+  broker: Broker;
+  /** Yahoo symbol it belongs to ('' for account-level items) */
+  symbol: string;
+  /** YYYY-MM-DD */
+  date: string;
+  kind: 'dividend' | 'tax' | 'fee' | 'other';
+  /** + received, − paid, in `currency` */
+  amount: number;
+  currency: string;
+}
+
 export interface Quote {
   symbol: string;
   price: number;
@@ -189,6 +204,8 @@ export interface Quote {
 
 export interface PortfolioData {
   trades: Trade[];
+  /** dividends, taxes, fees (optional: older payloads have none) */
+  cash?: CashEvent[];
   quotes: Record<string, Quote>;
   /** symbol → ascending [YYYY-MM-DD, close] (instrument currency, GBp already /100) */
   history: Record<string, [string, number][]>;

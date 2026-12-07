@@ -3,6 +3,8 @@ import type { PortfolioData, Trade } from '../../shared/types.ts';
 import {
   buildPositions,
   cashFlows,
+  cashInCzk,
+  incomeInYear,
   closeOn,
   fxOn,
   isoLocal,
@@ -415,5 +417,59 @@ describe('the broker’s own exchange rate', () => {
     expect(p.trades[0]!.amountCzk).toBe(26_000);
     expect(p.fees).toBe(208);
     expect(cashFlows(d, TODAY)).toEqual([{ date: '2026-08-03', amount: -26_208 }]);
+  });
+});
+
+describe('dividends and other cash', () => {
+  const cash = (date: string, kind: 'dividend' | 'tax' | 'fee' | 'other', amount: number) => ({
+    id: 1,
+    source: 'fio-csv' as const,
+    broker: 'fio' as const,
+    symbol: 'AAA',
+    date,
+    kind,
+    amount,
+    currency: 'USD',
+  });
+  const withCash = () => ({
+    ...data([trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 })]),
+    cash: [cash('2025-07-01', 'dividend', 10), cash('2025-07-01', 'tax', -1.5), cash('2026-08-03', 'dividend', 4)],
+  });
+
+  it('cash in Kč at the day’s rate, by day', () => {
+    expect(cashInCzk(withCash(), TODAY).map((c) => [c.date, c.amountCzk])).toEqual([
+      ['2025-07-01', 200],
+      ['2025-07-01', -30],
+      ['2026-08-03', 100],
+    ]);
+    expect(cashInCzk(withCash(), '2025-12-31')).toHaveLength(2);
+  });
+
+  it('net income of a year', () => {
+    expect(incomeInYear(withCash(), 2025)).toBe(170);
+    expect(incomeInYear(withCash(), 2026)).toBe(100);
+  });
+
+  it('dividends add to the total gain', () => {
+    const d = withCash();
+    const t = portfolioTotals(buildPositions(d, TODAY, TODAY), 270);
+    expect(t.income).toBe(270);
+    expect(t.gain).toBe(t.unrealized + t.realized - t.fees + 270);
+  });
+
+  it('the investor’s flows include dividends; the benchmark’s don’t', () => {
+    const d = withCash();
+    expect(cashFlows(d, TODAY, { income: true }).map((f) => f.amount)).toEqual([-20_000, 200, -30, 100]);
+    expect(cashFlows(d, TODAY).map((f) => f.amount)).toEqual([-20_000]);
+  });
+
+  it('the series carries cumulative income; vs the market counts it', () => {
+    const d = flat([buy1]);
+    d.cash = [{ ...cash('2026-03-04', 'dividend', 5), symbol: 'AAA' }];
+    const pts = valueSeries(d, '2026-03-02', '2026-03-06', 1);
+    expect(pts[0]!.income).toBe(0);
+    expect(pts.at(-1)!.income).toBe(100);
+    const r = returns(d, '2026-03-06', '2026-03-06');
+    expect(r.vsMsci).toBeCloseTo(20_000 + 100 - 20_159, 6);
   });
 });

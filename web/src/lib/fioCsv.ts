@@ -1,4 +1,4 @@
-import type { Trade } from '../../shared/types.ts';
+import type { CashEvent, Trade } from '../../shared/types.ts';
 
 const HEADER = 'Datum;Čas;Typ;Směr;Symbol';
 
@@ -21,6 +21,50 @@ export function fioSymbolToYahoo(symbol: string, currency: string): string {
   return currency === 'EUR' && !clean.includes('.') ? `${clean}.DE` : clean;
 }
 
+const currencyOfSymbol = (s: string) => (s.endsWith('.PR') ? 'CZK' : s.endsWith('.DE') ? 'EUR' : 'USD');
+
+const rowsOf = (text: string) =>
+  text
+    .replace(/^\uFEFF/, '')
+    .split('\n')
+    .map((l) => l.replace(/\r$/, ''))
+    .filter((l) => l.trim())
+    .slice(1)
+    .map((l) => l.split(';'));
+
+/** Fio row types that are money, not trades, and what they are. Transfers (Převod) are left out. */
+const CASH_KINDS: Record<string, CashEvent['kind']> = {
+  Dividenda: 'dividend',
+  'Daň z dividendy': 'tax',
+  'Oprava daně z dividendy': 'tax',
+  'ADR poplatek': 'fee',
+  'Vrácení poplatku FINRA': 'fee',
+  'Kompenzace spin-off': 'other',
+};
+
+/** Dividends, their tax and corrections, ADR fees, refunds and spin-off cash from the Fio export, signed. */
+export function parseFioCash(text: string): Omit<CashEvent, 'id'>[] {
+  const out: Omit<CashEvent, 'id'>[] = [];
+  for (const r of rowsOf(text)) {
+    const kind = CASH_KINDS[r[2] ?? ''];
+    if (!kind) continue;
+    const currency = r[7] ?? '';
+    const col = currency === 'CZK' ? 8 : currency === 'USD' ? 10 : currency === 'EUR' ? 12 : -1;
+    const amount = col >= 0 ? num(r[col]) : Number.NaN;
+    if (!Number.isFinite(amount) || amount === 0) continue;
+    out.push({
+      source: 'fio-csv',
+      broker: 'fio',
+      symbol: r[4] ? fioSymbolToYahoo(r[4], currency) : '',
+      date: isoDate(r[0] ?? ''),
+      kind,
+      amount,
+      currency,
+    });
+  }
+  return out;
+}
+
 const num = (s: string | undefined) => {
   const n = Number((s ?? '').replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(n) ? n : Number.NaN;
@@ -33,13 +77,7 @@ const isoDate = (d: string) => `${d.slice(6, 10)}-${d.slice(3, 5)}-${d.slice(0, 
  * moment (buying USD: its price is Kč per USD; selling USD for Kč: its price is USD per Kč).
  */
 export function parseFioCsv(text: string): Omit<Trade, 'id'>[] {
-  const rows = text
-    .replace(/^﻿/, '')
-    .split('\n')
-    .map((l) => l.replace(/\r$/, ''))
-    .filter((l) => l.trim())
-    .slice(1)
-    .map((l) => l.split(';'));
+  const rows = rowsOf(text);
   // exchanges by moment: Kč per unit of the foreign currency
   const fx = new Map<string, number>();
   for (const r of rows) {
@@ -51,6 +89,25 @@ export function parseFioCsv(text: string): Omit<Trade, 'id'>[] {
   }
   const out: Omit<Trade, 'id'>[] = [];
   for (const r of rows) {
+    if (r[2] === 'Spin-off (připsání akcií)') {
+      // shares credited in a spin-off: bought for nothing
+      const symbol = fioSymbolToYahoo(r[4] ?? '', r[7] ?? '');
+      const currency = r[7] || currencyOfSymbol(symbol);
+      out.push({
+        source: 'fio-csv',
+        broker: 'fio',
+        symbol,
+        date: isoDate(r[0] ?? ''),
+        side: 'buy',
+        quantity: num(r[6]),
+        price: 0,
+        currency,
+        fee: 0,
+        feeCurrency: currency,
+        feeEstimated: false,
+      });
+      continue;
+    }
     if (r[2] !== 'Nákup' && r[2] !== 'Prodej') continue;
     const currency = r[7] ?? '';
     const feeCol = currency === 'CZK' ? 9 : currency === 'USD' ? 11 : currency === 'EUR' ? 13 : -1;
