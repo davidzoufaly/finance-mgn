@@ -287,7 +287,11 @@ export function Overview({
   return (
     <div className="space-y-2.5">
       {/* the whole portfolio, big and centred like Přehled's net worth */}
-      <Hero label={closed ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}` : 'Hodnota portfolia'} value={fczk(t.value)}>
+      <Hero label={
+          closed
+            ? `Hodnota k 31. 12. ${asOf.slice(0, 4)}`
+            : `Hodnota portfolia${data.pricesAsOf ? ` k ${when.format(new Date(data.pricesAsOf))}` : ''}`
+        } value={fczk(t.value)}>
         {/* today's change (a past year: the change on its 31. 12.), then the value in dollars — like Přehled's lines */}
         <p className={`text-[13px] tabular-nums ${toneText(t.dayGain)}`}>
           {closed ? 'Změna 31. 12.' : 'Dnes'} {signed(fczk(t.dayGain), t.dayGain)} · {pct(t.dayPct)}
@@ -349,13 +353,12 @@ export function Overview({
           }
         />
       </div>
-      {!closed && data.pricesAsOf && (
-        <p
-          className={`-mt-1 px-1 text-[11px] ${pricesOld || missing.length ? 'text-orange' : 'text-muted-foreground'}`}
-        >
-          Ceny k {when.format(new Date(data.pricesAsOf))}
-          {pricesOld && ' · ceny jsou starší než den (Yahoo neodpovídá?), zkus Obnovit ceny'}
-          {missing.length > 0 && ` · bez aktuální ceny: ${missing.join(', ')}`}
+      {/* the prices' time sits in the headline; only a problem with them gets its own line */}
+      {!closed && data.pricesAsOf && (pricesOld || missing.length > 0) && (
+        <p className="-mt-1 px-1 text-[11px] text-orange">
+          {pricesOld && 'Ceny jsou starší než den (Yahoo neodpovídá?), zkus Obnovit ceny'}
+          {pricesOld && missing.length > 0 && ' · '}
+          {missing.length > 0 && `Bez aktuální ceny: ${missing.join(', ')}`}
         </p>
       )}
 
