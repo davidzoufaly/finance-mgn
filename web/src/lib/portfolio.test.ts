@@ -5,6 +5,7 @@ import {
   cashFlows,
   cashInCzk,
   periodChange,
+  seriesStart,
   fioImportGuard,
   incomeInYear,
   closeOn,
@@ -620,5 +621,23 @@ describe('periodChange', () => {
   });
   it('nothing held and nothing put in: no percentage', () => {
     expect(periodChange([pt('2026-01-01', 0, 0), pt('2026-12-31', 0, 0)], [], 'value').pct).toBeNaN();
+  });
+});
+
+describe('seriesStart', () => {
+  it('a period reaching back to the first trade starts the day before it, at zero', () => {
+    expect(seriesStart('2015-01-01', '2015-07-31')).toBe('2015-07-30');
+    expect(seriesStart('2015-07-31', '2015-07-31')).toBe('2015-07-30');
+    expect(seriesStart('2026-09-07', '2015-07-31')).toBe('2026-09-07');
+  });
+  it('over the whole history the chart’s change equals the total gain', () => {
+    // bought at 100 $ + 8 $ fee at 25,75 Kč/$ (market 25); closes 110 that day
+    const d = data(
+      [trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 10, price: 100, fee: 8, feeCurrency: 'USD', fxCzk: 25.75 })],
+      { quotes: {}, history: { 'USDCZK=X': usd, AAA: [['2026-08-03', 110]] } },
+    );
+    const pts = valueSeries(d, seriesStart('2026-08-03', '2026-08-03'), TODAY, 7);
+    const total = portfolioTotals(buildPositions(d, TODAY, TODAY)).gain;
+    expect(periodChange(pts, cashFlows(d, TODAY, { income: true }), 'value').abs).toBeCloseTo(total, 6);
   });
 });

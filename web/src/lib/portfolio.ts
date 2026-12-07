@@ -535,3 +535,10 @@ export function periodChange(points: ValuePoint[], flows: Flow[], key: 'value' |
   const base = a[key] + weighted;
   return { abs, pct: base > 0 ? abs / base : Number.NaN };
 }
+
+/**
+ * Where the chart's series starts: a period that reaches back to the first trade starts the day before it,
+ * at zero, so the first day's result (buy price vs. close, fees, the broker's margin) is part of the change.
+ */
+export const seriesStart = (periodStart: string, firstTrade: string): string =>
+  periodStart <= firstTrade ? dayBefore(firstTrade) : periodStart;

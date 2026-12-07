@@ -8,6 +8,7 @@ import {
   cashFlows,
   cashInCzk,
   periodChange,
+  seriesStart,
   incomeInYear,
   portfolioTotals,
   realizedInYear,
@@ -128,7 +129,7 @@ export function Overview({
   const r = RANGES.find((x) => x.id === range)!;
   const start =
     range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
-  const from = [start, firstTrade].toSorted().at(-1)!;
+  const from = seriesStart(start, firstTrade);
   // daily points up to 3 years, weekly beyond
   const daily = range === 'ytd' || (r.months > 0 && r.months <= 36);
   const points = useMemo(() => valueSeries(data, from, asOf, daily ? 1 : 7), [data, from, asOf, daily]);
