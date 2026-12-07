@@ -147,6 +147,11 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
+const BROKERS = [
+  { id: 'fio', name: 'Fio e-Broker' },
+  { id: 't212', name: 'Trading 212' },
+] as const;
+
 /** The page headline, on both tabs: the portfolio's value, today's change and the value in dollars. */
 export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf: string; today: string }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
@@ -474,7 +479,14 @@ export function Overview({
           <Pie rows={donut} label="Rozložení portfolia" height={260} donut />
         </ChartBox>
       </div>
-      <Positions open={pos.open} closed={pos.closed} />
+      {/* a table per broker */}
+      {BROKERS.map(({ id, name }) => {
+        const open = pos.open.filter((p) => p.broker === id);
+        const closedPos = pos.closed.filter((p) => p.broker === id);
+        return open.length || closedPos.length ? (
+          <Positions key={id} title={`Pozice · ${name}`} open={open} closed={closedPos} />
+        ) : null;
+      })}
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
       <T212Panel status={data.t212} />
     </div>

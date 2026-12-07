@@ -35,14 +35,6 @@ function Pct({ value }: { value?: number }) {
   return <span className={`block text-[11px] ${toneOf(value)}`}>{signed(fpct(value), value)}</span>;
 }
 
-function BrokerBadge({ broker }: { broker: Position['broker'] }) {
-  return (
-    <span className="rounded-full bg-raised px-1.5 py-px text-[10px] font-medium text-muted-foreground">
-      {broker === 'fio' ? 'Fio' : 'T212'}
-    </span>
-  );
-}
-
 /** The trades of one position, under its row. */
 function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
   return (
@@ -133,7 +125,8 @@ const sortPositions = (ps: Position[], key: SortKey, desc: boolean) =>
   });
 
 /** Open positions as an accordion; closed ones in a collapsed section below. */
-export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
+/** One broker's positions: the open ones sortable, the closed ones folded away. */
+export function Positions({ title, open, closed }: { title: string; open: Position[]; closed: Position[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showClosed, setShowClosed] = useState(false);
   // by value, biggest first, until a header is clicked; a second click flips the order
@@ -151,7 +144,7 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
     });
   return (
     <div className="space-y-2.5">
-      <Panel title="Pozice" aside={`${open.length} pozic`}>
+      <Panel title={title} aside={`${open.length} pozic`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -195,7 +188,6 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                       <td className="py-1.5 pr-3">
                         <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
                           <span className="font-medium">{p.symbol}</span>
-                          <BrokerBadge broker={p.broker} />
                         </Toggle>
                       </td>
                       <td className="num py-1.5">{fnum.format(p.quantity)}</td>
@@ -241,8 +233,8 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
       {closed.length > 0 && (
         <Panel
           title={
-            <Toggle open={showClosed} label="Uzavřené pozice" onClick={() => setShowClosed((v) => !v)}>
-              Uzavřené pozice ({closed.length})
+            <Toggle open={showClosed} label={`${title}: uzavřené`} onClick={() => setShowClosed((v) => !v)}>
+              {title}: uzavřené ({closed.length})
             </Toggle>
           }
           aside={
@@ -266,7 +258,6 @@ export function Positions({ open, closed }: { open: Position[]; closed: Position
                         <td className="py-1.5 pr-3">
                           <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
                             <span className="font-medium">{p.symbol}</span>
-                            <BrokerBadge broker={p.broker} />
                           </Toggle>
                         </td>
                         <td className="py-1.5 text-xs text-muted-foreground">
