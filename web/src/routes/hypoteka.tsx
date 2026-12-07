@@ -6,7 +6,7 @@ import { ChartBox, GroupedBars, Lines, type SeriesRow } from '../components/char
 import { PageHeader } from '@/components/shell/PageHeader';
 import { InlineField } from '@/components/tx/InlineField';
 import { Button } from '@/components/ui/button';
-import { EditableNumber, Empty, type Kpi, Panel, Tile } from '../components/widgets';
+import { EditableNumber, Empty, Panel, SmallKpis, Tile } from '../components/widgets';
 import { useDeleteMortgage, useFinance, useMortgage, useMortgagePayments, useSaveMortgage } from '../lib/api';
 import { MONTHS } from '../lib/calc';
 import { fczk, fdate, fpct } from '../lib/format';
@@ -45,33 +45,6 @@ const isDate = (s: string) => {
   const [y, mo, d] = s.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, mo - 1, d)).toISOString().slice(0, 10) === s;
 };
-
-const KPI_TONE = { good: 'text-green', bad: 'text-red', neutral: '' } as const;
-
-/**
- * The small KPI row, drawn like Majetek's milestone row: label and note on the left, the value on
- * the right; the cards share the full width whatever their count.
- */
-function SmallKpis({ cells }: { cells: (Kpi | null)[] }) {
-  const shown = cells.filter((c): c is Kpi => c !== null);
-  return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
-      {shown.map((c) => (
-        <div key={c.label} className="flex items-baseline gap-2 rounded-[14px] bg-card px-3 py-2">
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[11px] text-muted-foreground">{c.label}</span>
-            <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</span>
-          </span>
-          <span
-            className={`shrink-0 text-[15px] font-semibold tabular-nums ${KPI_TONE[c.tone ?? 'neutral']}`}
-          >
-            {c.value}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 const STATE_DOT: Record<PaymentState, string> = {
   paid: 'bg-green',

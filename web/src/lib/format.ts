@@ -15,3 +15,17 @@ export const fpct = (n: number | undefined) => (ok(n) ? p1.format(n) : DASH);
 export const fczk = (n: number | undefined) => (ok(n) ? czk.format(n) : DASH);
 export const fdate = (iso: string) => dateFmt.format(new Date(`${iso}T00:00:00`));
 export const signed = (s: string, n: number) => (ok(n) && n > 0 ? `+${s}` : s);
+
+const moneyFmt = new Map<string, Intl.NumberFormat>();
+/** An amount in its own currency, e.g. "293,68 US$", "4 300 €"; plain number when the currency is unknown. */
+export const fmoney = (n: number | undefined, currency: string, digits = 2) => {
+  if (!ok(n)) return DASH;
+  if (!/^[A-Z]{3}$/.test(currency)) return k1.format(n);
+  const key = `${currency}|${digits}`;
+  let f = moneyFmt.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits });
+    moneyFmt.set(key, f);
+  }
+  return f.format(n);
+};

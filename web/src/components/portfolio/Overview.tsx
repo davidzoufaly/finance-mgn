@@ -1,0 +1,161 @@
+import { useMemo } from 'react';
+import type { PortfolioData } from '../../../shared/types.ts';
+import { ChartBox, type DateEvent, DateLines, type SeriesRow } from '@/components/charts';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { fczk, fmoney, fpct, signed } from '@/lib/format';
+import {
+  buildPositions,
+  portfolioTotals,
+  realizedInYear,
+  returns,
+  tradeMarks,
+  type TradeRow,
+  valueSeries,
+} from '@/lib/portfolio';
+import { SmallKpis, Tile, type Tone } from '../widgets';
+
+export type Range = '1r' | '3r' | '5r' | 'vse';
+const RANGES: { id: Range; label: string; years: number }[] = [
+  { id: '1r', label: '1R', years: 1 },
+  { id: '3r', label: '3R', years: 3 },
+  { id: '5r', label: '5R', years: 5 },
+  { id: 'vse', label: 'Vše', years: 0 },
+];
+const SERIES = ['Portfolio', 'MSCI World', 'S&P 500'];
+
+const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
+const tone = (n: number): Tone => (n > 0 ? 'good' : n < 0 ? 'bad' : 'neutral');
+const yearsBefore = (iso: string, years: number) => `${Number(iso.slice(0, 4)) - years}${iso.slice(4)}`;
+
+/** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
+const tradeLabel = (t: TradeRow) =>
+  `${t.date.slice(8, 10).replace(/^0/, '')}. ${t.date.slice(5, 7).replace(/^0/, '')}. ${t.date.slice(0, 4)} · ${t.side === 'buy' ? 'nákup' : 'prodej'} ${t.symbol} ${t.quantity} ks · ${fmoney(t.price, t.currency)}`;
+
+/** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
+export function Overview({
+  data,
+  asOf,
+  today,
+  year,
+  range,
+  onRange,
+}: {
+  data: PortfolioData;
+  /** the day shown (today, or 31. 12. of a past year) */
+  asOf: string;
+  today: string;
+  year: number;
+  range: Range;
+  onRange: (r: Range) => void;
+}) {
+  const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
+  const t = useMemo(() => portfolioTotals(pos), [pos]);
+  const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
+  const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
+  const firstTrade = useMemo(
+    () => data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf),
+    [data.trades, asOf],
+  );
+
+  const r = RANGES.find((x) => x.id === range)!;
+  const from = r.years ? [yearsBefore(asOf, r.years), firstTrade].toSorted().at(-1)! : firstTrade;
+  const points = useMemo(
+    () => valueSeries(data, from, asOf, r.years && r.years <= 3 ? 1 : 7),
+    [data, from, asOf, r.years],
+  );
+  const rows = useMemo<SeriesRow[]>(
+    () =>
+      points.flatMap((p) => [
+        { x: p.date, series: 'Portfolio', value: p.value / 1000 },
+        { x: p.date, series: 'MSCI World', value: p.msci / 1000 },
+        { x: p.date, series: 'S&P 500', value: p.sp500 / 1000 },
+      ]),
+    [points],
+  );
+  const events = useMemo<DateEvent[]>(() => {
+    const all = [...pos.open, ...pos.closed].flatMap((p) => p.trades);
+    return tradeMarks(all, points).map((m) => {
+      const buys = m.trades.some((x) => x.side === 'buy');
+      const sells = m.trades.some((x) => x.side === 'sell');
+      return {
+        x: m.x,
+        value: m.value,
+        color: buys && sells ? 'var(--color-orange)' : sells ? 'var(--color-red)' : 'var(--color-green)',
+        rows: m.trades.map((x) => ({
+          label: tradeLabel(x),
+          value: fczk(x.amountCzk),
+          color: x.side === 'buy' ? 'var(--color-green)' : 'var(--color-red)',
+        })),
+      };
+    });
+  }, [pos, points]);
+
+  return (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        <Tile label="Hodnota" value={fczk(t.value)} sub={`náklady ${fczk(t.cost)}`} />
+        <Tile
+          label="Zisk celkem"
+          value={signed(fczk(t.gain), t.gain)}
+          tone={tone(t.gain)}
+          sub={pct(t.gainPct)}
+        />
+        <Tile
+          label="Dnes"
+          value={signed(fczk(t.dayGain), t.dayGain)}
+          tone={tone(t.dayGain)}
+          sub={pct(t.dayPct)}
+        />
+        <Tile
+          label="Podle měny"
+          value={
+            <span className="text-[17px]">
+              {t.byCurrency.map((c) => fmoney(c.value, c.currency, 0)).join(' · ') || '—'}
+            </span>
+          }
+        />
+      </div>
+
+      <ChartBox
+        title="Hodnota · tis. Kč"
+        legend={SERIES}
+        actions={
+          <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
+            <TabsList aria-label="Období grafu">
+              {RANGES.map((x) => (
+                <TabsTrigger key={x.id} value={x.id} className="px-2.5">
+                  {x.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        }
+      >
+        <DateLines
+          rows={rows}
+          series={SERIES}
+          events={events}
+          label="Hodnota portfolia proti trhu"
+          height={320}
+        />
+      </ChartBox>
+
+      <SmallKpis
+        cells={[
+          { label: 'Výnos p.a.', value: pct(ret.pa), tone: tone(ret.pa) },
+          { label: 'MSCI World p.a.', value: pct(ret.msciPa) },
+          { label: 'S&P 500 p.a.', value: pct(ret.sp500Pa) },
+          { label: 'Od začátku', value: pct(t.gainPct), tone: tone(t.gainPct) },
+        ]}
+      />
+      <SmallKpis
+        cells={[
+          { label: 'Proti MSCI World', value: signed(fczk(ret.vsMsci), ret.vsMsci), tone: tone(ret.vsMsci) },
+          { label: 'Proti S&P 500', value: signed(fczk(ret.vsSp500), ret.vsSp500), tone: tone(ret.vsSp500) },
+          { label: `Realizovaný zisk ${year}`, value: signed(fczk(realized), realized), tone: tone(realized) },
+        ]}
+      />
+      {pos.warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{pos.warnings.join(' · ')}</p>}
+    </div>
+  );
+}

@@ -53,7 +53,11 @@ export const ratioTone = (r: number, higherIsBetter: boolean): Tone => {
   return higherIsBetter ? 'bad' : 'good';
 };
 
-export function Pct({ value, higherIsBetter, className = '' }: { value: number; higherIsBetter?: boolean; className?: string }) {
+export function Pct({
+  value,
+  higherIsBetter,
+  className = '',
+}: { value: number; higherIsBetter?: boolean; className?: string }) {
   const tone = higherIsBetter === undefined ? 'neutral' : ratioTone(value, higherIsBetter);
   return <span className={`${toneText[tone]} ${className}`}>{fpct(value)}</span>;
 }
@@ -73,7 +77,9 @@ function KpiTile({ c }: { c: Kpi }) {
     <>
       <div className="flex items-start gap-1 text-[11px] leading-tight text-muted-foreground">
         <span className="flex-1">{c.label}</span>
-        {c.expensesRow && <ArrowUpRight aria-hidden className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" />}
+        {c.expensesRow && (
+          <ArrowUpRight aria-hidden className="size-3.5 shrink-0 opacity-60 group-hover:opacity-100" />
+        )}
       </div>
       <div className="min-w-0">
         <div
@@ -93,7 +99,10 @@ function KpiTile({ c }: { c: Kpi }) {
       to="/vydaje"
       search={(prev) => ({ ...prev, tab: 'plan', row: c.expensesRow === true ? undefined : c.expensesRow })}
       title="Otevřít ve Výdajích"
-      className={cn(cls, 'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none')}
+      className={cn(
+        cls,
+        'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none',
+      )}
     >
       {body}
     </Link>
@@ -104,21 +113,54 @@ function KpiTile({ c }: { c: Kpi }) {
 export function KpiStrip({ cells }: { cells: (Kpi | null)[] }) {
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
-      {cells.map((c) =>
-        c ? (
-          <KpiTile key={c.label} c={c} />
-        ) : null,
-      )}
+      {cells.map((c) => (c ? <KpiTile key={c.label} c={c} /> : null))}
+    </div>
+  );
+}
+
+/**
+ * The small KPI row, drawn like Majetek's milestone row: label and note on the left, the value on
+ * the right; the cards share the full width whatever their count.
+ */
+export function SmallKpis({ cells }: { cells: (Kpi | null)[] }) {
+  const shown = cells.filter((c): c is Kpi => c !== null);
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+      {shown.map((c) => (
+        <div key={c.label} className="flex items-baseline gap-2 rounded-[14px] bg-card px-3 py-2">
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[11px] text-muted-foreground">{c.label}</span>
+            <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</span>
+          </span>
+          <span
+            className={`shrink-0 text-[15px] font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+          >
+            {c.value}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
 
 /** A large key-number card (same look as the overview's key cards). */
-export function Tile({ label, value, sub, tone = 'neutral' }: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+export function Tile({
+  label,
+  value,
+  sub,
+  tone = 'neutral',
+}: { label: string; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
       <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className={cn('truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums', toneText[tone])}>{value}</div>
+      <div
+        className={cn(
+          'truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
+          toneText[tone],
+        )}
+      >
+        {value}
+      </div>
       {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
     </div>
   );
@@ -140,7 +182,9 @@ export function Stat({
   return (
     <div className="min-w-0">
       <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className={`${big ? 'text-xl' : 'text-[17px]'} font-semibold tabular-nums ${toneText[tone]}`}>{value}</div>
+      <div className={`${big ? 'text-xl' : 'text-[17px]'} font-semibold tabular-nums ${toneText[tone]}`}>
+        {value}
+      </div>
       {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}
     </div>
   );
@@ -175,7 +219,9 @@ export function EditableNumber({
       buttonLabel={`${label}: ${shown}, upravit`}
       value={draftOf(value)}
       display={
-        <span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4 tabular-nums">{shown}</span>
+        <span className="underline decoration-muted-foreground/40 decoration-dotted underline-offset-4 tabular-nums">
+          {shown}
+        </span>
       }
       onCommit={(raw) => {
         const n = parseNumber(raw);

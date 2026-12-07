@@ -8,7 +8,7 @@ import { scalePoint } from '@tanstack/charts/scales/point';
 import { tooltip } from '@tanstack/charts/tooltip';
 import { type ReactNode, useMemo } from 'react';
 import { MONTHS, MONTHS_SHORT } from '../lib/calc';
-import { fk, fk0, fpct } from '../lib/format';
+import { fdate, fk, fk0, fpct } from '../lib/format';
 
 export interface SeriesRow {
   x: string;
@@ -99,7 +99,9 @@ const tipAllSeries = (
   series: readonly string[],
   value: (r: SeriesRow) => string,
   /** extra rows under the series, from the hovered column's rows */
-  extra?: (here: readonly SeriesRow[]) => { label: string; value: string }[],
+  extra?: (here: readonly SeriesRow[]) => { label: string; value: string; color?: string }[],
+  /** the tooltip title from the hovered x (default: month names spelled out) */
+  title: (x: string) => string = fullMonth,
 ) => ({
   use: tooltip,
   // beside the column, so it never covers the highlighted dots
@@ -110,7 +112,7 @@ const tipAllSeries = (
     if (!hovered) return { rows: [] };
     const here = all.filter((r) => r.x === hovered.x && Number.isFinite(r.value));
     return {
-      title: fullMonth(hovered.x),
+      title: title(hovered.x),
       rows: [
         ...series.flatMap((name, i) => {
           const r = here.find((h) => h.series === name);
@@ -508,6 +510,92 @@ export function Lines({
       ),
     });
   }, [rows, series, format, ratio, labels, tipFormat, refLines, markers, diff]);
+  return <Chart definition={definition} height={height} ariaLabel={label} />;
+}
+
+export interface DateEvent {
+  /** YYYY-MM-DD of the chart point it sits on */
+  x: string;
+  /** y position, same unit as the rows (tis. Kč) */
+  value: number;
+  color: string;
+  /** tooltip rows shown when its point is hovered */
+  rows: { label: string; value: string; color?: string }[];
+}
+
+/**
+ * Lines over many dates (YYYY-MM-DD x). Unlike `Lines`, the axis names only year starts (or month
+ * starts for short ranges), points get a dot only when hovered, and `events` (e.g. trades) sit on the
+ * line as coloured dots whose details join the hovered day's tooltip.
+ */
+export function DateLines({
+  rows,
+  series,
+  label,
+  height = 300,
+  events = [],
+  format = fk0,
+  tipFormat = kczk,
+}: {
+  rows: readonly SeriesRow[];
+  series: string[];
+  label: string;
+  height?: number;
+  events?: readonly DateEvent[];
+  format?: Fmt;
+  tipFormat?: Fmt;
+}) {
+  const definition = useMemo(() => {
+    const xs = [...new Set(rows.map((r) => r.x))];
+    const years = new Set(xs.map((x) => x.slice(0, 4))).size;
+    // the first point of each year (long ranges) or month (up to two years)
+    const byYear = years > 2;
+    const starts = xs.filter((x, i) => i > 0 && x.slice(0, byYear ? 4 : 7) !== xs[i - 1]!.slice(0, byYear ? 4 : 7));
+    // the first point is labelled only when no year/month starts in the range (it would crowd the next label)
+    const ticks = starts.length ? starts : xs.slice(0, 1);
+    const tickLabel = (x: unknown) => {
+      const d = String(x);
+      return byYear ? d.slice(0, 4) : `${MONTHS_SHORT[Number(d.slice(5, 7)) - 1]?.toLowerCase()} ${d.slice(2, 4)}`;
+    };
+    const values = rows.map((r) => r.value).filter(Number.isFinite);
+    const evAt = new Map<string, DateEvent[]>();
+    for (const e of events) evAt.set(e.x, [...(evAt.get(e.x) ?? []), e]);
+    const colours = [...new Set(events.map((e) => e.color))];
+    return defineChart({
+      marks: [
+        lineY(
+          rows.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null })),
+          { x: 'x', y: 'value', z: 'series', color: 'series', key: (d) => `${d.x}|${d.series}` },
+        ),
+        ...colours.map((c) =>
+          dot(
+            events.filter((e) => e.color === c),
+            { x: 'x', y: 'value', key: (d) => `ev|${d.x}|${c}`, r: 4.5, fill: c, stroke: '#1c1c1e', strokeWidth: 2 },
+          ),
+        ),
+        columnRule(),
+        columnDots(rows),
+      ],
+      color: { domain: series },
+      scales: {
+        x: { scale: () => scalePoint().padding(0.02), axis: { ticks: { values: ticks, format: tickLabel } } },
+        y: {
+          scale: scaleLinear().domain([Math.min(0, ...values), Math.max(1, ...values)]),
+          nice: true,
+          grid: true,
+          axis: { ticks: { format } },
+        },
+      },
+      ...COLUMN_FOCUS,
+      tooltip: tipAllSeries(
+        rows,
+        series,
+        (r) => tipFormat(r.value),
+        (here) => (here[0] ? (evAt.get(here[0].x) ?? []).flatMap((e) => e.rows) : []),
+        (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fdate(x) : x),
+      ),
+    });
+  }, [rows, series, events, format, tipFormat]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 

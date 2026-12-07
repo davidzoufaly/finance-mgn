@@ -5,8 +5,12 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { InlineField } from '@/components/tx/InlineField';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Overview, type Range } from '../components/portfolio/Overview';
 import { Empty } from '../components/widgets';
 import { useImportPortfolio, usePortfolio, useRefreshPrices, useSavePortfolioSettings } from '../lib/api';
+import { mortgageAsOf } from '../lib/mortgage';
+import { isoLocal } from '../lib/portfolio';
+import { useToday, useYear } from '../lib/year';
 
 export interface PortfolioSearch {
   view?: 'prehled' | 'obchody';
@@ -16,7 +20,8 @@ export interface PortfolioSearch {
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
     view: s.view === 'obchody' || s.view === 'prehled' ? s.view : undefined,
-    range: s.range === '1r' || s.range === '3r' || s.range === '5r' || s.range === 'vse' ? s.range : undefined,
+    range:
+      s.range === '1r' || s.range === '3r' || s.range === '5r' || s.range === 'vse' ? s.range : undefined,
   }),
   component: PortfolioPage,
 });
@@ -78,6 +83,11 @@ function PortfolioPage() {
   const navigate = useNavigate({ from: '/portfolio' });
   const refresh = useRefreshPrices();
   const tab = search.view ?? 'prehled';
+  // like Majetek: a past year shows its 31. 12., the current year today
+  const year = useYear();
+  const now = useToday();
+  const today = isoLocal(now);
+  const asOf = isoLocal(mortgageAsOf(year, now));
   return (
     <div>
       <PageHeader
@@ -100,7 +110,12 @@ function PortfolioPage() {
         </Empty>
       ) : (
         <div className="space-y-2.5">
-          <Tabs value={tab} onValueChange={(v) => navigate({ search: (s) => ({ ...s, view: v === 'obchody' ? 'obchody' : undefined }) })}>
+          <Tabs
+            value={tab}
+            onValueChange={(v) =>
+              navigate({ search: (s) => ({ ...s, view: v === 'obchody' ? 'obchody' : undefined }) })
+            }
+          >
             <TabsList aria-label="Pohled">
               <TabsTrigger value="prehled" className="px-3">
                 Přehled
@@ -110,7 +125,20 @@ function PortfolioPage() {
               </TabsTrigger>
             </TabsList>
           </Tabs>
-          {tab === 'prehled' ? <p className="text-sm text-muted-foreground">Přehled…</p> : <p className="text-sm text-muted-foreground">Obchody…</p>}
+          {tab === 'prehled' ? (
+            <Overview
+              data={data}
+              asOf={asOf}
+              today={today}
+              year={year}
+              range={search.range ?? 'vse'}
+              onRange={(r: Range) =>
+                navigate({ search: (s) => ({ ...s, range: r === 'vse' ? undefined : r }) })
+              }
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">Obchody…</p>
+          )}
           <SkipList symbols={data.skipSymbols} />
         </div>
       )}
