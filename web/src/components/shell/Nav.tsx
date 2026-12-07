@@ -11,6 +11,7 @@ const NAV = [
   { to: '/transakce', label: 'Transakce' },
   { to: '/rozpocet', label: 'Rozpočet' },
   { to: '/majetek', label: 'Majetek' },
+  { to: '/portfolio', label: 'Portfolio' },
   { to: '/hypoteka', label: 'Hypotéka' },
 ] as const;
 

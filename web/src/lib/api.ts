@@ -3,7 +3,9 @@ import { toast } from 'sonner';
 import type {
   Category,
   FinanceState,
+  ImportSummary,
   Mortgage,
+  PortfolioData,
   Plan,
   Settings,
   SnapshotInput,
@@ -135,6 +137,67 @@ export const useDeleteMortgage = () => {
       toast.error(e.message);
     },
     onSettled: () => settleMortgage(qc),
+  });
+};
+
+// ---------- portfolio ----------
+export const portfolioQuery = queryOptions({
+  queryKey: ['portfolio'],
+  queryFn: () => call<PortfolioData>('GET', '/portfolio'),
+  // the server refreshes stale prices in the background: look again until it is done
+  refetchInterval: (q) => (q.state.data?.stale ? 20_000 : false),
+});
+export const usePortfolio = () => useSuspenseQuery(portfolioQuery).data;
+
+/** Uploads a Yahoo portfolio CSV (the shared `call` only sends JSON). */
+export const useImportPortfolio = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const res = await fetch('/api/portfolio/import', {
+        method: 'POST',
+        headers: { 'content-type': 'text/csv' },
+        body: await file.text(),
+      });
+      const data = (await res.json().catch(() => ({}))) as ImportSummary & { error?: string };
+      if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
+      return data;
+    },
+    onSuccess: (r) => {
+      toast(
+        [
+          `Importováno ${r.imported} obchodů`,
+          r.skipped.length ? `přeskočeno ${r.skipped.join(', ')}` : '',
+          r.unknown.length ? `neznámé: ${r.unknown.join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+      void qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+};
+
+export const useSavePortfolioSettings = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (s: { skipSymbols: string[] }) => call('PUT', '/portfolio/settings', s),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['portfolio'] }),
+    onError: (e) => toast.error(e.message),
+  });
+};
+
+export const useRefreshPrices = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => call<{ unknown: string[]; failed: string[] }>('POST', '/portfolio/refresh'),
+    onSuccess: (r) => {
+      if (r.failed.length) toast.error(`Ceny se nepodařilo načíst: ${r.failed.join(', ')}`);
+      else toast('Ceny obnoveny');
+      void qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (e) => toast.error(e.message),
   });
 };
 
