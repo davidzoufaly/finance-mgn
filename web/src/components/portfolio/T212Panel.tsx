@@ -12,33 +12,12 @@ const when = new Intl.DateTimeFormat('cs-CZ', {
   minute: '2-digit',
 });
 
-/** How to connect Trading 212, or its sync state and the T212 ticker → Yahoo symbol table. */
+/** Trading 212 sync state and the T212 ticker → Yahoo symbol table; nothing when it isn't set up. */
 export function T212Panel({ status }: { status: T212Status | undefined }) {
   const sync = useSyncT212();
   const saveMap = useSaveT212Mapping();
-  if (!status?.configured)
-    return (
-      <Panel title="Trading 212">
-        <div className="space-y-1.5 pb-2 text-sm text-muted-foreground">
-          <p>Napojení zatím není nastavené. Jak na to:</p>
-          <ol className="list-decimal space-y-1 pl-5">
-            <li>
-              V aplikaci Trading 212: Nastavení → API → vytvořit klíč{' '}
-              <b className="text-foreground">jen pro čtení</b> s oprávněními <code>account</code>,{' '}
-              <code>portfolio</code>, <code>history:orders</code>. Žádné obchodování.
-            </li>
-            <li>
-              Do souboru <code>web/.env</code> napsat <code>T212_API_KEY=…</code> a{' '}
-              <code>T212_API_SECRET=…</code> (soubor se do gitu nedostane).
-            </li>
-            <li>
-              Server se po uložení souboru sám restartuje a obchody se stáhnou (pokud ne, restartuj{' '}
-              <code>npm run dev</code>).
-            </li>
-          </ol>
-        </div>
-      </Panel>
-    );
+  // not set up (no key in the root .env): nothing to show
+  if (!status?.configured) return null;
   return (
     <Panel
       title="Trading 212"

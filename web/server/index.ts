@@ -20,8 +20,8 @@ import * as repo from './db.ts';
 import * as portfolio from './portfolio.ts';
 import * as t212 from './t212.ts';
 
-// web/.env holds the Trading 212 key (never committed); read it when it exists
-const envFile = resolve(dirname(fileURLToPath(import.meta.url)), '../.env');
+// the repo's root .env (shared with the ETL, never committed) holds the Trading 212 key; read it when it exists
+const envFile = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const app = new Hono().basePath('/api');

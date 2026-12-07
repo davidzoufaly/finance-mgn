@@ -1,6 +1,4 @@
 node_modules
-# Trading 212 API key: never commit
-.env
 dist
 # real personal finance data: never commit
 data/*.db

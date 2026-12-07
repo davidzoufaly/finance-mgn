@@ -32,7 +32,7 @@ and S&P 500 `SXR8.DE`, "same money, same days"). Prices, FX rates and stock spli
 | Source | How it gets in | What it brings |
 |---|---|---|
 | **Fio e-Broker** | the `/fio-ebroker-export` Claude skill → `npm run import:fio` (or the **Importovat obchody** button) | trades, currency conversions, dividends, withholding tax, fees, spin-offs |
-| **Trading 212** | live, read-only API key in `web/.env` | orders, positions, free cash |
+| **Trading 212** | live, read-only API key in the root `.env` | orders, positions, free cash |
 
 The Yahoo Finance portfolio CSV import was removed: the Fio export has everything it had, with real fees and
 exchange rates. A Yahoo file is turned away with a pointer to the Fio export.
@@ -77,11 +77,11 @@ quoted fields may hold `;`):
 
 1. In the Trading 212 app: Settings → API → create a **read-only** key with the scopes `account`, `portfolio`,
    `history:orders` (no order scopes).
-2. Put it in `web/.env` (gitignored; the server reads it, the browser never sees it):
+2. Put it in the repo's root `.env` (gitignored, shared with the ETL; the server reads it, the browser never sees it):
    ```sh
    T212_API_KEY=...
    T212_API_SECRET=...
    ```
-3. `npm run dev` restarts the API when `.env` changes. The page syncs on open (at most every 15 min) and with
-   **Synchronizovat**; a long order history is fetched over a few syncs within T212's rate limit. Each T212
+3. `npm run dev` restarts the API when the root `.env` changes (restart `npm run dev` once after pulling this change). The page syncs on open (at most every 15 min) and with
+   **Synchronizovat**. Without a key the Trading 212 panel simply doesn't show; a long order history is fetched over a few syncs within T212's rate limit. Each T212
    ticker gets a Yahoo symbol automatically (from the ticker and the ISIN); fix one in the Trading 212 panel.
