@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
 import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
 import type { Position, TradeRow } from '@/lib/portfolio';
@@ -33,6 +33,33 @@ function Money({
 function Pct({ value }: { value?: number }) {
   if (value === undefined || !Number.isFinite(value)) return null;
   return <span className={`block text-[11px] ${toneOf(value)}`}>{signed(fpct(value), value)}</span>;
+}
+
+function BrokerBadge({ broker }: { broker: Position['broker'] }) {
+  return (
+    <span className="rounded-full bg-raised px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+      {broker === 'fio' ? 'Fio' : 'T212'}
+    </span>
+  );
+}
+
+/** The stock's page on Yahoo Finance, in a new tab (the symbols are Yahoo's own). */
+function YahooLink({ symbol }: { symbol: string }) {
+  return (
+    <Hint content={`${symbol} na Yahoo Finance`} side="top">
+      <a
+        href={`https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}`}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${symbol} na Yahoo Finance`}
+        // the row toggles its trades on a click: a click on the link only opens Yahoo
+        onClick={(e) => e.stopPropagation()}
+        className="rounded p-0.5 text-muted-foreground outline-none hover:text-blue focus-visible:ring-2 focus-visible:ring-blue"
+      >
+        <ExternalLink className="size-3" />
+      </a>
+    </Hint>
+  );
 }
 
 /** The trades of one position, under its row. */
@@ -125,8 +152,7 @@ const sortPositions = (ps: Position[], key: SortKey, desc: boolean) =>
   });
 
 /** Open positions as an accordion; closed ones in a collapsed section below. */
-/** One broker's positions: the open ones sortable, the closed ones folded away. */
-export function Positions({ title, open, closed }: { title: string; open: Position[]; closed: Position[] }) {
+export function Positions({ open, closed }: { open: Position[]; closed: Position[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [showClosed, setShowClosed] = useState(false);
   // by value, biggest first, until a header is clicked; a second click flips the order
@@ -144,7 +170,7 @@ export function Positions({ title, open, closed }: { title: string; open: Positi
     });
   return (
     <div className="space-y-2.5">
-      <Panel title={title} aside={`${open.length} pozic`}>
+      <Panel title="Pozice" aside={`${open.length} pozic`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -186,9 +212,13 @@ export function Positions({ title, open, closed }: { title: string; open: Positi
                       onClick={() => toggle(p.key)}
                     >
                       <td className="py-1.5 pr-3">
-                        <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
-                          <span className="font-medium">{p.symbol}</span>
-                        </Toggle>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
+                            <span className="font-medium">{p.symbol}</span>
+                          </Toggle>
+                          <YahooLink symbol={p.symbol} />
+                          <BrokerBadge broker={p.broker} />
+                        </span>
                       </td>
                       <td className="num py-1.5">{fnum.format(p.quantity)}</td>
                       <td className="num py-1.5">{fmoney(p.avgPrice, p.currency)}</td>
@@ -233,8 +263,8 @@ export function Positions({ title, open, closed }: { title: string; open: Positi
       {closed.length > 0 && (
         <Panel
           title={
-            <Toggle open={showClosed} label={`${title}: uzavřené`} onClick={() => setShowClosed((v) => !v)}>
-              {title}: uzavřené ({closed.length})
+            <Toggle open={showClosed} label="Uzavřené pozice" onClick={() => setShowClosed((v) => !v)}>
+              Uzavřené pozice ({closed.length})
             </Toggle>
           }
           aside={
@@ -256,9 +286,13 @@ export function Positions({ title, open, closed }: { title: string; open: Positi
                         onClick={() => toggle(p.key)}
                       >
                         <td className="py-1.5 pr-3">
-                          <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
-                            <span className="font-medium">{p.symbol}</span>
-                          </Toggle>
+                          <span className="inline-flex items-center gap-1.5">
+                            <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
+                              <span className="font-medium">{p.symbol}</span>
+                            </Toggle>
+                            <YahooLink symbol={p.symbol} />
+                            <BrokerBadge broker={p.broker} />
+                          </span>
                         </td>
                         <td className="py-1.5 text-xs text-muted-foreground">
                           {lastSell ? `prodáno ${fdate(lastSell.date)}` : ''}
