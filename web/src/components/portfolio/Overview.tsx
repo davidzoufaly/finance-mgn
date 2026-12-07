@@ -297,11 +297,21 @@ export function Overview({
         )}
       </Hero>
 
-      <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2.5">
         <Tile
           label={t.unrealized < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'}
           value={signed(fczk(t.unrealized), t.unrealized)}
-          sub={pct(t.cost ? t.unrealized / t.cost : Number.NaN)}
+          sub={
+            <>
+              <span className="block truncate">{pct(t.cost ? t.unrealized / t.cost : Number.NaN)}</span>
+              {/* own money in: purchases − sales − dividends that came back; the held positions' purchase price apart */}
+              <span className="mt-2 block truncate">Vloženo {fczk(money.net)}</span>
+              <span className="block truncate">Nákupy {fczk(money.buys)}</span>
+              <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
+              <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
+              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
+            </>
+          }
         />
         <Tile
           label="Podle měny"
@@ -336,19 +346,6 @@ export function Overview({
             ) : (
               '—'
             )
-          }
-        />
-        {/* own money in: purchases − sales − dividends that came back; the held positions' purchase price apart */}
-        <Tile
-          label="Vloženo"
-          value={fczk(money.net)}
-          sub={
-            <>
-              <span className="block truncate">Nákupy {fczk(money.buys)}</span>
-              <span className="block truncate">Prodeje {signed(fczk(-money.sells), -money.sells)}</span>
-              <span className="block truncate">Dividendy po dani {signed(fczk(-money.income), -money.income)}</span>
-              <span className="block truncate">Nákupní cena pozic {fczk(t.cost)}</span>
-            </>
           }
         />
       </div>
