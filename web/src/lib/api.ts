@@ -153,7 +153,7 @@ export const portfolioQuery = queryOptions({
 });
 export const usePortfolio = () => useSuspenseQuery(portfolioQuery).data;
 
-/** Uploads a Yahoo portfolio CSV (the shared `call` only sends JSON). */
+/** Uploads a Fio e-Broker export (the shared `call` only sends JSON). */
 export const useImportPortfolio = () => {
   const qc = useQueryClient();
   return useMutation({

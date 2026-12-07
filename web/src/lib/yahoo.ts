@@ -27,13 +27,14 @@ const dayIn = (unix: number, timeZone: string) => new Intl.DateTimeFormat('sv-SE
 
 const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
 /**
- * A real share split is a small whole-number ratio (2:1, 3:2, 1:10). Yahoo also lists spin-off price
+ * A real share split is a small whole-number ratio (2:1, 3:2, 1:10, 1:100). Yahoo also lists spin-off price
  * adjustments as "splits" (IBM/Kyndryl 1046:1000, PFE/Viatris 1054:1000); those change no share count.
  */
 const cleanRatio = (num: number, den: number) => {
   if (!(num > 0 && den > 0) || !Number.isInteger(num) || !Number.isInteger(den)) return false;
   const g = gcd(num, den);
-  return num / g <= 50 && den / g <= 50;
+  // reverse splits go up to 1:200; pseudo-splits reduce to large terms (1046:1000 → 523:500)
+  return num / g <= 200 && den / g <= 200;
 };
 
 /**
@@ -89,4 +90,27 @@ export function needsFetch(
     if (now - Date.parse(s.attemptAt) < wait) return false;
   }
   return !s.fetchedAt || now - Date.parse(s.fetchedAt) > 15 * MIN;
+}
+
+/**
+ * Yahoo re-adjusts a symbol's whole history after a split: fetched closes then differ from stored ones on
+ * the same days. The last stored day is left out — it may have been an intraday price that moved since.
+ */
+export function splitShifted(stored: Map<string, number>, lastStored: string, fresh: [string, number][]): boolean {
+  return fresh.some(([date, close]) => {
+    if (date >= lastStored) return false;
+    const old = stored.get(date);
+    return old !== undefined && Math.abs(close - old) > Math.abs(old) * 0.01;
+  });
+}
+
+/** A request from a page other than the app itself (localhost / 127.0.0.1); such may not change data. */
+export function foreignOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname;
+    return host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]';
+  } catch {
+    return true;
+  }
 }

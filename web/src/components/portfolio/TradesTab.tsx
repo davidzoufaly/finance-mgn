@@ -112,10 +112,15 @@ export function TradesTab({
   // realized gains need every earlier trade, so rows come from the positions on `asOf`
   const yearRows = useMemo(() => {
     const pos = buildPositions(data, asOf, today);
-    return [...pos.open, ...pos.closed]
-      .flatMap((p) => p.trades)
-      .filter((t) => t.date.startsWith(`${year}-`))
-      .toSorted((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+    return (
+      [...pos.open, ...pos.closed]
+        .flatMap((p) => p.trades)
+        .filter((t) => t.date.startsWith(`${year}-`))
+        // newest first; within a day by time (the save order of T212 fills is newest first)
+        .toSorted(
+          (a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? '') || b.id - a.id,
+        )
+    );
   }, [data, asOf, today, year]);
   // dividends, their taxes and fees of the year, newest first
   const yearCash = useMemo(

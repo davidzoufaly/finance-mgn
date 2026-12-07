@@ -124,7 +124,7 @@ function createTables() {
     sort INTEGER NOT NULL DEFAULT 0
   );
 
-  -- portfolio: trades (Fio from the Yahoo CSV, later Trading 212) and a Yahoo price cache
+  -- portfolio: trades (Fio export, Trading 212) and a Yahoo price cache
   CREATE TABLE IF NOT EXISTS trades (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL,

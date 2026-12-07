@@ -215,6 +215,10 @@ export interface PortfolioData {
   history: Record<string, [string, number][]>;
   /** some prices are older than 15 min and are being refreshed in the background */
   stale?: boolean;
+  /** ISO time of the oldest price of a held position (the page says how fresh the prices are) */
+  pricesAsOf?: string;
+  /** held symbols Yahoo can't give a price for right now (down, unknown) */
+  priceProblems?: string[];
   t212?: T212Status;
 }
 
@@ -230,7 +234,7 @@ export interface T212Instrument {
 }
 
 export interface T212Status {
-  /** a key and secret are in web/.env */
+  /** a key and secret are in the repo's root .env */
   configured: boolean;
   /** ISO time of the last finished sync */
   syncedAt?: string;

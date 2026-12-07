@@ -45,11 +45,15 @@ exchange rates. A Yahoo file is turned away with a pointer to the Fio export.
    ```sh
    npm run import:fio                       # the newest ~/Downloads/Fio_obchody_*.csv
    npm run import:fio -- path/to/file.csv   # a given file
+   npm run import:fio -- --force            # even when the file looks shorter than what is stored
    ```
    or click **Importovat obchody** on the Portfolio page and pick the file. Both print / toast what came in.
 3. Repeat whenever you trade. An import **replaces** the Fio data, so nothing doubles. The trades part and the
    dividends part are replaced separately, and only when the file has them: an export of trades only
-   (`TYPES` in the skill) keeps the stored dividends, and the other way round.
+   (`TYPES` in the skill) keeps the stored dividends, and the other way round. A file with fewer trades, or starting later,
+   than what is stored is refused (the skill was probably cut short, e.g. an expired login); re-export it, or
+   use `--force` when it is meant. Dividends typed in with **Přidat ručně** (Obchody tab, e.g. ČEZ paid by its
+   paying agent) are never replaced by an import.
 
 What the app reads from the export (format defined by the skill: `;`-separated, UTF-8 with BOM, decimal comma,
 quoted fields may hold `;`):

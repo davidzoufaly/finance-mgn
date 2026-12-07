@@ -92,14 +92,20 @@ export interface Position {
 const fin = (n: number | undefined): n is number => n !== undefined && Number.isFinite(n);
 
 /** Price and previous close on `asOf`: the live quote for today, else the history's closes. */
+const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Price on `asOf` (the live quote for today, else that day's close) and the close the day before. The day
+ * before is a calendar day, so on a Monday morning before a market opens price and previous close are both
+ * Friday's: no move today. The quote's own previous close is only a fallback.
+ */
 const priceOn = (data: PortfolioData, symbol: string, asOf: string, today: string) => {
   const q = data.quotes[symbol];
-  if (asOf >= today && q && fin(q.price))
-    return { price: q.price, previousClose: fin(q.previousClose) ? q.previousClose : undefined };
   const s = data.history[symbol];
-  if (!s) return { price: undefined, previousClose: undefined };
-  const i = lastIndex(s, asOf);
-  return { price: i < 0 ? undefined : s[i]![1], previousClose: i < 1 ? undefined : s[i - 1]![1] };
+  const prev = closeOn(s, dayBefore(asOf));
+  if (asOf >= today && q && fin(q.price))
+    return { price: q.price, previousClose: prev ?? (fin(q.previousClose) ? q.previousClose : undefined) };
+  return { price: closeOn(s, asOf), previousClose: prev };
 };
 
 /**
@@ -175,6 +181,7 @@ export function buildPositions(
     const { price, previousClose } =
       qty > 0 ? priceOn(data, first.symbol, asOf, today) : { price: undefined, previousClose: undefined };
     const fxNow = fxOn(data, first.currency, asOf);
+    const fxPrev = fxOn(data, first.currency, dayBefore(asOf));
     const priced = fin(price) && Number.isFinite(fxNow);
     const value = priced ? qty * price * fxNow : undefined;
     const p: Position = {
@@ -190,8 +197,12 @@ export function buildPositions(
       costCcy,
       value,
       valueCcy: priced ? qty * price : undefined,
-      dayGain: priced && fin(previousClose) ? qty * (price - previousClose) * fxNow : undefined,
-      dayPct: priced && fin(previousClose) && previousClose ? price / previousClose - 1 : undefined,
+      // today's change of the value: the price move and the exchange-rate move since yesterday
+      dayGain: priced && fin(previousClose) && Number.isFinite(fxPrev) ? qty * (price * fxNow - previousClose * fxPrev) : undefined,
+      dayPct:
+        priced && fin(previousClose) && previousClose && Number.isFinite(fxPrev)
+          ? (price * fxNow) / (previousClose * fxPrev) - 1
+          : undefined,
       gain: value !== undefined && Number.isFinite(cost) ? value - cost : undefined,
       gainPct: value !== undefined && Number.isFinite(cost) && cost ? (value - cost) / cost : undefined,
       gainCcy: priced ? qty * price - costCcy : undefined,
@@ -492,4 +503,16 @@ export function tradeMarks(
     marks.set(p.date, m);
   }
   return [...marks.values()];
+}
+
+/**
+ * A Fio file with fewer trades, or starting later, than what is stored looks cut short (the export skill
+ * fetches year by year; an expired login stops it midway): refuse it rather than replace the history.
+ */
+export function fioImportGuard(stored: { count: number; first?: string }, incoming: { count: number; first?: string }): string | null {
+  if (stored.count === 0) return null;
+  const later = stored.first && incoming.first && incoming.first > stored.first;
+  if (incoming.count >= stored.count && !later) return null;
+  const d = (iso?: string) => (iso ? `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}` : '—');
+  return `Soubor má ${incoming.count} obchodů od ${d(incoming.first)}, uloženo je ${stored.count} od ${d(stored.first)}. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.`;
 }

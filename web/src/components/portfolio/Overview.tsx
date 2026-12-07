@@ -31,6 +31,12 @@ const RANGES: { id: Range; label: string; years: number }[] = [
 const PORTFOLIO = 'Portfolio';
 const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
 
+const when = new Intl.DateTimeFormat('cs-CZ', {
+  day: 'numeric',
+  month: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
 const tone = (n: number): Tone => (n > 0 ? 'good' : n < 0 ? 'bad' : 'neutral');
 const yearsBefore = (iso: string, years: number) => `${Number(iso.slice(0, 4)) - years}${iso.slice(4)}`;
@@ -77,12 +83,22 @@ export function Overview({
         : []),
     ];
   }, [pos, data.t212, asOf, today]);
-  const cash = data.t212?.configured ? data.t212.cash : undefined;
+  // a past year shows its 31. 12.: no "today", and no current T212 cash
+  const closed = asOf < today;
+  const cash = data.t212?.configured && !closed ? data.t212.cash : undefined;
+  // how fresh the prices are; old ones (Yahoo down) or missing ones are said out loud
+  const pricesAge = data.pricesAsOf ? Date.parse(today) - Date.parse(data.pricesAsOf.slice(0, 10)) : 0;
+  const pricesOld = !closed && pricesAge > 86_400_000;
+  const missing = closed ? [] : (data.priceProblems ?? []);
   // donut: the 6 biggest positions and the rest together (the chart palette has 7 colours), in tis. Kč like the other charts
   const donut = useMemo<Bar[]>(() => {
-    const vals = pos.open
-      .filter((p) => (p.value ?? 0) > 0)
-      .map((p) => ({ label: p.symbol, value: (p.value ?? 0) / 1000 }));
+    // one slice per symbol, even when it is held at both brokers
+    const bySymbol = new Map<string, number>();
+    for (const p of pos.open)
+      if ((p.value ?? 0) > 0) bySymbol.set(p.symbol, (bySymbol.get(p.symbol) ?? 0) + (p.value ?? 0) / 1000);
+    const vals = [...bySymbol]
+      .map(([label, value]) => ({ label, value }))
+      .toSorted((a, b) => b.value - a.value);
     const top = vals.slice(0, 6);
     const rest = vals.slice(6).reduce((a, v) => a + v.value, 0);
     return rest > 0 ? [...top, { label: 'Ostatní', value: rest }] : top;
@@ -136,7 +152,7 @@ export function Overview({
           sub={pct(t.gainPct)}
         />
         <Tile
-          label="Dnes"
+          label={closed ? 'Změna 31. 12.' : 'Dnes'}
           value={signed(fczk(t.dayGain), t.dayGain)}
           tone={tone(t.dayGain)}
           sub={pct(t.dayPct)}
@@ -150,6 +166,15 @@ export function Overview({
           }
         />
       </div>
+      {!closed && data.pricesAsOf && (
+        <p
+          className={`-mt-1 px-1 text-[11px] ${pricesOld || missing.length ? 'text-orange' : 'text-muted-foreground'}`}
+        >
+          Ceny k {when.format(new Date(data.pricesAsOf))}
+          {pricesOld && ' · ceny jsou starší než den (Yahoo neodpovídá?), zkus Obnovit ceny'}
+          {missing.length > 0 && ` · bez aktuální ceny: ${missing.join(', ')}`}
+        </p>
+      )}
 
       <ChartBox
         title="Hodnota · tis. Kč"
@@ -222,7 +247,9 @@ export function Overview({
         ]}
       />
       <div className="grid gap-2.5 lg:grid-cols-[2fr_1fr]">
-        <ChartBox title="Pozice · velikost podle hodnoty, barva podle dnešní změny">
+        <ChartBox
+          title={`Pozice · velikost podle hodnoty, barva podle ${closed ? 'změny 31. 12.' : 'dnešní změny'}`}
+        >
           <Heatmap positions={pos.open} />
         </ChartBox>
         <ChartBox title="Rozložení · tis. Kč" legend={donut.map((d) => d.label)}>

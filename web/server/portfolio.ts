@@ -1,8 +1,9 @@
 import type { CashEvent, ImportSummary, PortfolioData, Quote, Trade } from '../shared/types.ts';
-import { fxSymbol, needsFetch, parseChart } from '../src/lib/yahoo.ts';
+import { fxSymbol, needsFetch, parseChart, splitShifted } from '../src/lib/yahoo.ts';
 import { parseFioCash, parseFioCsv } from '../src/lib/fioCsv.ts';
 import { adjustForSplits } from '../src/lib/splits.ts';
 import { applyMapping } from '../src/lib/t212.ts';
+import { fioImportGuard } from '../src/lib/portfolio.ts';
 import { notFioReason } from '../src/lib/portfolioImport.ts';
 import { db, tx } from './db.ts';
 
@@ -75,10 +76,7 @@ const mappedTrades = () =>
     })),
   );
 
-/**
- * A file import is the source of truth for Fio: it replaces every Fio trade (from either the Yahoo or the
- * Fio export), in one transaction.
- */
+/** A Fio export is the source of truth for Fio trades: an import replaces them all, in one transaction. */
 export const replaceCsvTrades = (rows: Omit<Trade, 'id'>[]) =>
   tx(() => {
     db.prepare("DELETE FROM trades WHERE broker = 'fio'").run();
@@ -183,11 +181,16 @@ const store = (symbol: string, d: NonNullable<ReturnType<typeof parseChart>>, re
 
 /** Stored closes differ from Yahoo's by more than 1 % on a shared day: Yahoo re-adjusted (a split). */
 const historyMoved = (symbol: string, closes: [string, number][]) => {
-  const get = db.prepare('SELECT close FROM price_history WHERE symbol = ? AND date = ?');
-  return closes.some(([date, close]) => {
-    const old = (get.get(symbol, date) as Row | undefined)?.close;
-    return typeof old === 'number' && Math.abs(close - old) > Math.abs(old) * 0.01;
-  });
+  const last = lastClose(symbol);
+  if (!last) return false;
+  const stored = new Map(
+    (
+      db
+        .prepare('SELECT date, close FROM price_history WHERE symbol = ? AND date >= ?')
+        .all(symbol, closes[0]?.[0] ?? last) as Row[]
+    ).map((r) => [String(r.date), Number(r.close)] as const),
+  );
+  return splitShifted(stored, last, closes);
 };
 
 /** `range=max` quietly returns monthly bars; an explicit window from 1970 keeps them daily. */
@@ -288,17 +291,31 @@ export function portfolioData(): PortfolioData {
       currency: String(q.currency),
       fetchedAt: String(q.fetched_at),
     };
+  // raw trades (Fio export, T212) in today's shares
+  const trades = adjustForSplits(mappedTrades().trades, allSplits());
+  // history only from just before the first trade: the page never looks earlier (10 MB → a fraction)
+  const first = trades.reduce((m, t) => (t.date < m ? t.date : m), '9999-12-31');
+  const from = new Date(
+    Date.parse(`${first === '9999-12-31' ? '1970-01-01' : first}T00:00:00Z`) - 10 * 86_400_000,
+  )
+    .toISOString()
+    .slice(0, 10);
   const history: Record<string, [string, number][]> = {};
   for (const r of db
-    .prepare('SELECT symbol, date, close FROM price_history ORDER BY symbol, date')
-    .all() as Row[])
+    .prepare('SELECT symbol, date, close FROM price_history WHERE date >= ? ORDER BY symbol, date')
+    .all(from) as Row[])
     (history[String(r.symbol)] ??= []).push([String(r.date), Number(r.close)]);
   const needed = neededSymbols();
   const state = fetchState();
   const now = Date.now();
+  // what is held now, to tell the page how fresh its prices are and which ones Yahoo doesn't give
+  const qty = new Map<string, number>();
+  for (const t of trades)
+    qty.set(t.symbol, (qty.get(t.symbol) ?? 0) + (t.side === 'buy' ? t.quantity : -t.quantity));
+  const held = [...qty].filter(([, q]) => q > 1e-9).map(([sym]) => sym);
+  const fetched = held.map((sym) => quotes[sym]?.fetchedAt).filter((x): x is string => !!x);
   return {
-    // raw trades (Fio export, T212) in today's shares
-    trades: adjustForSplits(mappedTrades().trades, allSplits()),
+    trades,
     // T212 dividends carry the T212 ticker: give them the Yahoo symbol, like the trades
     cash: listCash().map((c) =>
       c.broker === 't212' ? { ...c, symbol: t212Symbol().get(c.symbol) ?? c.symbol } : c,
@@ -307,15 +324,17 @@ export function portfolioData(): PortfolioData {
     history,
     // symbols in a back-off (failed / unknown) don't count, so the page stops polling for them
     stale: needed.some((s) => needsFetch(state.get(s) ?? {}, now)),
+    pricesAsOf: fetched.toSorted()[0],
+    priceProblems: held.filter((sym) => !quotes[sym] || state.get(sym)?.attempt === 'failed'),
   };
 }
 
 // ---------- import ----------
 /** Imports a Fio e-Broker export; anything else (e.g. the old Yahoo portfolio CSV) is turned away. */
-export async function importCsv(text: string): Promise<ImportSummary> {
+export async function importCsv(text: string, { force = false } = {}): Promise<ImportSummary> {
   const reason = notFioReason(text);
   if (reason) throw new Error(reason);
-  return importFio(text);
+  return importFio(text, force);
 }
 
 /**
@@ -323,11 +342,22 @@ export async function importCsv(text: string): Promise<ImportSummary> {
  * Its trades replace every Fio trade and its dividends / taxes / fees every Fio cash row — each part only
  * when the file has some, so a trades-only export keeps the dividends and the other way round.
  */
-async function importFio(text: string): Promise<ImportSummary> {
+async function importFio(text: string, force: boolean): Promise<ImportSummary> {
   const trades = parseFioCsv(text);
   const cash = parseFioCash(text);
   if (trades.length === 0 && cash.length === 0)
     throw new Error('V souboru nejsou žádné obchody ani dividendy.');
+  if (trades.length && !force) {
+    const stored = db
+      .prepare("SELECT COUNT(*) AS n, MIN(date) AS first FROM trades WHERE source = 'fio-csv'")
+      .get() as Row;
+    const first = trades.reduce((m, t) => (t.date < m ? t.date : m), trades[0]!.date);
+    const refuse = fioImportGuard(
+      { count: Number(stored.n), first: stored.first ? String(stored.first) : undefined },
+      { count: trades.length, first },
+    );
+    if (refuse) throw new Error(refuse);
+  }
   const symbols = [...new Set(trades.map((t) => t.symbol))];
   const { unknown, failed } = await refresh(symbols);
   tx(() => {

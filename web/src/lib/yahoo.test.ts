@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fxSymbol, needsFetch, parseChart } from './yahoo';
+import { foreignOrigin, fxSymbol, needsFetch, parseChart, splitShifted } from './yahoo';
 
 /** 2026-12-03 09:00 UTC and the next two days, as Yahoo's daily bar timestamps */
 const D1 = Date.UTC(2026, 11, 3, 8) / 1000;
@@ -152,5 +152,38 @@ describe('parseChart spin-off adjustments', () => {
       },
     };
     expect(parseChart(json)?.splits).toEqual([['2007-09-11', 1.5]]);
+  });
+});
+
+describe('parseChart reverse splits', () => {
+  it('a 1:100 reverse split is a real split', () => {
+    const json = chart({ currency: 'USD', symbol: 'X', regularMarketPrice: 1, exchangeTimezoneName: 'UTC' }, [D1], [1]) as {
+      chart: { result: { events?: unknown }[] };
+    };
+    json.chart.result[0]!.events = { splits: { '1718026200': { date: 1718026200, numerator: 1, denominator: 100 } } };
+    expect(parseChart(json)?.splits).toEqual([['2024-06-10', 0.01]]);
+  });
+});
+
+describe('splitShifted', () => {
+  const stored = new Map([
+    ['2026-12-03', 100],
+    ['2026-12-04', 101],
+  ]);
+  it('the last stored day was intraday: its move is no split', () => {
+    expect(splitShifted(stored, '2026-12-04', [['2026-12-03', 100], ['2026-12-04', 108]])).toBe(false);
+  });
+  it('an earlier day that moved more than 1 % means Yahoo re-adjusted the history', () => {
+    expect(splitShifted(stored, '2026-12-04', [['2026-12-03', 10], ['2026-12-04', 10.1]])).toBe(true);
+  });
+});
+
+describe('foreignOrigin', () => {
+  it('only the app itself may change data', () => {
+    expect(foreignOrigin(undefined)).toBe(false);
+    expect(foreignOrigin('http://localhost:5173')).toBe(false);
+    expect(foreignOrigin('http://127.0.0.1:8787')).toBe(false);
+    expect(foreignOrigin('https://evil.example')).toBe(true);
+    expect(foreignOrigin('null')).toBe(true);
   });
 });

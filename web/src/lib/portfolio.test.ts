@@ -4,6 +4,7 @@ import {
   buildPositions,
   cashFlows,
   cashInCzk,
+  fioImportGuard,
   incomeInYear,
   closeOn,
   fxOn,
@@ -548,5 +549,49 @@ describe('currency effect', () => {
     expect(t.fxEffect).toBe(5_000);
     expect(t.fxByCurrency).toEqual([{ currency: 'USD', value: 5_000 }]);
     expect(t.spread).toBe(0);
+  });
+});
+
+describe('Dnes = the change since yesterday, currency included', () => {
+  // AAA closes: 4. 12. (Fri) 300; quote 310 → Monday before and after the US open
+  it('Monday before the market opens: the stock hasn’t moved today, only the rate', () => {
+    const d = data([trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 })], {
+      quotes: { AAA: { symbol: 'AAA', price: 300, previousClose: 290, currency: 'USD', fetchedAt: '' } },
+      history: {
+        AAA: [['2026-12-04', 300]],
+        'USDCZK=X': [
+          ['2026-12-04', 25],
+          ['2026-12-07', 24],
+        ],
+      },
+    });
+    const p = buildPositions(d, TODAY, TODAY).open[0]!;
+    // Friday's +10 $ isn't today's; today the dollar fell 1 Kč: 10 × 300 × (24 − 25) = −3 000
+    expect(p.dayGain).toBe(-3000);
+    expect(p.dayPct).toBeCloseTo(-3000 / 75_000, 10);
+  });
+  it('during the session: price move and rate move together', () => {
+    const d = data([trade({ symbol: 'AAA', date: '2025-06-02', side: 'buy', quantity: 10, price: 100 })], {
+      quotes: { AAA: { symbol: 'AAA', price: 310, previousClose: 300, currency: 'USD', fetchedAt: '' } },
+      history: {
+        AAA: [['2026-12-04', 300]],
+        'USDCZK=X': [
+          ['2026-12-04', 25],
+          ['2026-12-07', 24],
+        ],
+      },
+    });
+    expect(buildPositions(d, TODAY, TODAY).open[0]!.dayGain).toBe(10 * 310 * 24 - 10 * 300 * 25);
+  });
+});
+
+describe('fioImportGuard', () => {
+  it('a file with fewer trades or starting later than what is stored is refused', () => {
+    expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 106, first: '2015-07-31' })).toBeNull();
+    expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 107, first: '2015-07-31' })).toBeNull();
+    expect(fioImportGuard({ count: 0, first: undefined }, { count: 5, first: '2024-01-01' })).toBeNull();
+    expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 40, first: '2022-01-03' })).toBe(
+      'Soubor má 40 obchodů od 3. 1. 2022, uloženo je 106 od 31. 7. 2015. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.',
+    );
   });
 });

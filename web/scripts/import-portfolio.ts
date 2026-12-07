@@ -4,6 +4,7 @@
  *
  *   npm run import:fio                      # the newest ~/Downloads/Fio_obchody_*.csv
  *   npm run import:fio -- path/to/file.csv  # a given file
+ *   npm run import:fio -- --force           # even when it looks shorter than what is stored
  *
  * Needs `npm run dev` (or `npm start`) running; PORT picks a non-default API port.
  */
@@ -21,16 +22,24 @@ const newestFioExport = (): string | undefined => {
     .toSorted((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 };
 
-const file = process.argv[2] ?? newestFioExport();
+const args = process.argv.slice(2);
+const force = args.includes('--force');
+const file = args.find((a) => a !== '--force') ?? newestFioExport();
 if (!file) {
-  console.error('Žádný soubor Fio_obchody_*.csv ve složce Stažené. Spusť skill /fio-ebroker-export, nebo zadej cestu k souboru.');
+  console.error(
+    'Žádný soubor Fio_obchody_*.csv ve složce Stažené. Spusť skill /fio-ebroker-export, nebo zadej cestu k souboru.',
+  );
   process.exit(1);
 }
-const api = `http://127.0.0.1:${process.env.PORT ?? 8787}/api/portfolio/import`;
+const api = `http://127.0.0.1:${process.env.PORT ?? 8787}/api/portfolio/import${force ? '?force=1' : ''}`;
 console.log(`Importuji ${file} …`);
 let res: Response;
 try {
-  res = await fetch(api, { method: 'POST', headers: { 'content-type': 'text/csv' }, body: readFileSync(file, 'utf8') });
+  res = await fetch(api, {
+    method: 'POST',
+    headers: { 'content-type': 'text/csv' },
+    body: readFileSync(file, 'utf8'),
+  });
 } catch {
   console.error(`API na ${api} neodpovídá. Spusť ve složce web \`npm run dev\`.`);
   process.exit(1);

@@ -20,6 +20,7 @@ import * as repo from './db.ts';
 import * as portfolio from './portfolio.ts';
 import * as t212 from './t212.ts';
 import { parseManualCash } from '../src/lib/manualCash.ts';
+import { foreignOrigin } from '../src/lib/yahoo.ts';
 
 // the repo's root .env (shared with the ETL, never committed) holds the Trading 212 key; read it when it exists
 const envFile = resolve(dirname(fileURLToPath(import.meta.url)), '../../.env');
@@ -28,6 +29,13 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 const app = new Hono().basePath('/api');
 
 app.onError((err, c) => c.json({ error: err.message }, 400));
+
+// only the app itself may change data: a page on another site can't post to this local API
+app.use('*', async (c, next) => {
+  if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && foreignOrigin(c.req.header('origin')))
+    return c.json({ error: 'Požadavek z jiné stránky.' }, 403);
+  await next();
+});
 
 const isDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
@@ -302,7 +310,7 @@ app.get('/portfolio', (c) => {
 app.post('/portfolio/import', async (c) => {
   const text = await c.req.text();
   if (text.length > 1_000_000) throw new Error('Soubor je příliš velký.');
-  return c.json(await portfolio.importCsv(text));
+  return c.json(await portfolio.importCsv(text, { force: c.req.query('force') === '1' }));
 });
 app.post('/portfolio/cash', async (c) =>
   c.json({ id: portfolio.addManualCash(parseManualCash(await c.req.json())) }, 201),

@@ -127,6 +127,20 @@ async function mapNewInstruments() {
   }
 }
 
+/**
+ * A history page; when a saved cursor fails for any reason but the rate limit (expired, invalid), it's
+ * forgotten so the next sync starts from the newest page instead of failing forever.
+ */
+async function getPage(path: string, cursorKey: string, start: string): Promise<unknown> {
+  try {
+    return await get(path);
+  } catch (e) {
+    if (path !== start && e instanceof T212Failure && !e.message.includes('omezuje'))
+      setState(cursorKey, undefined);
+    throw e;
+  }
+}
+
 /** at most 20 history requests a minute: one every 3.1 s keeps a long first read under the limit */
 const PAGE_GAP_MS = 3100;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -154,7 +168,7 @@ async function syncOrders(counter: { added: number }): Promise<void> {
   while (path) {
     if (!first) await sleep(PAGE_GAP_MS);
     first = false;
-    const page = (await get(path)) as {
+    const page = (await getPage(path, 'history_cursor', '/equity/history/orders?limit=50')) as {
       items?: { order?: { instrument?: InstrumentJson } }[];
       nextPagePath?: string | null;
     };
@@ -214,7 +228,10 @@ async function syncDividends(counter: { added: number }): Promise<void> {
   while (path) {
     if (!first) await sleep(PAGE_GAP_MS);
     first = false;
-    const page = (await get(path)) as { items?: unknown[]; nextPagePath?: string | null };
+    const page = (await getPage(path, 'div_cursor', start)) as {
+      items?: unknown[];
+      nextPagePath?: string | null;
+    };
     const rows = dividendsToCash(page.items ?? []);
     let fresh = 0;
     tx(() => {
