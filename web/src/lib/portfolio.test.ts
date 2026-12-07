@@ -221,8 +221,8 @@ describe('portfolioTotals', () => {
       TODAY,
     );
     expect(portfolioTotals(out).byCurrency).toEqual([
-      { currency: 'CZK', value: 360 },
-      { currency: 'USD', value: 15 * 310 },
+      { currency: 'CZK', value: 360, czk: 360 },
+      { currency: 'USD', value: 15 * 310, czk: 15 * 310 * 25 },
     ]);
   });
 });

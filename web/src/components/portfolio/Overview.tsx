@@ -143,6 +143,39 @@ function TradesSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   );
 }
 
+/** the chart palette by name (the --ts-chart-* variables exist only inside charts) */
+const PALETTE = ['var(--color-blue)', 'var(--color-orange)', 'var(--color-green)', 'var(--color-purple)', 'var(--color-teal)', 'var(--color-red)'];
+const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
+
+/** A small ring of shares (e.g. the portfolio by currency, by Kč value), in the chart palette's order. */
+function CurrencyRing({ parts }: { parts: number[] }) {
+  const total = parts.reduce((a, p) => a + Math.max(0, p), 0);
+  if (!total) return null;
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  // each slice's length and where it starts along the ring
+  const lens = parts.map((p) => (Math.max(0, p) / total) * c);
+  const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, l) => a + l, 0));
+  return (
+    <svg viewBox="0 0 64 64" className="size-16 shrink-0 -rotate-90" aria-hidden>
+      {lens.map((len, i) => (
+        <circle
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts follow the list order
+          key={i}
+          cx="32"
+          cy="32"
+          r={r}
+          fill="none"
+          stroke={chartColor(i)}
+          strokeWidth="10"
+          strokeDasharray={`${len} ${c - len}`}
+          strokeDashoffset={-starts[i]!}
+        />
+      ))}
+    </svg>
+  );
+}
+
 /** The Přehled tab: key numbers, value vs. the market with trade marks, returns. */
 export function Overview({
   data,
@@ -302,15 +335,21 @@ export function Overview({
         <Tile
           label="Podle měny"
           value={
-            <span className="block text-[15px] leading-snug">
-              {t.byCurrency.length
-                ? t.byCurrency.map((c) => (
-                    <span key={c.currency} className="block truncate">
+            t.byCurrency.length ? (
+              <span className="flex items-center justify-between gap-3">
+                <span className="block min-w-0 text-[15px] leading-snug">
+                  {t.byCurrency.map((c, i) => (
+                    <span key={c.currency} className="flex items-center gap-1.5 truncate">
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: chartColor(i) }} />
                       {fmoney(c.value, c.currency, 0)}
                     </span>
-                  ))
-                : '—'}
-            </span>
+                  ))}
+                </span>
+                <CurrencyRing parts={t.byCurrency.map((c) => c.czk)} />
+              </span>
+            ) : (
+              '—'
+            )
           }
         />
         {/* own money in: purchases − sales − dividends that came back; the held positions' purchase price apart */}
