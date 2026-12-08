@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Quote, WatchItem } from '../../shared/types';
+import type { PortfolioData, Quote, WatchItem } from '../../shared/types';
 import type { Position } from './portfolio';
-import { defaultAction, parseYahooSymbol, watchRows } from './watchlist';
+import { defaultAction, parseYahooSymbol, watchlistView, watchRows } from './watchlist';
 
 describe('parseYahooSymbol', () => {
   it.each([
@@ -121,5 +121,35 @@ describe('watchRows', () => {
     expect(r.active.map((x) => x.item.symbol)).toEqual(['A', 'E']);
     expect(r.passive.map((x) => x.item.symbol)).toEqual(['B']);
     expect(r.done.map((x) => x.item.symbol)).toEqual(['D', 'C']);
+  });
+});
+
+describe('watchlistView', () => {
+  it("counts what is held today, whatever year the page shows", () => {
+    // bought this year: a past year's view of the portfolio would say "Nedržím"
+    const data: PortfolioData = {
+      trades: [
+        {
+          id: 1,
+          source: 'fio-csv',
+          broker: 'fio',
+          symbol: 'NVDA',
+          date: '2026-03-02',
+          side: 'buy',
+          quantity: 10,
+          price: 100,
+          currency: 'USD',
+          fee: 0,
+          feeCurrency: '',
+          feeEstimated: false,
+        },
+      ],
+      quotes: { NVDA: quote('NVDA', 130, 125), 'USDCZK=X': quote('USDCZK=X', 23, 23) },
+      history: { 'USDCZK=X': [['2026-03-02', 23]], NVDA: [['2026-03-02', 100]] },
+      watchlist: [item(1, 'NVDA', { action: 'reduce' })],
+    };
+    const { active } = watchlistView(data, '2026-12-08');
+    expect(active[0]?.heldQty).toBe(10);
+    expect(active[0]?.warn).toBe(false);
   });
 });

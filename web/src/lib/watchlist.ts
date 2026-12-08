@@ -1,5 +1,5 @@
-import type { Quote, SymbolProfile, WatchAction, WatchItem } from '../../shared/types';
-import type { Position } from './portfolio';
+import type { PortfolioData, Quote, SymbolProfile, WatchAction, WatchItem } from '../../shared/types';
+import { buildPositions, type Position } from './portfolio';
 
 export const ACTION_LABEL: Record<WatchAction, string> = {
   sell: 'Prodat',
@@ -89,3 +89,7 @@ export function watchRows(
       .map(row),
   };
 }
+
+/** The tab's lists from the portfolio payload. Holdings are today's: the page's year picker doesn't apply. */
+export const watchlistView = (data: PortfolioData, today: string) =>
+  watchRows(data.watchlist ?? [], buildPositions(data, today, today).open, data.quotes, data.profiles ?? {});

@@ -229,7 +229,8 @@ export function makePortfolioStore(db: DatabaseSync) {
    * Every symbol the page needs: traded ones, the benchmarks and the Kč rates of every currency it shows —
    * those of the trades, and of the cash (a currency may hold cash without ever having been traded).
    */
-  const neededSymbols = () => {
+  /** The symbols the portfolio's own numbers use: traded ones, the benchmarks, exchange rates. */
+  const portfolioSymbols = () => {
     const { trades: all, unmapped } = mappedTrades();
     // unmapped T212 tickers mean nothing to Yahoo
     const trades = all.filter((t) => !unmapped.includes(t.symbol));
@@ -240,11 +241,14 @@ export function makePortfolioStore(db: DatabaseSync) {
       'EUR',
     ]);
     const fx = [...currencies].map((c) => (c ? fxSymbol(c) : null)).filter((s): s is string => s !== null);
-    // open watchlist items get prices too (the Watchlist tab shows them)
+    return [...new Set([...trades.map((t) => t.symbol), ...BENCHMARKS, ...fx])];
+  };
+  /** Every symbol to keep a price for: the portfolio's, and the open watchlist items' (the Watchlist tab). */
+  const neededSymbols = () => {
     const watched = (
       db.prepare('SELECT symbol FROM watchlist WHERE done_at IS NULL').all() as Row[]
     ).map((r) => String(r.symbol));
-    return [...new Set([...trades.map((t) => t.symbol), ...BENCHMARKS, ...fx, ...watched])];
+    return [...new Set([...portfolioSymbols(), ...watched])];
   };
 
   const heldSymbols = () => heldOf(adjustForSplits(mappedTrades().trades, allSplits()));
@@ -289,11 +293,14 @@ export function makePortfolioStore(db: DatabaseSync) {
     )
       .toISOString()
       .slice(0, 10);
+    // only what the charts use: a watchlist symbol's history would grow the payload for nothing
+    const charted = new Set(portfolioSymbols());
     const history: Record<string, [string, number][]> = {};
     for (const r of db
       .prepare('SELECT symbol, date, close FROM price_history WHERE date >= ? ORDER BY symbol, date')
       .all(from) as Row[])
-      (history[String(r.symbol)] ??= []).push([String(r.date), Number(r.close)]);
+      if (charted.has(String(r.symbol)))
+        (history[String(r.symbol)] ??= []).push([String(r.date), Number(r.close)]);
     const needed = neededSymbols();
     const state = fetchState();
     const now = Date.now();

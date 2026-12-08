@@ -14,8 +14,7 @@ import {
   useWatchReopen,
 } from '@/lib/api';
 import { fczk, fdate, fmoney, fpct, showsZero, signed } from '@/lib/format';
-import { buildPositions } from '@/lib/portfolio';
-import { ACTION_LABEL, type WatchRow, watchRows } from '@/lib/watchlist';
+import { ACTION_LABEL, type WatchRow, watchlistView } from '@/lib/watchlist';
 import { InlineField } from '../tx/InlineField';
 import { Panel } from '../widgets';
 
@@ -258,9 +257,8 @@ function AddForm() {
 }
 
 /** The Watchlist tab: stocks to act on (Aktivní) or keep in mind (Pasivní), and the finished ones (Hotovo). */
-export function WatchlistTab({ data, asOf, today }: { data: PortfolioData; asOf: string; today: string }) {
-  const { open } = buildPositions(data, asOf, today);
-  const { active, passive, done } = watchRows(data.watchlist ?? [], open, data.quotes, data.profiles ?? {});
+export function WatchlistTab({ data, today }: { data: PortfolioData; today: string }) {
+  const { active, passive, done } = watchlistView(data, today);
   const [doneOpen, setDoneOpen] = useState(false);
   return (
     <div className="space-y-2.5">

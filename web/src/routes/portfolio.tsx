@@ -141,7 +141,7 @@ function PortfolioPage() {
               }
             />
           ) : tab === 'watchlist' ? (
-            <WatchlistTab data={data} asOf={asOf} today={today} />
+            <WatchlistTab data={data} today={today} />
           ) : (
             <TradesTab data={data} asOf={asOf} today={today} year={year} />
           )}
