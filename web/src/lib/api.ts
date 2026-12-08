@@ -11,6 +11,7 @@ import type {
   SnapshotInput,
   Transaction,
   TransactionInput,
+  WatchAction,
 } from '../../shared/types.ts';
 import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic.ts';
 import type { MarketQuote } from './market.ts';
@@ -342,3 +343,26 @@ export const useAddTransaction = () => {
   };
   return { add };
 };
+
+// ---------- watchlist ----------
+const useWatchMut = <V>(fn: (v: V) => Promise<unknown>, done?: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      if (done) toast(done);
+      void qc.invalidateQueries({ queryKey: ['portfolio'] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+};
+/** Adds a stock from a Yahoo link or ticker; the server checks Yahoo knows it. */
+export const useAddWatch = () =>
+  useWatchMut((input: string) => call<{ id: number }>('POST', '/portfolio/watchlist', { input }), 'Přidáno na watchlist');
+export const useUpdateWatch = () =>
+  useWatchMut(({ id, patch }: { id: number; patch: { action?: WatchAction; note?: string; active?: boolean } }) =>
+    call('PUT', `/portfolio/watchlist/${id}`, patch),
+  );
+export const useWatchDone = () => useWatchMut((id: number) => call('POST', `/portfolio/watchlist/${id}/done`));
+export const useWatchReopen = () => useWatchMut((id: number) => call('POST', `/portfolio/watchlist/${id}/reopen`));
+export const useDeleteWatch = () => useWatchMut((id: number) => call('DELETE', `/portfolio/watchlist/${id}`));

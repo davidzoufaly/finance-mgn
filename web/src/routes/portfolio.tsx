@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type Mix, Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
 import { TradesTab } from '../components/portfolio/TradesTab';
+import { WatchlistTab } from '../components/portfolio/WatchlistTab';
 import { Empty } from '../components/widgets';
 import { useImportPortfolio, usePortfolio, useRefreshPrices, useSyncT212 } from '../lib/api';
 import { mortgageAsOf } from '../lib/mortgage';
@@ -15,7 +16,7 @@ import { useToday, useYear } from '../lib/year';
 const RANGE_IDS = ['1m', '3m', '6m', 'ytd', '1r', '3r', '5r', 'vse'] as const;
 
 export interface PortfolioSearch {
-  view?: 'prehled' | 'obchody';
+  view?: 'prehled' | 'obchody' | 'watchlist';
   range?: '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
   /** the heatmap / donut split: by sector or region (by position when left out) */
   mix?: 'odvetvi' | 'region';
@@ -23,7 +24,7 @@ export interface PortfolioSearch {
 
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
-    view: s.view === 'obchody' || s.view === 'prehled' ? s.view : undefined,
+    view: s.view === 'obchody' || s.view === 'prehled' || s.view === 'watchlist' ? s.view : undefined,
     range: RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
       ? (s.range as (typeof RANGE_IDS)[number])
       : undefined,
@@ -74,7 +75,9 @@ function PortfolioPage() {
       <Tabs
         value={tab}
         onValueChange={(v) =>
-          navigate({ search: (s) => ({ ...s, view: v === 'obchody' ? 'obchody' : undefined }) })
+          navigate({
+            search: (s) => ({ ...s, view: v === 'obchody' || v === 'watchlist' ? v : undefined }),
+          })
         }
       >
         <TabsList aria-label="Pohled">
@@ -83,6 +86,9 @@ function PortfolioPage() {
           </TabsTrigger>
           <TabsTrigger value="obchody" className="px-3">
             Obchody
+          </TabsTrigger>
+          <TabsTrigger value="watchlist" className="px-3">
+            Watchlist
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -134,6 +140,8 @@ function PortfolioPage() {
                 navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }), resetScroll: false })
               }
             />
+          ) : tab === 'watchlist' ? (
+            <WatchlistTab data={data} asOf={asOf} today={today} />
           ) : (
             <TradesTab data={data} asOf={asOf} today={today} year={year} />
           )}
