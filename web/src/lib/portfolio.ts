@@ -749,3 +749,30 @@ export function portfolioYtd(data: PortfolioData, year: number, asOf: string, to
     monthly,
   };
 }
+
+export interface PositionIncome {
+  /** dividends received, Kč (each at its day's rate) */
+  dividends: number;
+  /** withholding tax on them, Kč (negative) */
+  tax: number;
+  /** broker fees and other cash tied to the holding (ADR fees, spin-off cash), Kč */
+  other: number;
+  /** all of it together: what the holding paid out after tax */
+  net: number;
+}
+
+/** What each holding (`${symbol}|${broker}`, as `Position.key`) paid out by `asOf`: dividends, tax and other cash. */
+export function incomeByPosition(data: PortfolioData, asOf: string): Map<string, PositionIncome> {
+  const out = new Map<string, PositionIncome>();
+  for (const c of cashInCzk(data, asOf)) {
+    if (!c.symbol) continue;
+    const key = `${c.symbol}|${c.broker}`;
+    const r = out.get(key) ?? { dividends: 0, tax: 0, other: 0, net: 0 };
+    if (c.kind === 'dividend') r.dividends += c.amountCzk;
+    else if (c.kind === 'tax') r.tax += c.amountCzk;
+    else r.other += c.amountCzk;
+    r.net += c.amountCzk;
+    out.set(key, r);
+  }
+  return out;
+}

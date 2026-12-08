@@ -5,6 +5,7 @@ import {
   buildPositions,
   daysText,
   heldText,
+  incomeByPosition,
   movers,
   cashFlows,
   cashInCzk,
@@ -768,5 +769,24 @@ describe('movers', () => {
     const r = movers([p('A', 10), p('B'), p('C', 0), p('D', Number.NaN)]);
     expect(r.best.map((x) => x.symbol)).toEqual(['A']);
     expect(r.worst).toEqual([]);
+  });
+});
+
+describe('incomeByPosition', () => {
+  it('dividends, tax and other cash per holding, in Kč at each day\'s rate', () => {
+    const d = data([], {
+      cash: [
+        { id: 1, source: 'fio-csv', broker: 'fio', symbol: 'AAA', date: '2026-03-01', kind: 'dividend', amount: 10, currency: 'CZK' },
+        { id: 2, source: 'fio-csv', broker: 'fio', symbol: 'AAA', date: '2026-03-01', kind: 'tax', amount: -1.5, currency: 'CZK' },
+        { id: 3, source: 'fio-csv', broker: 'fio', symbol: 'AAA', date: '2026-04-01', kind: 'fee', amount: -0.5, currency: 'CZK' },
+        { id: 4, source: 't212', broker: 't212', symbol: 'AAA', date: '2026-03-01', kind: 'dividend', amount: 4, currency: 'CZK' },
+        { id: 5, source: 'fio-csv', broker: 'fio', symbol: '', date: '2026-03-01', kind: 'fee', amount: -9, currency: 'CZK' },
+        { id: 6, source: 'fio-csv', broker: 'fio', symbol: 'AAA', date: '2027-01-01', kind: 'dividend', amount: 99, currency: 'CZK' },
+      ],
+    });
+    const m = incomeByPosition(d, '2026-12-31');
+    expect(m.get('AAA|fio')).toEqual({ dividends: 10, tax: -1.5, other: -0.5, net: 8 });
+    expect(m.get('AAA|t212')?.net).toBe(4);
+    expect(m.size).toBe(2); // the account fee has no holding; the 2027 dividend is after asOf
   });
 });

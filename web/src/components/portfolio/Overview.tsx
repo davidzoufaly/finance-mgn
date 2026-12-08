@@ -15,6 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import {
   averageHold,
+  incomeByPosition,
   movers,
   type Position,
   buildPositions,
@@ -366,6 +367,8 @@ export function Overview({
   }, [data, year, today, t.fxEffect]);
   const ret = useMemo(() => returns(data, asOf, today), [data, asOf, today]);
   const hold = useMemo(() => averageHold(pos, asOf), [pos, asOf]);
+  // dividends, tax and fees per holding, for the positions' Zisk and Realizováno
+  const incomeByPos = useMemo(() => incomeByPosition(data, asOf), [data, asOf]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
   // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
   const warnings = useMemo(() => {
@@ -864,7 +867,7 @@ export function Overview({
           </ChartBox>
         </div>
       </section>
-      <Positions open={pos.open} closed={pos.closed} today={asOf} />
+      <Positions open={pos.open} closed={pos.closed} today={asOf} income={incomeByPos} />
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
     </div>
   );
