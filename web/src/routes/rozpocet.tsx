@@ -136,13 +136,15 @@ function BudgetPage() {
         <Tile label="Příjmy / měsíc" value={fk(b.totalIncomeM)} sub={`disponibilní ${fk(b.disposableIncomeM)}`} />
         <Tile label="Výdaje / měsíc" value={fk(b.totalExpenseM)} sub={`bez pozemku ${fk(b.expenseNoLandM)}`} />
         <Tile
-          label="Ušetřím / měsíc · s pozemkem"
+          // first without the land's costs (what the save goal counts), then with them
+          label="Ušetřím / měsíc · bez pozemku"
           value={
             <>
-              {fk(b.avgSavedM)} <span className="text-sm font-medium">{fpct(b.avgSavedPct)}</span>
+              {fk(b.totalIncomeM - b.expenseNoLandM)}{' '}
+              <span className="text-sm font-medium">{fpct(b.savePctNoLand)}</span>
             </>
           }
-          sub={`bez pozemku ${fk(b.totalIncomeM - b.expenseNoLandM)} · ${fpct(b.savePctNoLand)}`}
+          sub={`s pozemkem ${fk(b.avgSavedM)} · ${fpct(b.avgSavedPct)}`}
         />
         <Tile label="Volné na investice" value={fk(b.freeMonthly)} sub="disponibilní − výdaje" />
       </div>

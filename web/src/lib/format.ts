@@ -14,7 +14,11 @@ export const fk0 = (n: number | undefined) => (ok(n) ? k0.format(n) : DASH);
 export const fpct = (n: number | undefined) => (ok(n) ? p1.format(n) : DASH);
 export const fczk = (n: number | undefined) => (ok(n) ? czk.format(n) : DASH);
 export const fdate = (iso: string) => dateFmt.format(new Date(`${iso}T00:00:00`));
-export const signed = (s: string, n: number) => (ok(n) && n > 0 ? `+${s}` : s);
+/** A formatted number that is zero as shown ("0 Kč", "-0,0 %", "0,00 US$"): no change, whatever was rounded away. */
+export const showsZero = (s: string) => !/[1-9]/.test(s);
+/** "+" before a positive number; one that shows as zero gets no sign (not "+0 Kč", not "-0 Kč"). */
+export const signed = (s: string, n: number) =>
+  showsZero(s) ? s.replace(/^[-−]/, '') : ok(n) && n > 0 ? `+${s}` : s;
 
 const moneyFmt = new Map<string, Intl.NumberFormat>();
 /** An amount in its own currency, e.g. "293,68 US$", "4 300 €"; plain number when the currency is unknown. */

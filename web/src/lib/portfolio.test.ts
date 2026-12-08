@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioData, Trade } from '../../shared/types.ts';
 import {
+  averageHold,
   buildPositions,
+  daysText,
+  heldText,
+  movers,
   cashFlows,
   cashInCzk,
   periodChange,
   seriesStart,
   fioImportGuard,
+  expectedIncomeInYear,
   incomeInYear,
   lotChange,
   closeOn,
@@ -152,6 +157,9 @@ describe('buildPositions', () => {
     expect(out.open).toEqual([]);
     expect(out.closed.map((p) => p.symbol)).toEqual(['AAA']);
     expect(out.closed[0]!.realizedCzk).toBe(10 * 300 * 25 - 20_000);
+    // the gain on what the sold shares cost
+    expect(out.closed[0]!.soldCost).toBe(20_000);
+    expect(out.closed[0]!.realizedPct).toBeCloseTo((10 * 300 * 25 - 20_000) / 20_000);
   });
 
   it('selling more than held counts the rest as free shares (a spin-off) and warns', () => {
@@ -452,6 +460,26 @@ describe('dividends and other cash', () => {
     expect(incomeInYear(withCash(), 2026)).toBe(100);
   });
 
+  it('expected income of a year: received, plus last year’s later payments scaled to the shares held now', () => {
+    // 10 shares paid 10 − 1.5 USD on 2025-12-15; now 20 shares → 2 × 8.5 USD at today's 25 = 425 Kč still to come
+    const d = {
+      ...data([...buys]),
+      cash: [cash('2025-12-15', 'dividend', 10), cash('2025-12-15', 'tax', -1.5), cash('2026-08-03', 'dividend', 4)],
+    };
+    expect(expectedIncomeInYear(d, 2026, TODAY)).toBe(100 + 425);
+    // a past year: only what came
+    expect(expectedIncomeInYear(withCash(), 2025, '2025-12-31')).toBe(170);
+  });
+
+  it('expected income: a payment that came early this year isn’t counted twice', () => {
+    const d = {
+      ...data([...buys]),
+      cash: [cash('2025-12-15', 'dividend', 10), cash('2026-12-01', 'dividend', 10)],
+    };
+    // 2026-12-01 counts as this year's December payment, so nothing is ahead
+    expect(expectedIncomeInYear(d, 2026, TODAY)).toBe(250);
+  });
+
   it('dividends add to the total gain', () => {
     const d = withCash();
     const t = portfolioTotals(buildPositions(d, TODAY, TODAY), 270);
@@ -589,6 +617,11 @@ describe('Dnes = the change since yesterday, currency included', () => {
 });
 
 describe('fioImportGuard', () => {
+  it('names the rows it counts', () => {
+    expect(fioImportGuard({ count: 700, first: '2015-08-01' }, { count: 3, first: '2026-11-01' }, 'dividend, daní a poplatků')).toBe(
+      'Soubor má 3 dividend, daní a poplatků od 1. 11. 2026, uloženo je 700 od 1. 8. 2015. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.',
+    );
+  });
   it('a file with fewer trades or starting later than what is stored is refused', () => {
     expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 106, first: '2015-07-31' })).toBeNull();
     expect(fioImportGuard({ count: 106, first: '2015-07-31' }, { count: 107, first: '2015-07-31' })).toBeNull();
@@ -677,5 +710,63 @@ describe('lotChange', () => {
     const c = lotChange(row({ amountCzk: 0, feeCzk: 0 }), pos, '2026-12-07')!;
     expect(c.total.abs).toBeCloseTo(800);
     expect(c.total.pct).toBeNaN();
+  });
+});
+
+describe('heldText', () => {
+  it('years and months, whole calendar months only', () => {
+    expect(heldText('2020-03-15', '2022-06-15')).toBe('2 r 3 měs.');
+    expect(heldText('2020-03-15', '2022-06-14')).toBe('2 r 2 měs.');
+    expect(heldText('2020-03-15', '2021-03-15')).toBe('1 r');
+    expect(heldText('2024-01-31', '2024-03-01')).toBe('1 měs.');
+  });
+  it('days under a month', () => {
+    expect(heldText('2024-05-01', '2024-05-20')).toBe('19 d');
+    expect(heldText('2024-05-01', '2024-05-01')).toBe('0 d');
+  });
+});
+
+describe('daysText', () => {
+  it('months and years from days, days under a month', () => {
+    expect(daysText(12)).toBe('12 d');
+    expect(daysText(31)).toBe('1 měs.');
+    expect(daysText(366)).toBe('1 r');
+    expect(daysText(800)).toBe('2 r 2 měs.');
+  });
+});
+
+describe('averageHold', () => {
+  const pos = (dates: [string, 'buy' | 'sell'][]) =>
+    ({ trades: dates.map(([date, side]) => ({ date, side })) }) as unknown as Parameters<typeof averageHold>[0]['open'][number];
+  it('closed from the first buy to the last sale, open up to the day shown', () => {
+    const r = averageHold(
+      {
+        closed: [
+          pos([['2020-01-01', 'buy'], ['2020-01-11', 'sell']]),
+          pos([['2020-01-01', 'buy'], ['2020-01-05', 'buy'], ['2020-01-31', 'sell']]),
+        ],
+        open: [pos([['2024-01-01', 'buy']]), pos([['2024-01-21', 'buy']])],
+      },
+      '2024-01-31',
+    );
+    expect(r.closed).toBe(20); // (10 + 30) / 2
+    expect(r.open).toBe(20); // (30 + 10) / 2
+  });
+  it('nothing to average', () => {
+    expect(averageHold({ closed: [], open: [] }, '2024-01-01')).toEqual({ closed: undefined, open: undefined });
+  });
+});
+
+describe('movers', () => {
+  const p = (symbol: string, gain?: number) => ({ symbol, gain }) as unknown as Parameters<typeof movers>[0][number];
+  it('the biggest gains and the biggest losses, biggest first', () => {
+    const r = movers([p('A', 10), p('B', -5), p('C', 30), p('D', -50), p('E', 20), p('F', 5), p('G', -1), p('H', -2)]);
+    expect(r.best.map((x) => x.symbol)).toEqual(['C', 'E', 'A']);
+    expect(r.worst.map((x) => x.symbol)).toEqual(['D', 'B', 'H']);
+  });
+  it('no price, no list; nothing at zero', () => {
+    const r = movers([p('A', 10), p('B'), p('C', 0), p('D', Number.NaN)]);
+    expect(r.best.map((x) => x.symbol)).toEqual(['A']);
+    expect(r.worst).toEqual([]);
   });
 });

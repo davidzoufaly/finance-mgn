@@ -31,6 +31,7 @@ export function ChartBox({
   hidden,
   onToggle,
   legendExtra,
+  legendCycle,
   children,
 }: {
   title?: string;
@@ -44,6 +45,8 @@ export function ChartBox({
   onToggle?: (series: string) => void;
   /** more legend items after the series (e.g. a switch for trade marks) */
   legendExtra?: ReactNode;
+  /** legend colours as a Pie draws its slices (`sliceColor`), for more than 7 of them */
+  legendCycle?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -53,7 +56,8 @@ export function ChartBox({
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
           {legend?.map((s, i) => {
-            const swatch = <span className="size-2 rounded-full" style={{ background: `var(--ts-chart-${i + 1})` }} />;
+            const color = legendCycle ? sliceColor(i, s) : `var(--ts-chart-${i + 1})`;
+            const swatch = <span className="size-2 rounded-full" style={{ background: color }} />;
             if (!toggleable?.includes(s) || !onToggle)
               return (
                 <span key={s} className="inline-flex items-center gap-1.5 text-muted-foreground">
@@ -85,6 +89,12 @@ export function ChartBox({
     </div>
   );
 }
+
+/** how many distinct slice colours there are (the 6 first, then 6 more; 7 is the rest's grey) */
+export const SLICE_COLORS = 12;
+/** a slice's colour by its place: the palette in order, never repeated; "Ostatní" grey */
+export const sliceColor = (i: number, label?: string) =>
+  label === 'Ostatní' || i >= SLICE_COLORS ? 'var(--ts-chart-7)' : `var(--ts-chart-${i < 6 ? i + 1 : i + 2})`;
 
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 type Fmt = (v: number) => string;
@@ -693,7 +703,7 @@ export function Pie({
     const data = rows.filter((r) => r.value > 0);
     const slices = pie(data, { value: 'value' });
     // the palette, in order; a rest slice ("Ostatní") is always grey (matches ChartBox's legend dots)
-    const colors = data.map((r, i) => (r.label === 'Ostatní' ? 'var(--ts-chart-7)' : `var(--ts-chart-${(i % 6) + 1})`));
+    const colors = data.map((r, i) => sliceColor(i, r.label));
     return defineChart({
       marks: [
         polar({

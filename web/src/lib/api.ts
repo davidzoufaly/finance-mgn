@@ -13,6 +13,7 @@ import type {
   TransactionInput,
 } from '../../shared/types.ts';
 import { applyTxAdd, applyTxDelete, applyTxEdit, revertFields } from './optimistic.ts';
+import type { MarketQuote } from './market.ts';
 import { importMessage } from './portfolioImport';
 import { useYear } from './year.ts';
 
@@ -152,6 +153,14 @@ export const portfolioQuery = queryOptions({
   refetchInterval: (q) => (q.state.data?.stale ? 20_000 : false),
 });
 export const usePortfolio = () => useSuspenseQuery(portfolioQuery).data;
+
+/** Today's move of the markets in the Portfolio strip; asked again every minute, while the page is open. */
+export const marketQuery = queryOptions({
+  queryKey: ['market'],
+  queryFn: () => call<{ quotes: MarketQuote[] }>('GET', '/market').then((r) => r.quotes),
+  refetchInterval: 60_000,
+  staleTime: 30_000,
+});
 
 /** Uploads a Fio e-Broker export (the shared `call` only sends JSON). */
 export const useImportPortfolio = () => {

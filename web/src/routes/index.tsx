@@ -6,7 +6,10 @@ import { Section } from '../components/shell/Section';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '../components/shell/PageHeader';
 import { type Kpi, KpiStrip, ratioTone, type Tone, Hero } from '../components/widgets';
-import { useFinance } from '../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { portfolioQuery, useFinance } from '../lib/api';
+import { mortgageAsOf } from '../lib/mortgage';
+import { isoLocal, portfolioYtd } from '../lib/portfolio';
 import { type CategoryPick, closedMonths, type FlowKpis, MONTHS_SHORT, overview, quarterSnapshot, snapshotTotals, yearEndSnapshot } from '../lib/calc';
 import { fczk, fk, fpct, signed, fdate } from '../lib/format';
 import { cn } from '../lib/utils';
@@ -20,8 +23,9 @@ const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
 /** overview numbers are in thousands of CZK; the hero, key cards and section headers show whole CZK */
 const czk = (k: number) => fczk(k * 1000);
 
-function ChartGrid({ children }: { children: ReactNode }) {
-  return <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">{children}</div>;
+/** A section's charts, up to three to a row; `two`: a section with two charts shares the row between them. */
+function ChartGrid({ children, two = false }: { children: ReactNode; two?: boolean }) {
+  return <div className={cn('grid gap-2.5 md:grid-cols-2', !two && 'xl:grid-cols-3')}>{children}</div>;
 }
 
 /**
@@ -88,6 +92,64 @@ const pickCell = (label: string, p: CategoryPick | undefined, fmt: (n: number) =
   expensesRow: p?.row.category.id,
 });
 
+const PORTFOLIO_YTD = 'Portfolio YTD';
+const pp1 = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+/** 11.2 → "11,2 %" (a value already in %) */
+const pctPoints = (n: number) => `${pp1.format(n)} %`;
+
+/** The portfolio's year so far, from the Portfolio page's data; loads on its own (the page doesn't wait for it). */
+const usePortfolioYtd = (year: number, now: Date) => {
+  const { data } = useQuery(portfolioQuery);
+  const today = isoLocal(now);
+  const asOf = isoLocal(mortgageAsOf(year, now));
+  return useMemo(() => (data ? portfolioYtd(data, year, asOf, today) : undefined), [data, year, asOf, today]);
+};
+
+const kc = (n: number) => signed(fk(n / 1000), n);
+/** The Portfolio page's four top numbers, the main values only (none until the portfolio has loaded). */
+const portfolioCells = (y: ReturnType<typeof portfolioYtd> | undefined): Kpi[] =>
+  y
+    ? [
+        {
+          label: 'Výkonnost YTD',
+          // the % right behind the amount, smaller, like on the Portfolio page
+          value: (
+            <>
+              {kc(y.unrealized.abs)}{' '}
+              <span className="text-sm font-medium">{signed(fpct(y.unrealized.pct), y.unrealized.pct)}</span>
+            </>
+          ),
+        },
+        { label: 'Dividendy YTD', value: kc(y.dividends) },
+        { label: 'Realizovaný zisk YTD', value: kc(y.realized) },
+        {
+          label: 'Vliv měny YTD',
+          // and its part of Výkonnost YTD, up or down, small right behind it
+          value:
+            y.unrealized.abs > 0 ? (
+              <>
+                {kc(y.fx)} <span className="text-sm font-medium">{signed(fpct(y.fx / y.unrealized.abs), y.fx)}</span>
+              </>
+            ) : (
+              kc(y.fx)
+            ),
+        },
+      ]
+    : [];
+
+/** The portfolio's change since 1. 1. at each month's end (money put in or taken out left out), in %. */
+function PortfolioYtdChart({ year, now }: { year: number; now: Date }) {
+  const y = usePortfolioYtd(year, now);
+  if (!y?.monthly.length) return null;
+  // in % points (11.2, not 0.112): the axis picks its steps for numbers of that size
+  const rows: SeriesRow[] = y.monthly.map((v, i) => ({ x: MONTHS_SHORT[i]!, series: PORTFOLIO_YTD, value: v * 100 }));
+  return (
+    <ChartBox title="Portfolio od začátku roku · %">
+      <Lines rows={rows} series={[PORTFOLIO_YTD]} label="Změna portfolia od začátku roku po měsících" height={170} format={pctPoints} tipFormat={pctPoints} labels="last" />
+    </ChartBox>
+  );
+}
+
 const signTone = (n: number): Tone => (!Number.isFinite(n) ? 'neutral' : n >= 0 ? 'good' : 'bad');
 const toneClass: Record<Tone, string> = { good: 'text-green', bad: 'text-red', neutral: 'text-muted-foreground' };
 
@@ -126,6 +188,7 @@ function OverviewPage() {
   const state = useFinance(year);
   const now = useToday();
   const o = useMemo(() => overview(state, now), [state, now]);
+  const portfolio = usePortfolioYtd(year, now);
   const g = o.growth;
   const s = o.savings;
   const b = o.budget;
@@ -343,18 +406,21 @@ function OverviewPage() {
               ...inv.quarters.map((v, i) => ({ label: `Investice ${Q[i]}`, value: fk(v) })),
               { label: 'Investice YTD/Plán', value: fpct(inv.ytdVsPlan) },
               { label: 'Investice YTD/Plán YTD', value: fpct(inv.ytdVsPlanYtd), tone: ratioTone(inv.ytdVsPlanYtd, true) },
+              // the second row: after the plan ratios, the portfolio's year so far
+              ...portfolioCells(portfolio),
             ]}
           />
-          <ChartGrid>
+          <ChartGrid two>
             <ChartBox title="Po čtvrtletích">
               <HBars rows={Q.map((q, i) => ({ label: `Investice ${q}`, value: inv.quarters[i] ?? 0 }))} label="Investice po čtvrtletích" values />
             </ChartBox>
+            <PortfolioYtdChart year={year} now={now} />
           </ChartGrid>
         </Section>
 
         <Section note={UNIT} id="prehled-majetek" title="Majetek">
           {/* two rows on the same auto-fill columns, so they line up: totals + growth vs. plan, then growth by period */}
-          <KpiStrip
+          <KpiStrip fill
             cells={[
               { label: 'Aktiva Celkem', value: fk(o.netWorth.assets) },
               { label: 'Likvidní Aktiva', value: fk(o.netWorth.liquid) },
@@ -367,7 +433,7 @@ function OverviewPage() {
               { label: 'Růst Y/Y', value: fpct(g.yoy) },
             ]}
           />
-          <KpiStrip
+          <KpiStrip fill
             cells={[
               { label: 'Růst plán', value: fk(g.plan) },
               { label: 'Růst YTD', value: fk(g.ytd) },
@@ -404,7 +470,7 @@ function OverviewPage() {
           id="prehled-rozpocet"
           title="Rozpočet"
         >
-          <KpiStrip
+          <KpiStrip fill
             cells={[
               { label: 'Počet kat. přes budget YTD', value: Number.isFinite(b.overCountYtd) ? b.overCountYtd : '—', expensesRow: true },
               { label: 'Počet kat. přes budget QTD', value: Number.isFinite(b.overCountQtd) ? b.overCountQtd : '—', expensesRow: true },

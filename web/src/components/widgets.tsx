@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { InlineField } from '@/components/tx/InlineField';
+import { Hint } from '@/components/ui/hint';
 import { DASH, fpct } from '@/lib/format';
 import { parseNumber } from '@/lib/txEdit';
 import { cn } from '@/lib/utils';
@@ -84,7 +85,6 @@ function KpiTile({ c }: { c: Kpi }) {
       <div className="min-w-0">
         <div
           className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
-          title={typeof c.value === 'string' ? c.value : undefined}
         >
           {c.value}
         </div>
@@ -94,26 +94,58 @@ function KpiTile({ c }: { c: Kpi }) {
   );
   const cls = 'flex min-w-0 flex-col justify-between gap-1 rounded-[14px] bg-card px-3 py-2.5';
   if (!c.expensesRow) return <div className={cls}>{body}</div>;
+  // the hint names the category in full (the tile truncates it) and says where the click goes
+  const full = typeof c.value === 'string' && c.value !== DASH ? c.value : undefined;
   return (
-    <Link
-      to="/vydaje"
-      search={(prev) => ({ ...prev, tab: 'plan', row: c.expensesRow === true ? undefined : c.expensesRow })}
-      title="Otevřít ve Výdajích"
-      className={cn(
-        cls,
-        'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none',
-      )}
+    <Hint
+      title={full}
+      content={<span className={full ? 'text-muted-foreground' : undefined}>Otevřít ve Výdajích</span>}
     >
-      {body}
-    </Link>
+      <Link
+        to="/vydaje"
+        search={(prev) => ({ ...prev, tab: 'plan', row: c.expensesRow === true ? undefined : c.expensesRow })}
+        className={cn(
+          cls,
+          'group transition-colors duration-150 hover:bg-raised focus-visible:ring-[3px] focus-visible:ring-blue/50 focus-visible:outline-none',
+        )}
+      >
+        {body}
+      </Link>
+    </Hint>
   );
 }
 
 /** A group of KPI tiles (Wallet cards). Tiles wrap to fit; spacer cells (`null`) are dropped. */
-export function KpiStrip({ cells }: { cells: (Kpi | null)[] }) {
+/**
+ * A section's KPI cards. On a wide screen in two even rows (half the cards in each), so the cards are wide
+ * enough for their labels to stay on one line; narrower: four, then two to a row.
+ */
+export function KpiStrip({
+  cells,
+  fill = false,
+}: {
+  cells: (Kpi | null)[];
+  /** as many cards to a row as fit (Majetek: its two strips line up column by column) instead of two rows */
+  fill?: boolean;
+}) {
+  const shown = cells.filter((c): c is Kpi => c !== null);
+  const perRow = Math.max(1, Math.ceil(shown.length / 2));
+  if (fill)
+    return (
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+        {shown.map((c) => (
+          <KpiTile key={c.label} c={c} />
+        ))}
+      </div>
+    );
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
-      {cells.map((c) => (c ? <KpiTile key={c.label} c={c} /> : null))}
+    <div
+      className="grid grid-cols-2 gap-2 md:grid-cols-4 lg:grid-cols-[repeat(var(--kpi-cols),minmax(0,1fr))]"
+      style={{ ['--kpi-cols' as string]: perRow }}
+    >
+      {shown.map((c) => (
+        <KpiTile key={c.label} c={c} />
+      ))}
     </div>
   );
 }
@@ -164,13 +196,16 @@ export function Tile({
   sub,
   tone = 'neutral',
   clip = true,
+  fill,
 }: {
-  label: string;
+  label: ReactNode;
   value: ReactNode;
   sub?: ReactNode;
   tone?: Tone;
   /** cut an overlong value with "…"; off for values holding a chart, whose tooltip must not be clipped */
   clip?: boolean;
+  /** in a row of taller tiles: let the value or the sub take the spare height (a column, centred / ending at the bottom) */
+  fill?: 'value' | 'sub';
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-[18px] bg-card p-4">
@@ -179,12 +214,22 @@ export function Tile({
         className={cn(
           'text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
           clip && 'truncate',
+          fill === 'value' && 'flex flex-1 flex-col justify-center',
           toneText[tone],
         )}
       >
         {value}
       </div>
-      {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
+      {sub && (
+        <div
+          className={cn(
+            'truncate text-xs text-muted-foreground tabular-nums',
+            fill === 'sub' && 'flex flex-1 flex-col',
+          )}
+        >
+          {sub}
+        </div>
+      )}
     </div>
   );
 }

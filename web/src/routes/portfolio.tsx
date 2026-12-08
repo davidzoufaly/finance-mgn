@@ -70,7 +70,7 @@ function PortfolioPage() {
   const asOf = isoLocal(mortgageAsOf(year, now));
   // tabs on the left, price refresh and import on the right, under the headline
   const toolbar = (
-    <div className="flex items-center justify-between gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <Tabs
         value={tab}
         onValueChange={(v) =>

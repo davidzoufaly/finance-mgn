@@ -1,12 +1,16 @@
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Fragment, type ReactNode, useState } from 'react';
-import { fczk, fdate, fmoney, fpct, signed } from '@/lib/format';
-import { type LotMove, lotChange, type Position, type TradeRow } from '@/lib/portfolio';
+import { fczk, fdate, fmoney, fpct, showsZero, signed } from '@/lib/format';
+import { heldText, type LotMove, lotChange, type Position, type TradeRow } from '@/lib/portfolio';
 import { Hint } from '@/components/ui/hint';
 import { Panel } from '../widgets';
+import { BUY, SELL } from './tradeColors';
 
-const toneOf = (n: number | undefined) =>
-  n === undefined || !Number.isFinite(n) ? '' : n > 0 ? 'text-green' : n < 0 ? 'text-red' : '';
+/** green / red by the number as shown: one that rounds to zero ("0 Kč", "0,0 %") stays white */
+const toneOf = (n: number | undefined, shown: string) =>
+  n === undefined || !Number.isFinite(n) || showsZero(shown) ? '' : n > 0 ? 'text-green' : n < 0 ? 'text-red' : '';
+/** "1 pozice", "3 pozice", "27 pozic" */
+const pozic = (n: number) => `${n} ${n >= 1 && n <= 4 ? 'pozice' : 'pozic'}`;
 const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 
 /** A Kč amount with the instrument-currency amount small underneath (skipped for Kč instruments). */
@@ -19,7 +23,7 @@ function Money({
 }: { czk?: number; ccy?: number; currency: string; sign?: boolean; tone?: boolean }) {
   if (czk === undefined || !Number.isFinite(czk)) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className={`block ${tone ? toneOf(czk) : ''}`}>
+    <span className={`block ${tone ? toneOf(czk, fczk(czk)) : ''}`}>
       {sign ? signed(fczk(czk), czk) : fczk(czk)}
       {currency !== 'CZK' && ccy !== undefined && Number.isFinite(ccy) && (
         <span className="block text-[11px] text-muted-foreground">
@@ -62,9 +66,9 @@ function YahooLink({ symbol }: { symbol: string }) {
 function TwoLine({ m, currency }: { m: LotMove; currency: string }) {
   return (
     <>
-      <span className={`block ${toneOf(m.abs)}`}>{signed(fczk(m.abs), m.abs)}</span>
+      <span className={`block ${toneOf(m.abs, fczk(m.abs))}`}>{signed(fczk(m.abs), m.abs)}</span>
       <span className="block text-[11px] whitespace-nowrap">
-        {Number.isFinite(m.pct) && <span className={toneOf(m.pct)}>{signed(fpct(m.pct), m.pct)}</span>}
+        {Number.isFinite(m.pct) && <span className={toneOf(m.pct, fpct(m.pct))}>{signed(fpct(m.pct), m.pct)}</span>}
         {currency !== 'CZK' && Number.isFinite(m.ccy) && (
           <span className="text-muted-foreground">
             {Number.isFinite(m.pct) ? ' · ' : ''}
@@ -90,18 +94,19 @@ function LotRows({ position: p, today }: { position: Position; today: string }) 
           <tr key={t.id} className="border-b border-separator/30 align-top text-xs text-muted-foreground">
             <td className="py-1 pr-3 pl-5 whitespace-nowrap tabular-nums">
               {fdate(t.date)}{' '}
-              <span className={t.side === 'buy' ? 'text-green' : 'text-red'}>{t.side === 'buy' ? 'nákup' : 'prodej'}</span>
+              {/* the chart's trade colours, like the Obchody tab */}
+              <span style={{ color: t.side === 'buy' ? BUY : SELL }}>{t.side === 'buy' ? 'nákup' : 'prodej'}</span>
             </td>
             <td className="num py-1">{fnum.format(t.quantity)}</td>
-            <td className="num py-1">{fmoney(t.price, t.currency)}</td>
             <td className="num py-1" />
+            <td className="num py-1">{fmoney(t.price, t.currency)}</td>
             <td className="num py-1">{lot && <TwoLine m={lot.day} currency={t.currency} />}</td>
             <td className="num py-1">
               {lot ? (
                 <TwoLine m={lot.total} currency={t.currency} />
               ) : t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk) ? (
                 <>
-                  <span className={`block ${toneOf(t.realizedCzk)}`}>{signed(fczk(t.realizedCzk), t.realizedCzk)}</span>
+                  <span className={`block ${toneOf(t.realizedCzk, fczk(t.realizedCzk))}`}>{signed(fczk(t.realizedCzk), t.realizedCzk)}</span>
                   <span className="block text-[11px]">realizováno</span>
                 </>
               ) : null}
@@ -146,7 +151,7 @@ function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
             {trades.toReversed().map((t) => (
               <tr key={t.id} className="border-b border-separator/30 text-muted-foreground last:border-b-0">
                 <td className="py-1 pr-3 tabular-nums">{fdate(t.date)}</td>
-                <td className={`py-1 pr-3 ${t.side === 'buy' ? 'text-green' : 'text-red'}`}>
+                <td className="py-1 pr-3" style={{ color: t.side === 'buy' ? BUY : SELL }}>
                   {t.side === 'buy' ? 'nákup' : 'prodej'}
                 </td>
                 <td className="num py-1 pr-3">{fnum.format(t.quantity)} ks</td>
@@ -162,7 +167,7 @@ function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
                     ''
                   )}
                 </td>
-                <td className={`num py-1 ${toneOf(t.realizedCzk)}`}>
+                <td className={`num py-1 ${toneOf(t.realizedCzk, fczk(t.realizedCzk))}`}>
                   {t.realizedCzk !== undefined && Number.isFinite(t.realizedCzk)
                     ? `${signed(fczk(t.realizedCzk), t.realizedCzk)} realizováno`
                     : ''}
@@ -200,13 +205,91 @@ function Toggle({
   );
 }
 
+/** A column header; with a `sortKey` it sorts the table on click (a second click flips the order). */
+function SortTh<K extends string>({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align,
+}: {
+  label: string;
+  sortKey?: K;
+  sort: { key: K; desc: boolean };
+  onSort: (key: K) => void;
+  align: 'left' | 'right';
+}) {
+  const active = sortKey !== undefined && sortKey === sort.key;
+  return (
+    <th
+      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
+      className={`py-1.5 font-medium ${align === 'left' ? 'pr-3 text-left' : 'num'}`}
+    >
+      {sortKey ? (
+        <button
+          type="button"
+          onClick={() => onSort(sortKey)}
+          className={`inline-flex items-center gap-0.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${active ? 'text-foreground' : ''}`}
+        >
+          {label}
+          <span aria-hidden className={active ? '' : 'opacity-0'}>
+            {active && !sort.desc ? '↑' : '↓'}
+          </span>
+        </button>
+      ) : (
+        label
+      )}
+    </th>
+  );
+}
+
+type ClosedKey = 'symbol' | 'bought' | 'sold' | 'held' | 'realized';
+const CLOSED_HEAD: { label: string; sort: ClosedKey; align: 'left' | 'right' }[] = [
+  { label: 'Symbol', sort: 'symbol', align: 'left' },
+  { label: 'Koupeno', sort: 'bought', align: 'left' },
+  { label: 'Prodáno', sort: 'sold', align: 'left' },
+  { label: 'Drženo', sort: 'held', align: 'left' },
+  { label: 'Realizováno', sort: 'realized', align: 'right' },
+];
+
+/** A closed position with its first buy, last sale and days held, for the table and its sorting. */
+const closedRow = (p: Position) => {
+  const bought = p.trades.find((t) => t.side === 'buy')?.date;
+  const sold = p.trades.findLast((t) => t.side === 'sell')?.date;
+  const days =
+    bought && sold ? (Date.parse(`${sold}T00:00:00Z`) - Date.parse(`${bought}T00:00:00Z`)) / 86_400_000 : undefined;
+  return { p, bought, sold, days };
+};
+type ClosedRow = ReturnType<typeof closedRow>;
+
+/** Sorts closed positions by a column; a row without that value goes last either way. */
+const sortClosed = (rows: ClosedRow[], key: ClosedKey, desc: boolean) => {
+  const value = (r: ClosedRow): string | number | undefined =>
+    key === 'symbol'
+      ? r.p.symbol
+      : key === 'bought'
+        ? r.bought
+        : key === 'sold'
+          ? r.sold
+          : key === 'held'
+            ? r.days
+            : r.p.realizedCzk;
+  return rows.toSorted((a, b) => {
+    const x = value(a);
+    const y = value(b);
+    if (x === undefined || y === undefined) return x !== undefined ? -1 : y !== undefined ? 1 : 0;
+    const c = typeof x === 'string' ? x.localeCompare(String(y)) : x - (y as number);
+    return desc ? -c : c;
+  });
+};
+
 type SortKey = 'symbol' | 'quantity' | 'dayGain' | 'gain' | 'cost' | 'value';
 /** the columns; prices are in each stock's own currency, so they don't sort (no `sort`) */
 const HEAD: { label: string; sort?: SortKey }[] = [
   { label: 'Symbol', sort: 'symbol' },
   { label: 'ks', sort: 'quantity' },
-  { label: 'Prům. cena' },
   { label: 'Cena' },
+  { label: 'Prům. cena' },
   { label: 'Dnes', sort: 'dayGain' },
   { label: 'Zisk', sort: 'gain' },
   { label: 'Nákupní cena', sort: 'cost' },
@@ -235,6 +318,13 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
   const sortBy = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'symbol' }));
   const closedRealized = closed.reduce((a, p) => a + p.realizedCzk, 0);
+  // closed ones: by the first buy, oldest first, until a header is clicked
+  const [closedSort, setClosedSort] = useState<{ key: ClosedKey; desc: boolean }>({ key: 'bought', desc: false });
+  const closedRows = sortClosed(closed.map(closedRow), closedSort.key, closedSort.desc);
+  const sortClosedBy = (key: ClosedKey) =>
+    setClosedSort((s) =>
+      s.key === key ? { key, desc: !s.desc } : { key, desc: key !== 'symbol' && key !== 'bought' },
+    );
   const toggle = (key: string) =>
     setExpanded((s) => {
       const n = new Set(s);
@@ -244,36 +334,21 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
     });
   return (
     <div className="space-y-2.5">
-      <Panel title="Pozice" aside={`${open.length} pozic`}>
+      <Panel title="Pozice" aside={pozic(open.length)}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-xs text-muted-foreground">
-                {HEAD.map((h, i) => {
-                  const active = h.sort === sort.key;
-                  return (
-                    <th
-                      key={h.label}
-                      aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
-                      className={`py-1.5 font-medium ${i === 0 ? 'text-left' : 'num'}`}
-                    >
-                      {h.sort ? (
-                        <button
-                          type="button"
-                          onClick={() => sortBy(h.sort!)}
-                          className={`inline-flex items-center gap-0.5 rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue ${active ? 'text-foreground' : ''}`}
-                        >
-                          {h.label}
-                          <span aria-hidden className={active ? '' : 'opacity-0'}>
-                            {active && !sort.desc ? '↑' : '↓'}
-                          </span>
-                        </button>
-                      ) : (
-                        h.label
-                      )}
-                    </th>
-                  );
-                })}
+                {HEAD.map((h, i) => (
+                  <SortTh
+                    key={h.label}
+                    label={h.label}
+                    sortKey={h.sort}
+                    sort={sort}
+                    onSort={sortBy}
+                    align={i === 0 ? 'left' : 'right'}
+                  />
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -295,7 +370,6 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                         </span>
                       </td>
                       <td className="num py-1.5">{fnum.format(p.quantity)}</td>
-                      <td className="num py-1.5">{fmoney(p.avgPrice, p.currency)}</td>
                       <td className="num py-1.5">
                         {p.price === undefined ? (
                           <span className="text-xs text-muted-foreground">bez ceny</span>
@@ -303,12 +377,13 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                           fmoney(p.price, p.currency)
                         )}
                       </td>
+                      <td className="num py-1.5">{fmoney(p.avgPrice, p.currency)}</td>
                       <td className="num py-1.5">
                         {/* Kč, then the % and the move in the stock's own currency, like Zisk */}
                         <Money czk={p.dayGain} currency="CZK" sign tone />
                         <span className="block text-[11px] whitespace-nowrap">
                           {p.dayPct !== undefined && Number.isFinite(p.dayPct) && (
-                            <span className={toneOf(p.dayPct)}>{signed(fpct(p.dayPct), p.dayPct)}</span>
+                            <span className={toneOf(p.dayPct, fpct(p.dayPct))}>{signed(fpct(p.dayPct), p.dayPct)}</span>
                           )}
                           {p.currency !== 'CZK' && p.price !== undefined && p.previousClose !== undefined && (
                             <span className="text-muted-foreground">
@@ -333,7 +408,7 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                             <Money czk={p.gain} currency="CZK" sign tone />
                             <span className="block text-[11px] whitespace-nowrap">
                               {p.gainPct !== undefined && Number.isFinite(p.gainPct) && (
-                                <span className={toneOf(p.gainPct)}>{signed(fpct(p.gainPct), p.gainPct)}</span>
+                                <span className={toneOf(p.gainPct, fpct(p.gainPct))}>{signed(fpct(p.gainPct), p.gainPct)}</span>
                               )}
                               {p.currency !== 'CZK' && p.gainCcy !== undefined && Number.isFinite(p.gainCcy) && (
                                 <span className="text-muted-foreground"> · {signed(fmoney(p.gainCcy, p.currency), p.gainCcy)}</span>
@@ -362,21 +437,39 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
         <Panel
           title={
             <Toggle open={showClosed} label="Uzavřené pozice" onClick={() => setShowClosed((v) => !v)}>
-              Uzavřené pozice ({closed.length})
+              Uzavřené pozice
             </Toggle>
           }
+          // the count on the right, like the open positions' "27 pozic"
           aside={
-            <span className={toneOf(closedRealized)}>
-              realizováno {signed(fczk(closedRealized), closedRealized)}
-            </span>
+            <>
+              {pozic(closed.length)} ·{' '}
+              <span className={toneOf(closedRealized, fczk(closedRealized))}>
+                realizováno {signed(fczk(closedRealized), closedRealized)}
+              </span>
+            </>
           }
         >
           {showClosed && (
+            <div className="overflow-x-auto">
             <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground">
+                  {CLOSED_HEAD.map((h) => (
+                    <SortTh
+                      key={h.label}
+                      label={h.label}
+                      sortKey={h.sort}
+                      sort={closedSort}
+                      onSort={sortClosedBy}
+                      align={h.align}
+                    />
+                  ))}
+                </tr>
+              </thead>
               <tbody>
-                {closed.map((p) => {
+                {closedRows.map(({ p, bought, sold }) => {
                   const isOpen = expanded.has(p.key);
-                  const lastSell = p.trades.findLast((t) => t.side === 'sell');
                   return (
                     <Fragment key={p.key}>
                       <tr
@@ -392,19 +485,32 @@ export function Positions({ open, closed, today }: { open: Position[]; closed: P
                             <BrokerBadge broker={p.broker} />
                           </span>
                         </td>
-                        <td className="py-1.5 text-xs text-muted-foreground">
-                          {lastSell ? `prodáno ${fdate(lastSell.date)}` : ''}
+                        <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                          {bought ? fdate(bought) : ''}
                         </td>
-                        <td className={`num py-1.5 font-medium ${toneOf(p.realizedCzk)}`}>
+                        <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                          {sold ? fdate(sold) : ''}
+                        </td>
+                        <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                          {bought && sold ? heldText(bought, sold) : ''}
+                        </td>
+                        <td className={`num py-1.5 font-medium ${toneOf(p.realizedCzk, fczk(p.realizedCzk))}`}>
                           {signed(fczk(p.realizedCzk), p.realizedCzk)}
+                          {/* in brackets: the gain on what the sold shares cost */}
+                          {p.realizedPct !== undefined && (
+                            <span className="ml-1 text-xs font-normal">
+                              ({signed(fpct(p.realizedPct), p.realizedPct)})
+                            </span>
+                          )}
                         </td>
                       </tr>
-                      {isOpen && <TradeRows trades={p.trades} cols={3} />}
+                      {isOpen && <TradeRows trades={p.trades} cols={5} />}
                     </Fragment>
                   );
                 })}
               </tbody>
             </table>
+            </div>
           )}
         </Panel>
       )}

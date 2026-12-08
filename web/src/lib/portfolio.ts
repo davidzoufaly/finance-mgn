@@ -76,6 +76,10 @@ export interface Position {
   gainPct?: number;
   gainCcy?: number;
   realizedCzk: number;
+  /** Kč cost of the shares sold (each buy at its day's rate), what `realizedCzk` is made on */
+  soldCost: number;
+  /** `realizedCzk` as a part of `soldCost`; undefined before any sale */
+  realizedPct?: number;
   /** of `gain`: what the stock's price did, at today's rate */
   stockGain?: number;
   /** of `gain`: what the exchange rate did since the shares were bought (0 for Kč) */
@@ -133,6 +137,7 @@ export function buildPositions(
     let costCcy = 0;
     let cost = 0;
     let realizedCzk = 0;
+    let soldCost = 0;
     let realizedFxCzk = 0;
     let spreadCzk = 0;
     let fees = 0;
@@ -165,7 +170,10 @@ export function buildPositions(
       const share = qty > 0 ? q / qty : 0;
       const realized = (t.price - avg) * q + t.price * (t.quantity - q);
       const gainCzk = t.quantity * t.price * fx - cost * share;
-      if (Number.isFinite(gainCzk)) realizedCzk += gainCzk;
+      if (Number.isFinite(gainCzk)) {
+        realizedCzk += gainCzk;
+        soldCost += cost * share;
+      }
       // currency part: the sold shares' foreign cost at the sell rate against their Kč cost
       const fxPart = t.currency === 'CZK' ? 0 : costCcy * share * fx - cost * share;
       if (Number.isFinite(fxPart)) realizedFxCzk += fxPart;
@@ -207,6 +215,8 @@ export function buildPositions(
       gainPct: value !== undefined && Number.isFinite(cost) && cost ? (value - cost) / cost : undefined,
       gainCcy: priced ? qty * price - costCcy : undefined,
       realizedCzk,
+      soldCost,
+      realizedPct: soldCost > 0 ? realizedCzk / soldCost : undefined,
       // gain = stock part + currency part: (price − avg) × q at today's rate, and the foreign cost re-valued
       stockGain: priced ? (qty * price - costCcy) * fxNow : undefined,
       fxGain: priced && Number.isFinite(cost) ? (first.currency === 'CZK' ? 0 : costCcy * fxNow - cost) : undefined,
@@ -256,6 +266,8 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }, inc
     const c = byCcy.get(x.currency) ?? { value: 0, czk: 0 };
     byCcy.set(x.currency, { value: c.value + x.valueCcy, czk: c.czk + (x.value ?? 0) });
   }
+  const byBrk = new Map<Broker, number>();
+  for (const x of p.open) if (fin(x.value)) byBrk.set(x.broker, (byBrk.get(x.broker) ?? 0) + x.value);
   return {
     value,
     cost: sum(p.open.map((x) => x.cost)),
@@ -273,6 +285,8 @@ export function portfolioTotals(p: { open: Position[]; closed: Position[] }, inc
     byCurrency: [...byCcy]
       .toSorted(([, x], [, y]) => y.czk - x.czk)
       .map(([currency, v]) => ({ currency, value: v.value, czk: v.czk })),
+    /** the open positions' value per broker, Kč, biggest first */
+    byBroker: [...byBrk].toSorted(([, x], [, y]) => y - x).map(([broker, czk]) => ({ broker, czk })),
   };
 }
 
@@ -305,6 +319,61 @@ export const incomeInYear = (data: PortfolioData, year: number): number =>
   cashInCzk(data, `${year}-12-31`)
     .filter((c) => c.date.startsWith(`${year}-`))
     .reduce((a, c) => a + c.amountCzk, 0);
+
+/**
+ * The year's expected net dividends, Kč: what came by `asOf`, plus what is still to come — each payment of
+ * last year after the same day (dividend with its tax), scaled by the shares held now against then and
+ * at today's rate. A payment that came earlier this year than last year isn't counted twice. Positions
+ * without last year's payments (new ones) add nothing: there is nothing to go by.
+ */
+export function expectedIncomeInYear(data: PortfolioData, year: number, asOf: string): number {
+  const received = incomeInYear(data, year) - sum(
+    (data.cash ?? []).filter((c) => c.date > asOf && c.date.startsWith(`${year}-`)).map((c) => c.amount * fxOn(data, c.currency, c.date)),
+  );
+  if (asOf >= `${year}-12-31`) return received;
+  const monthDay = asOf.slice(5);
+  const last = `${year - 1}`;
+  const held = (symbol: string, broker: Broker, date: string) =>
+    data.trades
+      .filter((t) => t.symbol === symbol && t.broker === broker && t.date <= date)
+      .reduce((q, t) => q + (t.side === 'buy' ? t.quantity : -t.quantity), 0);
+  // payments (a dividend and its tax on one day) per symbol at a broker
+  const pays = new Map<string, Map<string, CashEvent[]>>();
+  for (const c of data.cash ?? []) {
+    if (!c.symbol || (c.kind !== 'dividend' && c.kind !== 'tax')) continue;
+    if (!c.date.startsWith(`${last}-`) && !c.date.startsWith(`${year}-`)) continue;
+    const k = `${c.symbol}|${c.broker}`;
+    const byDay = pays.get(k) ?? new Map<string, CashEvent[]>();
+    byDay.set(c.date, [...(byDay.get(c.date) ?? []), c]);
+    pays.set(k, byDay);
+  }
+  let toCome = 0;
+  for (const [k, byDay] of pays) {
+    const [symbol, broker] = k.split('|') as [string, Broker];
+    const days = [...byDay.keys()].filter((d) => byDay.get(d)?.some((c) => c.kind === 'dividend'));
+    // last year's payments still ahead this year: those that no payment of this year (within 45 days of
+    // the same day) already stands for, e.g. a December dividend that came in late November
+    const shift = (d: string) => Date.parse(`${year}${d.slice(4)}`);
+    const came = days.filter((d) => d.startsWith(`${year}-`) && d <= asOf).map((d) => Date.parse(d));
+    const ahead = days
+      .filter((d) => d.startsWith(`${last}-`))
+      .toSorted()
+      .filter((d) => {
+        const i = came.findIndex((t) => Math.abs(t - shift(d)) <= 45 * 86_400_000);
+        if (i >= 0) came.splice(i, 1);
+        return i < 0 && d.slice(5) > monthDay;
+      });
+    const now = held(symbol, broker, asOf);
+    if (now <= 0) continue;
+    for (const d of ahead) {
+      const then = held(symbol, broker, d);
+      if (then <= 0) continue;
+      const net = sum((byDay.get(d) ?? []).map((c) => c.amount * fxOn(data, c.currency, asOf)));
+      toCome += (net * now) / then;
+    }
+  }
+  return received + toCome;
+}
 
 /**
  * Kč flows from the investor's side: a buy costs amount + fee (−), a sell brings amount − fee (+).
@@ -506,15 +575,20 @@ export function tradeMarks(
 }
 
 /**
- * A Fio file with fewer trades, or starting later, than what is stored looks cut short (the export skill
- * fetches year by year; an expired login stops it midway): refuse it rather than replace the history.
+ * A Fio file with fewer rows, or starting later, than what is stored looks cut short (the export skill
+ * fetches year by year; an expired login stops it midway; or an export of only recent months): refuse it
+ * rather than replace the history. `what` names the rows: trades, or dividends / taxes / fees.
  */
-export function fioImportGuard(stored: { count: number; first?: string }, incoming: { count: number; first?: string }): string | null {
+export function fioImportGuard(
+  stored: { count: number; first?: string },
+  incoming: { count: number; first?: string },
+  what = 'obchodů',
+): string | null {
   if (stored.count === 0) return null;
   const later = stored.first && incoming.first && incoming.first > stored.first;
   if (incoming.count >= stored.count && !later) return null;
   const d = (iso?: string) => (iso ? `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}` : '—');
-  return `Soubor má ${incoming.count} obchodů od ${d(incoming.first)}, uloženo je ${stored.count} od ${d(stored.first)}. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.`;
+  return `Soubor má ${incoming.count} ${what} od ${d(incoming.first)}, uloženo je ${stored.count} od ${d(stored.first)}. Vypadá neúplný (vypršelo přihlášení?). Stáhni export znovu, nebo ho nahraj s --force.`;
 }
 
 /**
@@ -579,4 +653,99 @@ export interface LotMove {
   abs: number;
   pct: number;
   ccy: number;
+}
+
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY);
+
+/** A span of days like the mortgage's "10 r 5 měs." (whole months of 30.44 days), or days when under a month. */
+export function daysText(days: number): string {
+  const months = Math.floor(days / 30.436875);
+  if (months < 1) return `${Math.round(days)} d`;
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y ? `${y} r` : '', m ? `${m} měs.` : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * How long a position was held, from the first buy to the last sale (YYYY-MM-DD): whole calendar months
+ * like the mortgage's "10 r 5 měs.", or days when under a month.
+ */
+export function heldText(from: string, to: string): string {
+  const [fy, fm, fd] = from.split('-').map(Number) as [number, number, number];
+  const [ty, tm, td] = to.split('-').map(Number) as [number, number, number];
+  const months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+  if (months < 1) return `${daysBetween(from, to)} d`;
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  return [y ? `${y} r` : '', m ? `${m} měs.` : ''].filter(Boolean).join(' ');
+}
+
+/**
+ * The average holding time in days: closed positions from their first buy to their last sale, open ones
+ * from their first buy to `asOf`. Undefined when there is no such position.
+ */
+export function averageHold(p: { open: Position[]; closed: Position[] }, asOf: string) {
+  const avg = (spans: number[]) => (spans.length ? spans.reduce((a, b) => a + b, 0) / spans.length : undefined);
+  const firstBuy = (x: Position) => x.trades.find((t) => t.side === 'buy')?.date;
+  return {
+    closed: avg(
+      p.closed.flatMap((x) => {
+        const from = firstBuy(x);
+        const to = x.trades.findLast((t) => t.side === 'sell')?.date;
+        return from && to ? [daysBetween(from, to)] : [];
+      }),
+    ),
+    open: avg(
+      p.open.flatMap((x) => {
+        const from = firstBuy(x);
+        return from && from <= asOf ? [daysBetween(from, asOf)] : [];
+      }),
+    ),
+  };
+}
+
+/**
+ * The open positions with the biggest gain and the biggest loss in Kč, `n` of each, biggest first. A
+ * position is in only one list; one without a price (no gain) is in neither.
+ */
+export function movers(open: Position[], n = 3) {
+  const priced = open.filter((p) => p.gain !== undefined && Number.isFinite(p.gain));
+  const byGain = priced.toSorted((a, b) => b.gain! - a.gain!);
+  const best = byGain.filter((p) => p.gain! > 0).slice(0, n);
+  const worst = byGain
+    .toReversed()
+    .filter((p) => p.gain! < 0)
+    .slice(0, n);
+  return { best, worst };
+}
+
+/**
+ * This year's portfolio numbers, as the Portfolio page's top cards show them, for the Přehled page: the
+ * unrealized change without money put in or taken out (Kč and %), dividends, realized gains and the
+ * currency effect; and the change since 1. 1. at the end of each month so far (`monthly[i]` = month i + 1;
+ * the current month up to `asOf`).
+ */
+export function portfolioYtd(data: PortfolioData, year: number, asOf: string, today: string) {
+  const pos = buildPositions(data, asOf, today);
+  const firstTrade = data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf);
+  const points = valueSeries(data, seriesStart(`${year}-01-01`, firstTrade), asOf, 1);
+  const flows = cashFlows(data, asOf, { income: true });
+  const fxNow = portfolioTotals(pos, 0).fxEffect;
+  const fxStart = portfolioTotals(buildPositions(data, `${year - 1}-12-31`, today), 0).fxEffect;
+  const monthly: number[] = [];
+  for (let m = 1; m <= 12; m++) {
+    const end = new Date(Date.UTC(year, m, 0)).toISOString().slice(0, 10);
+    const until = end < asOf ? end : asOf;
+    const last = points.findLastIndex((p) => p.date <= until);
+    if (last > 0) monthly.push(periodChange(points.slice(0, last + 1), flows, 'value').pct);
+    if (end >= asOf) break;
+  }
+  return {
+    unrealized: periodChange(points, flows, 'value'),
+    dividends: incomeInYear(data, year),
+    realized: realizedInYear(pos, year),
+    fx: fxNow - fxStart,
+    monthly,
+  };
 }
