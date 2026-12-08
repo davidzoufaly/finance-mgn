@@ -243,6 +243,21 @@ export function openDatabase(path = DB_PATH): DatabaseSync {
     )
   )
     db.exec("ALTER TABLE cash_events ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+  // stocks to act on or keep in mind; a done item keeps the day's price, and a symbol is open at most once
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS watchlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      symbol TEXT NOT NULL,
+      action TEXT NOT NULL CHECK (action IN ('sell', 'reduce', 'accumulate', 'buy')),
+      note TEXT NOT NULL DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      added_at TEXT NOT NULL,
+      done_at TEXT,
+      done_price REAL,
+      done_currency TEXT
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS watchlist_open ON watchlist(symbol) WHERE done_at IS NULL;
+  `);
   db.exec('PRAGMA foreign_keys = ON;');
   return db;
 }
