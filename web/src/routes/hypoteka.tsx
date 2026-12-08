@@ -398,121 +398,123 @@ function MortgageView({ m }: { m: Mortgage }) {
 
         <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
           <Panel title="Splátkový kalendář" aside="klikni na rok pro měsíce">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-xs text-muted-foreground">
-                  <th className="py-1.5 text-left font-medium">Rok</th>
-                  <th className="num py-1.5 font-medium">Úmor</th>
-                  <th className="num py-1.5 font-medium">Úrok</th>
-                  <th className="num py-1.5 font-medium">Mimořádné</th>
-                  <th className="num py-1.5 font-medium">Zaplaceno</th>
-                  <th className="num py-1.5 font-medium">Zůstatek</th>
-                </tr>
-              </thead>
-              <tbody>
-                {years.map((y) => {
-                  const isOpen = open === y.year;
-                  const current = String(y.year) === thisYear;
-                  const past = y.year < today.getFullYear();
-                  const months = isOpen ? s.rows.filter((r) => r.date.startsWith(`${y.year}-`)) : [];
-                  const yearProblems = m.paymentCategory
-                    ? check.problems.filter((c) => c.date.startsWith(`${y.year}-`)).length
-                    : 0;
-                  return (
-                    <Fragment key={y.year}>
-                      <tr
-                        onClick={() => setOpen(isOpen ? null : y.year)}
-                        className={`cursor-pointer border-b border-separator/60 transition-colors hover:bg-raised/40 ${current ? 'bg-raised/50 font-semibold' : ''} ${past ? 'text-muted-foreground' : ''}`}
-                      >
-                        <td className="py-1.5">
-                          <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-label={`${y.year}: ${isOpen ? 'skrýt' : 'ukázat'} měsíce`}
-                            className="inline-flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue"
-                          >
-                            <ChevronRight
-                              className={`size-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`}
-                            />
-                            {y.year}
-                            {y.payments < 12 && (
-                              <span className="text-xs font-normal text-muted-foreground">
-                                ({y.payments} spl.)
-                              </span>
-                            )}
-                            {yearProblems > 0 && (
-                              <span
-                                className="rounded-full bg-red/15 px-1.5 text-[11px] font-medium text-red"
-                                title="Splátky, které ve výdajích chybí"
-                              >
-                                {yearProblems} chybí
-                              </span>
-                            )}
-                          </button>
-                        </td>
-                        <td className="num py-1.5">{fczk(y.principal)}</td>
-                        <td className="num py-1.5">{fczk(y.interest)}</td>
-                        <td className="num py-1.5">{y.extra ? fczk(y.extra) : ''}</td>
-                        <td className="num py-1.5">{fczk(y.principal + y.interest + y.extra)}</td>
-                        <td className="num py-1.5">{fczk(y.balance)}</td>
-                      </tr>
-                      {months.map((r) =>
-                        r.kind === 'extra' ? (
-                          <tr
-                            key={`x-${r.date}-${r.extra}`}
-                            className={`border-b border-separator/30 text-xs ${r.date <= nowIso ? 'text-muted-foreground' : ''}`}
-                          >
-                            <td className="py-1 pl-5">
-                              <span className="mr-1.5 inline-flex w-2 align-middle">
+            <div className="-mx-4 overflow-x-auto px-4">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-xs text-muted-foreground">
+                    <th className="py-1.5 text-left font-medium">Rok</th>
+                    <th className="num py-1.5 font-medium">Úmor</th>
+                    <th className="num py-1.5 font-medium">Úrok</th>
+                    <th className="num py-1.5 font-medium">Mimořádné</th>
+                    <th className="num py-1.5 font-medium">Zaplaceno</th>
+                    <th className="num py-1.5 font-medium">Zůstatek</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {years.map((y) => {
+                    const isOpen = open === y.year;
+                    const current = String(y.year) === thisYear;
+                    const past = y.year < today.getFullYear();
+                    const months = isOpen ? s.rows.filter((r) => r.date.startsWith(`${y.year}-`)) : [];
+                    const yearProblems = m.paymentCategory
+                      ? check.problems.filter((c) => c.date.startsWith(`${y.year}-`)).length
+                      : 0;
+                    return (
+                      <Fragment key={y.year}>
+                        <tr
+                          onClick={() => setOpen(isOpen ? null : y.year)}
+                          className={`cursor-pointer border-b border-separator/60 transition-colors hover:bg-raised/40 ${current ? 'bg-raised/50 font-semibold' : ''} ${past ? 'text-muted-foreground' : ''}`}
+                        >
+                          <td className="py-1.5">
+                            <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              aria-label={`${y.year}: ${isOpen ? 'skrýt' : 'ukázat'} měsíce`}
+                              className="inline-flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-blue"
+                            >
+                              <ChevronRight
+                                className={`size-3.5 transition-transform ${isOpen ? 'rotate-90' : ''}`}
+                              />
+                              {y.year}
+                              {y.payments < 12 && (
+                                <span className="text-xs font-normal text-muted-foreground">
+                                  ({y.payments} spl.)
+                                </span>
+                              )}
+                              {yearProblems > 0 && (
                                 <span
-                                  className="inline-block size-2 rounded-full"
-                                  style={{ background: 'var(--ts-chart-3)' }}
-                                />
-                              </span>
-                              Mimořádná splátka{' '}
-                              <span className="text-muted-foreground">· {fdate(r.date)}</span>
-                            </td>
-                            <td className="num py-1" />
-                            <td className="num py-1" />
-                            <td className="num py-1">{fczk(r.extra)}</td>
-                            <td className="num py-1">{fczk(r.extra)}</td>
-                            <td className="num py-1">{fczk(r.balance)}</td>
-                          </tr>
-                        ) : (
-                          <tr
-                            key={r.date}
-                            className={`border-b border-separator/30 text-xs ${r.date <= nowIso ? 'text-muted-foreground' : ''}`}
-                          >
-                            <td className="py-1 pl-5">
-                              <span className="mr-1.5 inline-flex w-2 align-middle">
-                                {m.paymentCategory && <PaymentDot c={checkOf.get(r.date)} />}
-                              </span>
-                              {MONTHS[Number(r.date.slice(5, 7)) - 1]}{' '}
-                              <span className="text-muted-foreground">· {frate(r.rate)}</span>
-                            </td>
-                            <td className="num py-1">{fczk(r.principal)}</td>
-                            <td className="num py-1">{fczk(r.interest)}</td>
-                            <td className="num py-1">{r.extra ? fczk(r.extra) : ''}</td>
-                            <td className="num py-1">{fczk(r.payment + r.extra)}</td>
-                            <td className="num py-1">{fczk(r.balance)}</td>
-                          </tr>
-                        ),
-                      )}
-                    </Fragment>
-                  );
-                })}
-                <tr className="border-t-2 border-separator font-bold">
-                  <td className="py-2.5">Celkem</td>
-                  <td className="num py-2.5">
-                    {fczk(m.principal - s.rows.reduce((a, r) => a + r.extra, 0))}
-                  </td>
-                  <td className="num py-2.5">{fczk(s.interestTotal)}</td>
-                  <td className="num py-2.5">{fczk(s.rows.reduce((a, r) => a + r.extra, 0))}</td>
-                  <td className="num py-2.5">{fczk(m.principal + s.interestTotal)}</td>
-                  <td />
-                </tr>
-              </tbody>
-            </table>
+                                  className="rounded-full bg-red/15 px-1.5 text-[11px] font-medium text-red"
+                                  title="Splátky, které ve výdajích chybí"
+                                >
+                                  {yearProblems} chybí
+                                </span>
+                              )}
+                            </button>
+                          </td>
+                          <td className="num py-1.5">{fczk(y.principal)}</td>
+                          <td className="num py-1.5">{fczk(y.interest)}</td>
+                          <td className="num py-1.5">{y.extra ? fczk(y.extra) : ''}</td>
+                          <td className="num py-1.5">{fczk(y.principal + y.interest + y.extra)}</td>
+                          <td className="num py-1.5">{fczk(y.balance)}</td>
+                        </tr>
+                        {months.map((r) =>
+                          r.kind === 'extra' ? (
+                            <tr
+                              key={`x-${r.date}-${r.extra}`}
+                              className={`border-b border-separator/30 text-xs ${r.date <= nowIso ? 'text-muted-foreground' : ''}`}
+                            >
+                              <td className="py-1 pl-5">
+                                <span className="mr-1.5 inline-flex w-2 align-middle">
+                                  <span
+                                    className="inline-block size-2 rounded-full"
+                                    style={{ background: 'var(--ts-chart-3)' }}
+                                  />
+                                </span>
+                                Mimořádná splátka{' '}
+                                <span className="text-muted-foreground">· {fdate(r.date)}</span>
+                              </td>
+                              <td className="num py-1" />
+                              <td className="num py-1" />
+                              <td className="num py-1">{fczk(r.extra)}</td>
+                              <td className="num py-1">{fczk(r.extra)}</td>
+                              <td className="num py-1">{fczk(r.balance)}</td>
+                            </tr>
+                          ) : (
+                            <tr
+                              key={r.date}
+                              className={`border-b border-separator/30 text-xs ${r.date <= nowIso ? 'text-muted-foreground' : ''}`}
+                            >
+                              <td className="py-1 pl-5">
+                                <span className="mr-1.5 inline-flex w-2 align-middle">
+                                  {m.paymentCategory && <PaymentDot c={checkOf.get(r.date)} />}
+                                </span>
+                                {MONTHS[Number(r.date.slice(5, 7)) - 1]}{' '}
+                                <span className="text-muted-foreground">· {frate(r.rate)}</span>
+                              </td>
+                              <td className="num py-1">{fczk(r.principal)}</td>
+                              <td className="num py-1">{fczk(r.interest)}</td>
+                              <td className="num py-1">{r.extra ? fczk(r.extra) : ''}</td>
+                              <td className="num py-1">{fczk(r.payment + r.extra)}</td>
+                              <td className="num py-1">{fczk(r.balance)}</td>
+                            </tr>
+                          ),
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                  <tr className="border-t-2 border-separator font-bold">
+                    <td className="py-2.5">Celkem</td>
+                    <td className="num py-2.5">
+                      {fczk(m.principal - s.rows.reduce((a, r) => a + r.extra, 0))}
+                    </td>
+                    <td className="num py-2.5">{fczk(s.interestTotal)}</td>
+                    <td className="num py-2.5">{fczk(s.rows.reduce((a, r) => a + r.extra, 0))}</td>
+                    <td className="num py-2.5">{fczk(m.principal + s.interestTotal)}</td>
+                    <td />
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </Panel>
 
           <div className="space-y-2.5">

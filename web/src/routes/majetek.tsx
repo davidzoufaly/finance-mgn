@@ -475,89 +475,91 @@ function AssetsPage() {
 
           <div className="grid items-start gap-2.5 lg:grid-cols-[2fr_1fr]">
             <Panel title="Aktiva" aside={prev ? `změna vs ${fdate(prev.date)}` : undefined}>
-              <table className="w-full text-sm">
-                <tbody>
-                  {groups.map((g) => {
-                    const pg = prevGroups.find((x) => x.key === g.key);
-                    return (
-                      <Fragment key={g.key}>
-                        <tr>
-                          <th colSpan={4} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground first:pt-1">
-                            {g.label}
-                          </th>
-                        </tr>
-                        {g.items.toSorted(byTypeThenName).map((it) => {
-                          const pv = prevValue(it);
-                          const i = items.indexOf(it);
-                          return (
-                            <tr key={`${i}-${it.name}`} className="group border-b border-separator/60">
-                              <td className="py-1.5 pr-3">
-                                <span className="flex items-center gap-1">
-                                  <InlineField
-                                    value={it.name}
-                                    display={<span className="truncate">{it.name}</span>}
-                                    type="text"
-                                    label={`Název ${it.name}`}
-                                    tabbable
-                                    onCommit={(raw) => rename(i, raw)}
-                                  />
-                                  <RemoveButton label={it.name} onClick={() => removeItem(i)} />
-                                </span>
-                              </td>
-                              <td className="py-1.5 pr-3">
-                                <select
-                                  aria-label={`Typ ${it.name}`}
-                                  value={it.type}
-                                  onChange={(e) => patchItem(i, { type: e.target.value })}
-                                  className="-ml-1 cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-muted-foreground outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-blue [color-scheme:dark]"
-                                >
-                                  {[...new Set([...TYPES, it.type])].map((ty) => (
-                                    <option key={ty} value={ty}>
-                                      {ty}
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="num py-1.5 font-medium">
-                                <EditableNumber label={`Hodnota ${it.name}`} value={it.value} format={fk} onSave={(n) => patchItem(i, { value: n })} />
-                              </td>
-                              <Change now={it.value} before={pv} />
-                            </tr>
-                          );
-                        })}
-                        <tr>
-                          <td colSpan={4} className="pt-1">
-                            <AddRow onClick={() => addItem('asset', GROUP_TYPE[g.key])} />
-                          </td>
-                        </tr>
-                        <tr>
-                          <td colSpan={2} className={`rounded-l-lg bg-raised/50 py-2 font-semibold ${HL_LEFT}`}>
-                            {g.key === 'claims' ? 'Dluhy − pohledávky' : `Celkem ${g.label.toLowerCase()}`}
-                          </td>
-                          <td className="num bg-raised/50 py-2 font-semibold">{fk(g.total)}</td>
-                          <Change now={g.total} before={pg?.total} last />
-                        </tr>
-                      </Fragment>
-                    );
-                  })}
-                  <tr>
-                    <th colSpan={4} className="pt-4 pb-1 text-left text-xs font-medium text-muted-foreground">
-                      Souhrn
-                    </th>
-                  </tr>
-                  <SummaryRow label="Bez pohledávek a dluhů" value={fk(summary.withoutClaims)} />
-                  <SummaryRow label="Kvartálně" value={signed(fk(summary.quarter), summary.quarter)} pct={summary.quarterPct} pctLabel="Q/Q" />
-                  <SummaryRow label="Meziročně" value="" pct={summary.yoyPct} pctLabel="Y/Y" />
-                  <SummaryRow label="Od začátku roku" value={signed(fk(summary.ytd), summary.ytd)} pct={summary.ytdPct} />
-                  <tr className="border-t-2 border-separator">
-                    <td colSpan={2} className="py-2.5 font-bold">
-                      Aktiva celkem
-                    </td>
-                    <td className="num py-2.5 font-bold">{fk(summary.total)}</td>
-                    <td />
-                  </tr>
-                </tbody>
-              </table>
+              <div className="-mx-4 overflow-x-auto px-4">
+                <table className="w-full text-sm">
+                  <tbody>
+                    {groups.map((g) => {
+                      const pg = prevGroups.find((x) => x.key === g.key);
+                      return (
+                        <Fragment key={g.key}>
+                          <tr>
+                            <th colSpan={4} className="pt-3 pb-1 text-left text-xs font-medium text-muted-foreground first:pt-1">
+                              {g.label}
+                            </th>
+                          </tr>
+                          {g.items.toSorted(byTypeThenName).map((it) => {
+                            const pv = prevValue(it);
+                            const i = items.indexOf(it);
+                            return (
+                              <tr key={`${i}-${it.name}`} className="group border-b border-separator/60">
+                                <td className="py-1.5 pr-3">
+                                  <span className="flex items-center gap-1">
+                                    <InlineField
+                                      value={it.name}
+                                      display={<span className="truncate">{it.name}</span>}
+                                      type="text"
+                                      label={`Název ${it.name}`}
+                                      tabbable
+                                      onCommit={(raw) => rename(i, raw)}
+                                    />
+                                    <RemoveButton label={it.name} onClick={() => removeItem(i)} />
+                                  </span>
+                                </td>
+                                <td className="py-1.5 pr-3">
+                                  <select
+                                    aria-label={`Typ ${it.name}`}
+                                    value={it.type}
+                                    onChange={(e) => patchItem(i, { type: e.target.value })}
+                                    className="-ml-1 cursor-pointer rounded-md bg-transparent px-1 py-0.5 text-muted-foreground outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-blue [color-scheme:dark]"
+                                  >
+                                    {[...new Set([...TYPES, it.type])].map((ty) => (
+                                      <option key={ty} value={ty}>
+                                        {ty}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </td>
+                                <td className="num py-1.5 font-medium">
+                                  <EditableNumber label={`Hodnota ${it.name}`} value={it.value} format={fk} onSave={(n) => patchItem(i, { value: n })} />
+                                </td>
+                                <Change now={it.value} before={pv} />
+                              </tr>
+                            );
+                          })}
+                          <tr>
+                            <td colSpan={4} className="pt-1">
+                              <AddRow onClick={() => addItem('asset', GROUP_TYPE[g.key])} />
+                            </td>
+                          </tr>
+                          <tr>
+                            <td colSpan={2} className={`rounded-l-lg bg-raised/50 py-2 font-semibold ${HL_LEFT}`}>
+                              {g.key === 'claims' ? 'Dluhy − pohledávky' : `Celkem ${g.label.toLowerCase()}`}
+                            </td>
+                            <td className="num bg-raised/50 py-2 font-semibold">{fk(g.total)}</td>
+                            <Change now={g.total} before={pg?.total} last />
+                          </tr>
+                        </Fragment>
+                      );
+                    })}
+                    <tr>
+                      <th colSpan={4} className="pt-4 pb-1 text-left text-xs font-medium text-muted-foreground">
+                        Souhrn
+                      </th>
+                    </tr>
+                    <SummaryRow label="Bez pohledávek a dluhů" value={fk(summary.withoutClaims)} />
+                    <SummaryRow label="Kvartálně" value={signed(fk(summary.quarter), summary.quarter)} pct={summary.quarterPct} pctLabel="Q/Q" />
+                    <SummaryRow label="Meziročně" value="" pct={summary.yoyPct} pctLabel="Y/Y" />
+                    <SummaryRow label="Od začátku roku" value={signed(fk(summary.ytd), summary.ytd)} pct={summary.ytdPct} />
+                    <tr className="border-t-2 border-separator">
+                      <td colSpan={2} className="py-2.5 font-bold">
+                        Aktiva celkem
+                      </td>
+                      <td className="num py-2.5 font-bold">{fk(summary.total)}</td>
+                      <td />
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </Panel>
             <div className="space-y-2.5">
               <Panel title="Podle typu" className="pb-3">

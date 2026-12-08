@@ -111,6 +111,14 @@
   --ts-chart-5: var(--color-teal);
   --ts-chart-6: var(--color-red);
   --ts-chart-7: #8e8e93;
+  /* more hues for charts with many slices (the donut's positions); 7 stays the grey of "Ostatní".
+     Checked with the dataviz validator on the card surface: no new adjacent pair below ΔE 8 for colour-blind eyes */
+  --ts-chart-8: #ffd60a;
+  --ts-chart-9: #5e5ce6;
+  --ts-chart-10: #ff6bb5;
+  --ts-chart-11: #9be15d;
+  --ts-chart-12: #d08c4a;
+  --ts-chart-13: #2fb7a8;
   --ts-chart-tooltip-background: var(--color-raised);
   --ts-chart-tooltip-color: var(--color-foreground);
   --ts-chart-tooltip-border: 1px solid var(--color-separator);
@@ -157,3 +165,18 @@
   100% { background-color: transparent; }
 }
 .row-flash, .row-flash > td { animation: row-flash 1.8s ease-out; }
+
+/* numbers in a squeezed table must not run into each other */
+table td.num,
+table th.num {
+  padding-left: 0.75rem;
+}
+
+/* phones: iOS zooms into any field under 16px when it is tapped */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
