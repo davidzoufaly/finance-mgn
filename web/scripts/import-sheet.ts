@@ -25,7 +25,9 @@ import {
   type SnapshotItem,
   type TransactionInput,
 } from '../shared/types.ts';
-import * as repo from '../server/db.ts';
+import { DB_PATH, makeRepo, openDatabase } from '../server/db.ts';
+
+const repo = makeRepo(openDatabase());
 
 const ROOT = resolve(import.meta.dirname, '../..');
 config({ path: resolve(ROOT, '.env'), quiet: true });
@@ -273,7 +275,7 @@ const mergeYear = async () => {
     for (const t of txs) repo.insertTransaction(t);
   });
 
-  console.log(`Merged into ${repo.DB_PATH}
+  console.log(`Merged into ${DB_PATH}
 ${summary(year, cats, orphans, txs)}${skipped ? `\n  skipped:       ${skipped} rows dated outside ${year}` : ''}`);
 };
 
@@ -321,7 +323,7 @@ const replaceAll = async () => {
     repo.saveSettings(settings);
   });
 
-  console.log(`Imported into ${repo.DB_PATH}
+  console.log(`Imported into ${DB_PATH}
 ${summary(year, cats, orphans, txs)}
   snapshots:     ${snapshots.length} (${snapshots.map((s) => s.date).toSorted()[0]} → ${snapshots.map((s) => s.date).toSorted().at(-1)})`);
 };

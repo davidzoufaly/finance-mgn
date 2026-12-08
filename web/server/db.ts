@@ -18,11 +18,6 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 export const DB_PATH = process.env.FINANCE_DB ?? resolve(here, '../data/finance.db');
 
-mkdirSync(dirname(DB_PATH), { recursive: true });
-export const db = new DatabaseSync(DB_PATH);
-
-db.exec('PRAGMA journal_mode = WAL;');
-
 type Row = Record<string, unknown>;
 
 /**
@@ -30,7 +25,7 @@ type Row = Record<string, unknown>;
  * v1 had a global `categories(id)`; migrate it in place, assigning existing categories to the
  * year their plans/transactions belong to.
  */
-const migrate = () => {
+const migrate = (db: DatabaseSync) => {
   const cols = db.prepare("SELECT name FROM pragma_table_info('categories')").all() as Row[];
   if (cols.length === 0 || cols.some((c) => c.name === 'year')) return;
   const yr = db
@@ -50,7 +45,7 @@ const migrate = () => {
       ALTER TABLE transactions RENAME TO transactions_v1;
       DROP INDEX IF EXISTS tx_date;
     `);
-    createTables();
+    createTables(db);
     db.prepare(
       `INSERT INTO categories (year, id, kind, parent_id, name, sort)
        SELECT ?, id, kind, parent_id, name, sort FROM categories_v1`,
@@ -73,7 +68,7 @@ const migrate = () => {
   }
 };
 
-function createTables() {
+function createTables(db: DatabaseSync) {
   db.exec(`
   CREATE TABLE IF NOT EXISTS categories (
     year INTEGER NOT NULL,
@@ -193,57 +188,64 @@ function createTables() {
 `);
 }
 
-migrate();
-createTables();
-// portfolio additions after the first release: the broker's own exchange rate per trade, stock splits,
-// and one row per T212 fill even when two syncs overlap
-const tradeCols = (db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Row[]).map(
-  (c) => c.name,
-);
-if (!tradeCols.includes('fx_czk')) db.exec('ALTER TABLE trades ADD COLUMN fx_czk REAL');
-if (!tradeCols.includes('time')) {
-  // the time of day orders trades of one day; T212 fills already stored get theirs on the next full history read
-  db.exec('ALTER TABLE trades ADD COLUMN time TEXT');
-  db.exec("DELETE FROM t212_state WHERE key IN ('history_complete', 'history_cursor')");
+/** Opens the database file and brings its schema up to date (plain sync code: the Effect `Db` service wraps it). */
+export function openDatabase(path = DB_PATH): DatabaseSync {
+  mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL;');
+  migrate(db);
+  createTables(db);
+  // portfolio additions after the first release: the broker's own exchange rate per trade, stock splits,
+  // and one row per T212 fill even when two syncs overlap
+  const tradeCols = (db.prepare("SELECT name FROM pragma_table_info('trades')").all() as Row[]).map(
+    (c) => c.name,
+  );
+  if (!tradeCols.includes('fx_czk')) db.exec('ALTER TABLE trades ADD COLUMN fx_czk REAL');
+  if (!tradeCols.includes('time')) {
+    // the time of day orders trades of one day; T212 fills already stored get theirs on the next full history read
+    db.exec('ALTER TABLE trades ADD COLUMN time TEXT');
+    db.exec("DELETE FROM t212_state WHERE key IN ('history_complete', 'history_cursor')");
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS price_splits (
+      symbol TEXT NOT NULL,
+      date TEXT NOT NULL,
+      ratio REAL NOT NULL,
+      PRIMARY KEY (symbol, date)
+    );
+    CREATE TABLE IF NOT EXISTS price_splits_checked (symbol TEXT PRIMARY KEY);
+    -- dividends, their withholding tax, broker fees, spin-off cash (signed, in their currency)
+    CREATE TABLE IF NOT EXISTS cash_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source TEXT NOT NULL,
+      broker TEXT NOT NULL,
+      symbol TEXT NOT NULL DEFAULT '',
+      date TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      amount REAL NOT NULL,
+      currency TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS trades_external ON trades(source, external_key) WHERE external_key IS NOT NULL;
+  `);
+  // T212 dividends are keyed like its fills, so a re-sync never doubles them
+  if (
+    !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
+      (c) => c.name === 'external_key',
+    )
+  )
+    db.exec('ALTER TABLE cash_events ADD COLUMN external_key TEXT');
+  db.exec(
+    'CREATE UNIQUE INDEX IF NOT EXISTS cash_external ON cash_events(source, external_key) WHERE external_key IS NOT NULL',
+  );
+  if (
+    !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
+      (c) => c.name === 'note',
+    )
+  )
+    db.exec("ALTER TABLE cash_events ADD COLUMN note TEXT NOT NULL DEFAULT ''");
+  db.exec('PRAGMA foreign_keys = ON;');
+  return db;
 }
-db.exec(`
-  CREATE TABLE IF NOT EXISTS price_splits (
-    symbol TEXT NOT NULL,
-    date TEXT NOT NULL,
-    ratio REAL NOT NULL,
-    PRIMARY KEY (symbol, date)
-  );
-  CREATE TABLE IF NOT EXISTS price_splits_checked (symbol TEXT PRIMARY KEY);
-  -- dividends, their withholding tax, broker fees, spin-off cash (signed, in their currency)
-  CREATE TABLE IF NOT EXISTS cash_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    source TEXT NOT NULL,
-    broker TEXT NOT NULL,
-    symbol TEXT NOT NULL DEFAULT '',
-    date TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    amount REAL NOT NULL,
-    currency TEXT NOT NULL
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS trades_external ON trades(source, external_key) WHERE external_key IS NOT NULL;
-`);
-// T212 dividends are keyed like its fills, so a re-sync never doubles them
-if (
-  !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
-    (c) => c.name === 'external_key',
-  )
-)
-  db.exec('ALTER TABLE cash_events ADD COLUMN external_key TEXT');
-db.exec(
-  'CREATE UNIQUE INDEX IF NOT EXISTS cash_external ON cash_events(source, external_key) WHERE external_key IS NOT NULL',
-);
-if (
-  !(db.prepare("SELECT name FROM pragma_table_info('cash_events')").all() as Row[]).some(
-    (c) => c.name === 'note',
-  )
-)
-  db.exec("ALTER TABLE cash_events ADD COLUMN note TEXT NOT NULL DEFAULT ''");
-db.exec('PRAGMA foreign_keys = ON;');
 
 const toCategory = (r: Row): Category => ({
   id: String(r.id),
@@ -272,7 +274,8 @@ const toTransaction = (r: Row): Transaction => ({
   note: String(r.note),
 });
 
-export const tx = <T>(fn: () => T): T => {
+/** Runs `fn` in one transaction (or in the one already open). */
+export const transaction = <T>(db: DatabaseSync, fn: () => T): T => {
   if (db.isTransaction) return fn();
   db.exec('BEGIN');
   try {
@@ -285,186 +288,221 @@ export const tx = <T>(fn: () => T): T => {
   }
 };
 
-// ---------- categories (per year) ----------
-export const listCategories = (year: number): Category[] =>
-  db.prepare('SELECT * FROM categories WHERE year = ? ORDER BY kind, sort, id').all(year).map(toCategory);
+/** The finance tables' queries, on an open database. Sync, like node:sqlite itself. */
+export function makeRepo(db: DatabaseSync) {
+  const tx = <T>(fn: () => T): T => transaction(db, fn);
 
-export const categoryYears = (): number[] =>
-  (db.prepare('SELECT DISTINCT year FROM categories ORDER BY year').all() as Row[]).map((r) =>
-    Number(r.year),
-  );
+  // ---------- categories (per year) ----------
+  const listCategories = (year: number): Category[] =>
+    db.prepare('SELECT * FROM categories WHERE year = ? ORDER BY kind, sort, id').all(year).map(toCategory);
 
-export const hasCategory = (year: number, id: string): boolean =>
-  !!db.prepare('SELECT 1 FROM categories WHERE year = ? AND id = ?').get(year, id);
+  const categoryYears = (): number[] =>
+    (db.prepare('SELECT DISTINCT year FROM categories ORDER BY year').all() as Row[]).map((r) =>
+      Number(r.year),
+    );
 
-export const upsertCategory = (year: number, c: Category) =>
-  db
-    .prepare(
-      `INSERT INTO categories (year, id, kind, parent_id, name, sort) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(year, id) DO UPDATE SET kind = excluded.kind, parent_id = excluded.parent_id,
-       name = excluded.name, sort = excluded.sort`,
-    )
-    .run(year, c.id, c.kind, c.parentId, c.name, c.sort);
+  const hasCategory = (year: number, id: string): boolean =>
+    !!db.prepare('SELECT 1 FROM categories WHERE year = ? AND id = ?').get(year, id);
 
-export const deleteCategory = (year: number, id: string) => {
-  const used = db
-    .prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id = ? AND date >= ? AND date <= ?')
-    .get(id, `${year}-01-01`, `${year}-12-31`) as Row;
-  const children = db
-    .prepare('SELECT COUNT(*) AS n FROM categories WHERE year = ? AND parent_id = ?')
-    .get(year, id) as Row;
-  if (Number(used.n) > 0 || Number(children.n) > 0) {
-    throw new Error('Kategorie se používá (transakce nebo podkategorie).');
-  }
-  db.prepare('DELETE FROM categories WHERE year = ? AND id = ?').run(year, id);
-};
-
-/** Copy the category list of `from` into `to` (ids already in `to` are kept). */
-export const copyCategories = (from: number, to: number) =>
-  db
-    .prepare(
-      `INSERT OR IGNORE INTO categories (year, id, kind, parent_id, name, sort)
-       SELECT ?, id, kind, parent_id, name, sort FROM categories WHERE year = ?`,
-    )
-    .run(to, from);
-
-/** A year with no categories yet inherits them from the closest earlier year (else the closest later one). */
-export const ensureCategories = (year: number) => {
-  const years = categoryYears();
-  if (years.length === 0 || years.includes(year)) return;
-  const source = years.filter((y) => y < year).at(-1) ?? years[0];
-  if (source !== undefined) copyCategories(source, year);
-};
-
-// ---------- plans ----------
-export const listPlans = (year: number): Plan[] =>
-  db.prepare('SELECT * FROM plans WHERE year = ?').all(year).map(toPlan);
-
-export const upsertPlan = (p: Plan) =>
-  db
-    .prepare(
-      `INSERT INTO plans (year, category_id, realistic, negative, positive) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT(year, category_id) DO UPDATE SET realistic = excluded.realistic,
-       negative = excluded.negative, positive = excluded.positive`,
-    )
-    .run(p.year, p.categoryId, p.realistic, p.negative, p.positive);
-
-export const copyPlans = (from: number, to: number) =>
-  tx(() => {
-    copyCategories(from, to);
-    db.prepare(
-      `INSERT OR IGNORE INTO plans (year, category_id, realistic, negative, positive)
-       SELECT ?, category_id, realistic, negative, positive FROM plans WHERE year = ?`,
-    ).run(to, from);
-  });
-
-// ---------- transactions ----------
-export const listTransactions = (year: number): Transaction[] =>
-  db
-    .prepare('SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC')
-    .all(`${year}-01-01`, `${year}-12-31`)
-    .map(toTransaction);
-
-export const insertTransaction = (t: TransactionInput): number =>
-  Number(
+  const upsertCategory = (year: number, c: Category) =>
     db
       .prepare(
-        'INSERT INTO transactions (kind, category_id, amount, date, bank, description, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO categories (year, id, kind, parent_id, name, sort) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(year, id) DO UPDATE SET kind = excluded.kind, parent_id = excluded.parent_id,
+         name = excluded.name, sort = excluded.sort`,
       )
-      .run(t.kind, t.categoryId, t.amount, t.date, t.bank, t.description, t.note).lastInsertRowid,
-  );
+      .run(year, c.id, c.kind, c.parentId, c.name, c.sort);
 
-export const updateTransaction = (id: number, t: TransactionInput) =>
-  db
-    .prepare(
-      'UPDATE transactions SET kind = ?, category_id = ?, amount = ?, date = ?, bank = ?, description = ?, note = ? WHERE id = ?',
-    )
-    .run(t.kind, t.categoryId, t.amount, t.date, t.bank, t.description, t.note, id);
+  const deleteCategory = (year: number, id: string) => {
+    const used = db
+      .prepare('SELECT COUNT(*) AS n FROM transactions WHERE category_id = ? AND date >= ? AND date <= ?')
+      .get(id, `${year}-01-01`, `${year}-12-31`) as Row;
+    const children = db
+      .prepare('SELECT COUNT(*) AS n FROM categories WHERE year = ? AND parent_id = ?')
+      .get(year, id) as Row;
+    if (Number(used.n) > 0 || Number(children.n) > 0) {
+      throw new Error('Kategorie se používá (transakce nebo podkategorie).');
+    }
+    db.prepare('DELETE FROM categories WHERE year = ? AND id = ?').run(year, id);
+  };
 
-export const deleteTransaction = (id: number) => db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+  /** Copy the category list of `from` into `to` (ids already in `to` are kept). */
+  const copyCategories = (from: number, to: number) =>
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO categories (year, id, kind, parent_id, name, sort)
+         SELECT ?, id, kind, parent_id, name, sort FROM categories WHERE year = ?`,
+      )
+      .run(to, from);
 
-// ---------- snapshots ----------
-export const listSnapshots = (): Snapshot[] => {
-  const items = db.prepare('SELECT * FROM snapshot_items ORDER BY snapshot_id, sort, id').all() as Row[];
-  const bySnap = new Map<number, SnapshotItem[]>();
-  for (const i of items) {
-    const list = bySnap.get(Number(i.snapshot_id)) ?? [];
-    list.push({
-      section: i.section as SnapshotItem['section'],
-      name: String(i.name),
-      type: String(i.type),
-      value: Number(i.value),
+  /** A year with no categories yet inherits them from the closest earlier year (else the closest later one). */
+  const ensureCategories = (year: number) => {
+    const years = categoryYears();
+    if (years.length === 0 || years.includes(year)) return;
+    const source = years.filter((y) => y < year).at(-1) ?? years[0];
+    if (source !== undefined) copyCategories(source, year);
+  };
+
+  // ---------- plans ----------
+  const listPlans = (year: number): Plan[] =>
+    db.prepare('SELECT * FROM plans WHERE year = ?').all(year).map(toPlan);
+
+  const upsertPlan = (p: Plan) =>
+    db
+      .prepare(
+        `INSERT INTO plans (year, category_id, realistic, negative, positive) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(year, category_id) DO UPDATE SET realistic = excluded.realistic,
+         negative = excluded.negative, positive = excluded.positive`,
+      )
+      .run(p.year, p.categoryId, p.realistic, p.negative, p.positive);
+
+  const copyPlans = (from: number, to: number) =>
+    tx(() => {
+      copyCategories(from, to);
+      db.prepare(
+        `INSERT OR IGNORE INTO plans (year, category_id, realistic, negative, positive)
+         SELECT ?, category_id, realistic, negative, positive FROM plans WHERE year = ?`,
+      ).run(to, from);
     });
-    bySnap.set(Number(i.snapshot_id), list);
-  }
-  return (db.prepare('SELECT * FROM snapshots ORDER BY date').all() as Row[]).map((s) => ({
-    id: Number(s.id),
-    date: String(s.date),
-    label: String(s.label),
-    items: bySnap.get(Number(s.id)) ?? [],
-  }));
-};
 
-const writeItems = (snapshotId: number, items: SnapshotItem[]) => {
-  db.prepare('DELETE FROM snapshot_items WHERE snapshot_id = ?').run(snapshotId);
-  const ins = db.prepare(
-    'INSERT INTO snapshot_items (snapshot_id, section, name, type, value, sort) VALUES (?, ?, ?, ?, ?, ?)',
-  );
-  items.forEach((i, idx) => ins.run(snapshotId, i.section, i.name, i.type, i.value, idx));
-};
+  // ---------- transactions ----------
+  const listTransactions = (year: number): Transaction[] =>
+    db
+      .prepare('SELECT * FROM transactions WHERE date >= ? AND date <= ? ORDER BY date DESC, id DESC')
+      .all(`${year}-01-01`, `${year}-12-31`)
+      .map(toTransaction);
 
-export const insertSnapshot = (s: SnapshotInput): number =>
-  tx(() => {
-    const id = Number(
-      db.prepare('INSERT INTO snapshots (date, label) VALUES (?, ?)').run(s.date, s.label).lastInsertRowid,
-    );
-    writeItems(id, s.items);
-    return id;
-  });
-
-export const updateSnapshot = (id: number, s: SnapshotInput) =>
-  tx(() => {
-    db.prepare('UPDATE snapshots SET date = ?, label = ? WHERE id = ?').run(s.date, s.label, id);
-    writeItems(id, s.items);
-  });
-
-export const deleteSnapshot = (id: number) => db.prepare('DELETE FROM snapshots WHERE id = ?').run(id);
-
-// ---------- settings ----------
-export const getSettings = (): Settings => {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'budget'").get() as Row | undefined;
-  return row ? { ...DEFAULT_SETTINGS, ...JSON.parse(String(row.value)) } : DEFAULT_SETTINGS;
-};
-
-export const saveSettings = (s: Settings) =>
-  db
-    .prepare(
-      "INSERT INTO settings (key, value) VALUES ('budget', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    )
-    .run(JSON.stringify(s));
-
-// ---------- mortgage ----------
-export const getMortgage = (): Mortgage | null => {
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'mortgage'").get() as Row | undefined;
-  return row ? (JSON.parse(String(row.value)) as Mortgage) : null;
-};
-
-export const saveMortgage = (m: Mortgage | null) =>
-  m
-    ? db
+  const insertTransaction = (t: TransactionInput): number =>
+    Number(
+      db
         .prepare(
-          "INSERT INTO settings (key, value) VALUES ('mortgage', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          'INSERT INTO transactions (kind, category_id, amount, date, bank, description, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
         )
-        .run(JSON.stringify(m))
-    : db.prepare("DELETE FROM settings WHERE key = 'mortgage'").run();
+        .run(t.kind, t.categoryId, t.amount, t.date, t.bank, t.description, t.note).lastInsertRowid,
+    );
 
-// ---------- misc ----------
-export const listYears = (): number[] => {
-  const rows = db
-    .prepare(
-      `SELECT DISTINCT CAST(substr(date, 1, 4) AS INTEGER) AS y FROM transactions
-       UNION SELECT DISTINCT year FROM plans UNION SELECT DISTINCT year FROM categories ORDER BY y DESC`,
-    )
-    .all() as Row[];
-  return rows.map((r) => Number(r.y));
-};
+  const updateTransaction = (id: number, t: TransactionInput) =>
+    db
+      .prepare(
+        'UPDATE transactions SET kind = ?, category_id = ?, amount = ?, date = ?, bank = ?, description = ?, note = ? WHERE id = ?',
+      )
+      .run(t.kind, t.categoryId, t.amount, t.date, t.bank, t.description, t.note, id);
+
+  const deleteTransaction = (id: number) => db.prepare('DELETE FROM transactions WHERE id = ?').run(id);
+
+  // ---------- snapshots ----------
+  const listSnapshots = (): Snapshot[] => {
+    const items = db.prepare('SELECT * FROM snapshot_items ORDER BY snapshot_id, sort, id').all() as Row[];
+    const bySnap = new Map<number, SnapshotItem[]>();
+    for (const i of items) {
+      const list = bySnap.get(Number(i.snapshot_id)) ?? [];
+      list.push({
+        section: i.section as SnapshotItem['section'],
+        name: String(i.name),
+        type: String(i.type),
+        value: Number(i.value),
+      });
+      bySnap.set(Number(i.snapshot_id), list);
+    }
+    return (db.prepare('SELECT * FROM snapshots ORDER BY date').all() as Row[]).map((s) => ({
+      id: Number(s.id),
+      date: String(s.date),
+      label: String(s.label),
+      items: bySnap.get(Number(s.id)) ?? [],
+    }));
+  };
+
+  const writeItems = (snapshotId: number, items: SnapshotItem[]) => {
+    db.prepare('DELETE FROM snapshot_items WHERE snapshot_id = ?').run(snapshotId);
+    const ins = db.prepare(
+      'INSERT INTO snapshot_items (snapshot_id, section, name, type, value, sort) VALUES (?, ?, ?, ?, ?, ?)',
+    );
+    items.forEach((i, idx) => ins.run(snapshotId, i.section, i.name, i.type, i.value, idx));
+  };
+
+  const insertSnapshot = (s: SnapshotInput): number =>
+    tx(() => {
+      const id = Number(
+        db.prepare('INSERT INTO snapshots (date, label) VALUES (?, ?)').run(s.date, s.label).lastInsertRowid,
+      );
+      writeItems(id, s.items);
+      return id;
+    });
+
+  const updateSnapshot = (id: number, s: SnapshotInput) =>
+    tx(() => {
+      db.prepare('UPDATE snapshots SET date = ?, label = ? WHERE id = ?').run(s.date, s.label, id);
+      writeItems(id, s.items);
+    });
+
+  const deleteSnapshot = (id: number) => db.prepare('DELETE FROM snapshots WHERE id = ?').run(id);
+
+  // ---------- settings ----------
+  const getSettings = (): Settings => {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'budget'").get() as Row | undefined;
+    return row ? { ...DEFAULT_SETTINGS, ...JSON.parse(String(row.value)) } : DEFAULT_SETTINGS;
+  };
+
+  const saveSettings = (s: Settings) =>
+    db
+      .prepare(
+        "INSERT INTO settings (key, value) VALUES ('budget', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      )
+      .run(JSON.stringify(s));
+
+  // ---------- mortgage ----------
+  const getMortgage = (): Mortgage | null => {
+    const row = db.prepare("SELECT value FROM settings WHERE key = 'mortgage'").get() as Row | undefined;
+    return row ? (JSON.parse(String(row.value)) as Mortgage) : null;
+  };
+
+  const saveMortgage = (m: Mortgage | null) =>
+    m
+      ? db
+          .prepare(
+            "INSERT INTO settings (key, value) VALUES ('mortgage', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+          )
+          .run(JSON.stringify(m))
+      : db.prepare("DELETE FROM settings WHERE key = 'mortgage'").run();
+
+  // ---------- misc ----------
+  const listYears = (): number[] => {
+    const rows = db
+      .prepare(
+        `SELECT DISTINCT CAST(substr(date, 1, 4) AS INTEGER) AS y FROM transactions
+         UNION SELECT DISTINCT year FROM plans UNION SELECT DISTINCT year FROM categories ORDER BY y DESC`,
+      )
+      .all() as Row[];
+    return rows.map((r) => Number(r.y));
+  };
+
+  return {
+    db,
+    tx,
+    listCategories,
+    categoryYears,
+    hasCategory,
+    upsertCategory,
+    deleteCategory,
+    copyCategories,
+    ensureCategories,
+    listPlans,
+    upsertPlan,
+    copyPlans,
+    listTransactions,
+    insertTransaction,
+    updateTransaction,
+    deleteTransaction,
+    listSnapshots,
+    insertSnapshot,
+    updateSnapshot,
+    deleteSnapshot,
+    getSettings,
+    saveSettings,
+    getMortgage,
+    saveMortgage,
+    listYears,
+  };
+}
+
+export type Repo = ReturnType<typeof makeRepo>;
