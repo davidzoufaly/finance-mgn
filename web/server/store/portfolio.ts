@@ -30,6 +30,14 @@ const toTrade = (r: Row): Trade => ({
   ...(typeof r.fx_czk === 'number' && r.fx_czk > 0 ? { fxCzk: r.fx_czk } : {}),
 });
 
+/** The symbols with shares held now (trades in today's shares, all brokers together). */
+const heldOf = (trades: Trade[]) => {
+  const qty = new Map<string, number>();
+  for (const t of trades)
+    qty.set(t.symbol, (qty.get(t.symbol) ?? 0) + (t.side === 'buy' ? t.quantity : -t.quantity));
+  return [...qty].filter(([, q]) => q > 1e-9).map(([sym]) => sym);
+};
+
 /** The portfolio tables (trades, cash, Yahoo price cache), on an open database. Sync, like node:sqlite. */
 export function makePortfolioStore(db: DatabaseSync) {
   const tx = <T>(fn: () => T) => transaction(db, fn);
@@ -232,8 +240,14 @@ export function makePortfolioStore(db: DatabaseSync) {
       'EUR',
     ]);
     const fx = [...currencies].map((c) => (c ? fxSymbol(c) : null)).filter((s): s is string => s !== null);
-    return [...new Set([...trades.map((t) => t.symbol), ...BENCHMARKS, ...fx])];
+    // open watchlist items get prices too (the Watchlist tab shows them)
+    const watched = (
+      db.prepare('SELECT symbol FROM watchlist WHERE done_at IS NULL').all() as Row[]
+    ).map((r) => String(r.symbol));
+    return [...new Set([...trades.map((t) => t.symbol), ...BENCHMARKS, ...fx, ...watched])];
   };
+
+  const heldSymbols = () => heldOf(adjustForSplits(mappedTrades().trades, allSplits()));
 
   // ---------- Fio cash balances ----------
   /** The latest Fio cash balances, if a cash export was ever imported. */
@@ -284,10 +298,7 @@ export function makePortfolioStore(db: DatabaseSync) {
     const state = fetchState();
     const now = Date.now();
     // what is held now, to tell the page how fresh its prices are and which ones Yahoo doesn't give
-    const qty = new Map<string, number>();
-    for (const t of trades)
-      qty.set(t.symbol, (qty.get(t.symbol) ?? 0) + (t.side === 'buy' ? t.quantity : -t.quantity));
-    const held = [...qty].filter(([, q]) => q > 1e-9).map(([sym]) => sym);
+    const held = heldOf(trades);
     const fetched = held.map((sym) => quotes[sym]?.fetchedAt).filter((x): x is string => !!x);
     const tickers = t212Symbol();
     return {
@@ -359,6 +370,7 @@ export function makePortfolioStore(db: DatabaseSync) {
     splitsChecked,
     due,
     neededSymbols,
+    heldSymbols,
     saveFioBalances,
     portfolioData,
     importGuard,

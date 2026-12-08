@@ -119,6 +119,18 @@ export const MappingBody = Schema.Struct({
   symbol: Schema.optional(Schema.NullOr(Schema.String)),
 });
 
+const watchAction = Schema.Literals(['sell', 'reduce', 'accumulate', 'buy']).annotate(fail('Neplatná akce.'));
+
+export const WatchAddBody = Schema.Struct({ input: Schema.String });
+
+export const WatchPatchBody = Schema.Struct({
+  action: Schema.optional(watchAction),
+  note: Schema.optional(
+    Schema.String.check(Schema.makeFilter((s: string) => s.length <= 2000 || 'Poznámka je moc dlouhá.')),
+  ),
+  active: Schema.optional(Schema.Boolean),
+});
+
 // ---------- endpoints ----------
 const yearQuery = { year: Schema.optional(Schema.Int) };
 
@@ -220,6 +232,28 @@ export class PortfolioGroup extends HttpApiGroup.make('portfolio')
     HttpApiEndpoint.post('syncT212', '/t212/sync', { success: Json, error: ApiError }),
     HttpApiEndpoint.put('mapT212', '/t212/mapping', { payload: MappingBody, success: Ok, error: ApiError }),
     HttpApiEndpoint.post('refresh', '/refresh', { success: Json, error: ApiError }),
+    HttpApiEndpoint.post('addWatch', '/watchlist', { payload: WatchAddBody, success: Created, error: ApiError }),
+    HttpApiEndpoint.put('updateWatch', '/watchlist/:id', {
+      params: { id: Schema.Int },
+      payload: WatchPatchBody,
+      success: Ok,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.post('watchDone', '/watchlist/:id/done', {
+      params: { id: Schema.Int },
+      success: Ok,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.post('watchReopen', '/watchlist/:id/reopen', {
+      params: { id: Schema.Int },
+      success: Ok,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.delete('deleteWatch', '/watchlist/:id', {
+      params: { id: Schema.Int },
+      success: Ok,
+      error: ApiError,
+    }),
   )
   .prefix('/portfolio') {}
 

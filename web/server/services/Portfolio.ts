@@ -1,7 +1,9 @@
 import { Context, Effect, Layer } from 'effect';
 import type { CashEvent, ImportSummary, PortfolioData } from '../../shared/types.ts';
 import { isFioCashCsv, parseFioBalances, parseFioCash, parseFioCsv } from '../../src/lib/fioCsv.ts';
+import { isoLocal } from '../../src/lib/portfolio.ts';
 import { notFioReason } from '../../src/lib/portfolioImport.ts';
+import { defaultAction, parseYahooSymbol } from '../../src/lib/watchlist.ts';
 import { parseChart } from '../../src/lib/yahoo.ts';
 import { ApiError } from '../api.ts';
 import type { FetchResult } from '../store/portfolio.ts';
@@ -29,6 +31,9 @@ export class Portfolio extends Context.Service<
     importCsv(text: string, options: { force: boolean }): Effect.Effect<ImportSummary, ApiError>;
     addManualCash(c: Omit<CashEvent, 'id'>): Effect.Effect<number, ApiError>;
     deleteManualCash(id: number): Effect.Effect<void, ApiError>;
+    /** Adds a stock to the watchlist from a Yahoo link or ticker, once Yahoo knows it and has a price. */
+    addWatch(input: string): Effect.Effect<number, ApiError>;
+    markWatchDone(id: number): Effect.Effect<void, ApiError>;
   }
 >()('warren/Portfolio') {
   static readonly layer = Layer.effect(
@@ -127,7 +132,7 @@ export class Portfolio extends Context.Service<
         });
 
       return Portfolio.of({
-        data: db.run(() => store.portfolioData()),
+        data: db.run(() => ({ ...store.portfolioData(), watchlist: db.watchlist.list() })),
         refresh,
         refreshAll,
         refreshInBackground: background.kick,
@@ -137,6 +142,20 @@ export class Portfolio extends Context.Service<
           if (reason) return yield* new ApiError({ error: reason });
           return yield* isFioCashCsv(text) ? importFioBalances(text) : importFio(text, force);
         }),
+        addWatch: Effect.fn('Portfolio.addWatch')(function* (input: string) {
+          const symbol = parseYahooSymbol(input);
+          if (!symbol) return yield* new ApiError({ error: 'Vlož odkaz z Yahoo Finance nebo ticker.' });
+          // refused before Yahoo is asked, so a duplicate doesn't wait for the network
+          if ((yield* db.run(() => db.watchlist.openSymbols())).includes(symbol))
+            return yield* new ApiError({ error: `${symbol} už na watchlistu je.` });
+          const { unknown, failed } = yield* refresh([symbol], { force: true });
+          if (unknown.includes(symbol)) return yield* new ApiError({ error: `Yahoo symbol ${symbol} nezná.` });
+          if (failed.includes(symbol))
+            return yield* new ApiError({ error: 'Yahoo teď neodpovídá, zkus to za chvíli.' });
+          const held = (yield* db.run(() => store.heldSymbols())).includes(symbol);
+          return yield* db.run(() => db.watchlist.add(symbol, defaultAction(held), isoLocal(new Date())));
+        }),
+        markWatchDone: (id) => db.run(() => db.watchlist.markDone(id, isoLocal(new Date()))),
         addManualCash: (c) => db.run(() => store.addManualCash(c)),
         deleteManualCash: (id) =>
           db

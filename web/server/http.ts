@@ -4,7 +4,7 @@ import { HttpApiBuilder, HttpApiError } from 'effect/http-api';
 import { parseManualCash } from '../src/lib/manualCash.ts';
 import { foreignOrigin } from '../src/lib/yahoo.ts';
 import { Api, ApiError } from './api.ts';
-import { toApiError } from './services/Db.ts';
+import { Db, toApiError } from './services/Db.ts';
 import { Finance } from './services/Finance.ts';
 import { Market } from './services/Market.ts';
 import { Portfolio } from './services/Portfolio.ts';
@@ -61,6 +61,7 @@ const PortfolioHandlers = HttpApiBuilder.group(
     const portfolio = yield* Portfolio;
     const t212 = yield* T212;
     const profiles = yield* Profiles;
+    const db = yield* Db;
     return handlers.handleAll({
       get: () =>
         Effect.gen(function* () {
@@ -69,7 +70,10 @@ const PortfolioHandlers = HttpApiBuilder.group(
           if (data.stale) yield* portfolio.refreshInBackground;
           yield* t212.syncInBackground;
           // sector / region of each holding: asked once, kept for a month
-          yield* profiles.inBackground(data.trades.map((t) => t.symbol));
+          yield* profiles.inBackground([
+            ...data.trades.map((t) => t.symbol),
+            ...(data.watchlist ?? []).filter((w) => w.doneAt === null).map((w) => w.symbol),
+          ]);
           return json({ ...data, t212: yield* t212.status, profiles: yield* profiles.list });
         }),
       import: ({ query, payload }) =>
@@ -88,6 +92,11 @@ const PortfolioHandlers = HttpApiBuilder.group(
         return Effect.as(t212.setMapping(payload.ticker, symbol), ok);
       },
       refresh: () => Effect.map(portfolio.refreshAll({ force: true }), json),
+      addWatch: ({ payload }) => Effect.map(portfolio.addWatch(payload.input), (id) => ({ id })),
+      updateWatch: ({ params, payload }) => Effect.as(db.run(() => db.watchlist.update(params.id, payload)), ok),
+      watchDone: ({ params }) => Effect.as(portfolio.markWatchDone(params.id), ok),
+      watchReopen: ({ params }) => Effect.as(db.run(() => db.watchlist.reopen(params.id)), ok),
+      deleteWatch: ({ params }) => Effect.as(db.run(() => db.watchlist.remove(params.id)), ok),
     });
   }),
 );
