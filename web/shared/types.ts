@@ -218,6 +218,26 @@ export interface SymbolProfile {
   sectors?: Record<string, number>;
 }
 
+/** What to do with a watchlist stock. */
+export type WatchAction = 'sell' | 'reduce' | 'accumulate' | 'buy';
+
+/** A stock on the watchlist: a trade idea (active) or one to keep in mind (passive); done ones are history. */
+export interface WatchItem {
+  id: number;
+  /** Yahoo symbol, upper case */
+  symbol: string;
+  action: WatchAction;
+  note: string;
+  active: boolean;
+  /** YYYY-MM-DD */
+  addedAt: string;
+  /** YYYY-MM-DD; null while open */
+  doneAt: string | null;
+  /** the price on the day it was marked done (null when no price was known) */
+  donePrice: number | null;
+  doneCurrency: string | null;
+}
+
 /** Cash at Fio e-Broker per currency, from its "Peníze" export. */
 export interface FioBalances {
   /** YYYY-MM-DDTHH:MM of the export */
@@ -243,6 +263,8 @@ export interface PortfolioData {
   fioCash?: FioBalances;
   /** symbol → what it is and where (sector / region views); missing until Yahoo was asked */
   profiles?: Record<string, SymbolProfile>;
+  /** the watchlist, open and done items */
+  watchlist?: WatchItem[];
 }
 
 export interface T212Instrument {
