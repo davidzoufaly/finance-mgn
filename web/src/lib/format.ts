@@ -2,6 +2,8 @@ const k1 = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFra
 const k0 = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
 const p1 = new Intl.NumberFormat('cs-CZ', { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const czk = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 });
+const q1 = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+const q4 = new Intl.NumberFormat('cs-CZ', { maximumSignificantDigits: 2 });
 const dateFmt = new Intl.DateTimeFormat('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
 
 export const DASH = '—';
@@ -13,6 +15,12 @@ export const fk = (n: number | undefined) => (ok(n) ? k1.format(n) : DASH);
 export const fk0 = (n: number | undefined) => (ok(n) ? k0.format(n) : DASH);
 export const fpct = (n: number | undefined) => (ok(n) ? p1.format(n) : DASH);
 export const fczk = (n: number | undefined) => (ok(n) ? czk.format(n) : DASH);
+/** A number of shares: one decimal; a fractional lot too small for it (0,03) keeps two digits rather than "0". */
+export const fqty = (n: number | undefined) => {
+  if (!ok(n)) return DASH;
+  const s = q1.format(n);
+  return n !== 0 && showsZero(s) ? q4.format(n) : s;
+};
 export const fdate = (iso: string) => dateFmt.format(new Date(`${iso}T00:00:00`));
 /** A formatted number that is zero as shown ("0 Kč", "-0,0 %", "0,00 US$"): no change, whatever was rounded away. */
 export const showsZero = (s: string) => !/[1-9]/.test(s);

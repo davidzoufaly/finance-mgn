@@ -434,6 +434,8 @@ export function xirr(flows: Flow[]): number {
 
 export const MSCI = 'EUNL.DE';
 export const SP500 = 'SXR8.DE';
+/** STOXX Europe 600 (Xtrackers 1C, accumulating, EUR) */
+export const EUROPE = 'XSX6.DE';
 
 export interface ValuePoint {
   date: string;
@@ -441,6 +443,7 @@ export interface ValuePoint {
   value: number;
   msci: number;
   sp500: number;
+  europe: number;
   /** net Kč put in so far */
   invested: number;
   /** net Kč received from dividends (− taxes, fees) so far */
@@ -457,7 +460,7 @@ const benchClose = (data: PortfolioData, symbol: string, date: string) => {
 };
 
 /**
- * The portfolio's Kč value every `stepDays` from `from` to `to` (always ending on `to`), next to two
+ * The portfolio's Kč value every `stepDays` from `from` to `to` (always ending on `to`), next to the
  * "same money, same days" benchmarks: every Kč that went into a trade buys the benchmark that day, every
  * Kč that came out sells it (never below zero). Positions without a price count at cost.
  */
@@ -472,7 +475,7 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
   let income = 0;
   let ci = 0;
   const held = new Map<string, { symbol: string; currency: string; qty: number; cost: number }>();
-  const units = { [MSCI]: 0, [SP500]: 0 } as Record<string, number>;
+  const units = { [MSCI]: 0, [SP500]: 0, [EUROPE]: 0 } as Record<string, number>;
   let invested = 0;
   let ti = 0;
   let fi = 0;
@@ -500,7 +503,7 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
       const f = flows[fi]!;
       invested -= f.amount;
       const eur = fxOn(data, 'EUR', f.date);
-      for (const b of [MSCI, SP500]) {
+      for (const b of [MSCI, SP500, EUROPE]) {
         const px = (benchClose(data, b, f.date) ?? Number.NaN) * eur;
         if (!Number.isFinite(px) || px <= 0) continue;
         units[b] = Math.max(0, units[b]! - f.amount / px);
@@ -518,13 +521,13 @@ export function valueSeries(data: PortfolioData, from: string, to: string, stepD
       const v = units[b]! * (benchClose(data, b, date) ?? 0) * eurNow;
       return Number.isFinite(v) ? v : 0;
     };
-    out.push({ date, value, msci: bench(MSCI), sp500: bench(SP500), invested, income });
+    out.push({ date, value, msci: bench(MSCI), sp500: bench(SP500), europe: bench(EUROPE), invested, income });
   }
   return out;
 }
 
 /**
- * Yearly returns (money-weighted) of the portfolio and of the two benchmarks fed the same flows, and
+ * Yearly returns (money-weighted) of the portfolio and of the benchmarks fed the same flows, and
  * how far ahead of each benchmark the portfolio is on `asOf`, in Kč.
  */
 export function returns(data: PortfolioData, asOf: string, today: string) {
@@ -540,8 +543,10 @@ export function returns(data: PortfolioData, asOf: string, today: string) {
     pa: xirr(withEnd(flows, value)),
     msciPa: xirr(withEnd(flows, end?.msci ?? 0)),
     sp500Pa: xirr(withEnd(flows, end?.sp500 ?? 0)),
+    europePa: xirr(withEnd(flows, end?.europe ?? 0)),
     vsMsci: value - (end?.msci ?? 0),
     vsSp500: value - (end?.sp500 ?? 0),
+    vsEurope: value - (end?.europe ?? 0),
   };
 }
 
@@ -596,7 +601,7 @@ export function fioImportGuard(
  * (end − start − net money in) and in % (Modified Dietz: each deposit counts for the share of the period
  * it was invested). `flows` are the investor's flows (cashFlows with income); the benchmarks get the same.
  */
-export function periodChange(points: ValuePoint[], flows: Flow[], key: 'value' | 'msci' | 'sp500'): { abs: number; pct: number } {
+export function periodChange(points: ValuePoint[], flows: Flow[], key: 'value' | 'msci' | 'sp500' | 'europe'): { abs: number; pct: number } {
   const a = points[0];
   const b = points.at(-1);
   if (!a || !b) return { abs: 0, pct: Number.NaN };
@@ -775,4 +780,104 @@ export function incomeByPosition(data: PortfolioData, asOf: string): Map<string,
     out.set(key, r);
   }
   return out;
+}
+
+export interface AllTimeHigh {
+  price: number;
+  /** YYYY-MM-DD */
+  date: string;
+}
+
+/**
+ * A symbol's all-time high on `asOf` and its day: the highest daily close up to that day (or today's price,
+ * when higher). Closes, not intraday highs. undefined when no price is known.
+ */
+export function allTimeHigh(
+  data: PortfolioData,
+  symbol: string,
+  asOf: string,
+  price?: number,
+): AllTimeHigh | undefined {
+  const earlier = data.earlierHigh?.[symbol];
+  let high: AllTimeHigh | undefined = earlier ? { date: earlier[0], price: earlier[1] } : undefined;
+  for (const [date, close] of data.history[symbol] ?? []) {
+    if (date > asOf) break;
+    if (Number.isFinite(close) && (high === undefined || close > high.price)) high = { date, price: close };
+  }
+  if (price !== undefined && Number.isFinite(price) && (high === undefined || price > high.price))
+    high = { date: asOf, price };
+  return high;
+}
+
+/** An open position, possibly held at more than one broker: `brokers` lists them (one for an ordinary row). */
+export type MergedPosition = Position & { brokers: Broker[] };
+
+const sumOf = (ps: Position[], k: keyof Position): number | undefined => {
+  let total = 0;
+  for (const p of ps) {
+    const v = p[k];
+    if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+    total += v;
+  }
+  return total;
+};
+
+/**
+ * One row per symbol: a stock held at several brokers (BRK-B at Fio and at T212) becomes one position, its
+ * shares, costs and gains added up and its trades listed together. Its key is `${symbol}|*`.
+ */
+export function mergeBrokers(open: Position[]): MergedPosition[] {
+  const bySymbol = new Map<string, Position[]>();
+  for (const p of open) bySymbol.set(p.symbol, [...(bySymbol.get(p.symbol) ?? []), p]);
+  return [...bySymbol.values()].map((ps): MergedPosition => {
+    const [first] = ps as [Position, ...Position[]];
+    if (ps.length === 1) return { ...first, brokers: [first.broker] };
+    const quantity = ps.reduce((a, p) => a + p.quantity, 0);
+    const cost = ps.reduce((a, p) => a + p.cost, 0);
+    const costCcy = ps.reduce((a, p) => a + p.costCcy, 0);
+    const soldCost = ps.reduce((a, p) => a + p.soldCost, 0);
+    const realizedCzk = ps.reduce((a, p) => a + p.realizedCzk, 0);
+    const value = sumOf(ps, 'value');
+    const dayGain = sumOf(ps, 'dayGain');
+    const gain = value === undefined ? undefined : value - cost;
+    return {
+      ...first,
+      key: `${first.symbol}|*`,
+      brokers: ps.map((p) => p.broker),
+      quantity,
+      avgPrice: quantity > 0 ? costCcy / quantity : 0,
+      cost,
+      costCcy,
+      value,
+      valueCcy: sumOf(ps, 'valueCcy'),
+      dayGain,
+      // the same move for every lot: any part's % is the whole's
+      dayPct: first.dayPct,
+      gain,
+      gainPct: gain !== undefined && cost ? gain / cost : undefined,
+      gainCcy: sumOf(ps, 'gainCcy'),
+      realizedCzk,
+      soldCost,
+      realizedPct: soldCost > 0 ? realizedCzk / soldCost : undefined,
+      stockGain: sumOf(ps, 'stockGain'),
+      fxGain: sumOf(ps, 'fxGain'),
+      realizedFxCzk: ps.reduce((a, p) => a + p.realizedFxCzk, 0),
+      spreadCzk: ps.reduce((a, p) => a + p.spreadCzk, 0),
+      fees: ps.reduce((a, p) => a + p.fees, 0),
+      trades: ps
+        .flatMap((p) => p.trades)
+        .toSorted((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? '') || a.id - b.id),
+    };
+  });
+}
+
+/** What the brokers' parts of a merged position paid out, added up; undefined when none paid anything. */
+export function mergeIncome(
+  income: Map<string, PositionIncome> | undefined,
+  p: MergedPosition,
+): PositionIncome | undefined {
+  const parts = p.brokers.map((b) => income?.get(`${p.symbol}|${b}`)).filter((x): x is PositionIncome => !!x);
+  if (parts.length === 0) return undefined;
+  const add = (k: keyof PositionIncome) => parts.reduce((a, x) => a + x[k], 0);
+  return { dividends: add('dividends'), tax: add('tax'), other: add('other'), net: add('net') };
 }

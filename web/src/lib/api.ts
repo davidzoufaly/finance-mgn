@@ -1,4 +1,5 @@
-import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import type { Analysis, AnalysisSummary } from '../../shared/analysis.ts';
 import { toast } from 'sonner';
 import type {
   Category,
@@ -360,9 +361,68 @@ const useWatchMut = <V>(fn: (v: V) => Promise<unknown>, done?: string) => {
 export const useAddWatch = () =>
   useWatchMut((input: string) => call<{ id: number }>('POST', '/portfolio/watchlist', { input }), 'Přidáno na watchlist');
 export const useUpdateWatch = () =>
-  useWatchMut(({ id, patch }: { id: number; patch: { action?: WatchAction; note?: string; active?: boolean } }) =>
-    call('PUT', `/portfolio/watchlist/${id}`, patch),
+  useWatchMut(
+    ({
+      id,
+      patch,
+    }: {
+      id: number;
+      patch: { action?: WatchAction; note?: string; active?: boolean; targetPrice?: number | null };
+    }) => call('PUT', `/portfolio/watchlist/${id}`, patch),
   );
 export const useWatchDone = () => useWatchMut((id: number) => call('POST', `/portfolio/watchlist/${id}/done`));
 export const useWatchReopen = () => useWatchMut((id: number) => call('POST', `/portfolio/watchlist/${id}/reopen`));
+/** The free ideas note; saved quietly (no toast), the page keeps what was typed. */
+/** Saves the active list's order (first = top priority). */
+export const useReorderWatch = () =>
+  useWatchMut((ids: number[]) => call('PUT', '/portfolio/watchlist-order', { ids }));
+export const useSaveWatchNotes = () =>
+  useWatchMut((text: string) => call('PUT', '/portfolio/watchlist-notes', { text }));
 export const useDeleteWatch = () => useWatchMut((id: number) => call('DELETE', `/portfolio/watchlist/${id}`));
+
+// ---------- strategy: investing rules in the /stock-analysis skill's markdown file, general ones in the db ----------
+export type StrategyCategory = 'investing' | 'general';
+type StrategyData = { investing: string[]; general: string[]; path: string };
+export const strategyQuery = queryOptions({
+  queryKey: ['strategy'],
+  queryFn: () => call<StrategyData>('GET', '/portfolio/strategy'),
+});
+export const useStrategy = () => useSuspenseQuery(strategyQuery).data;
+/** Saves one category's whole list; the list shows the new one at once and goes back if saving fails. */
+export const useSaveStrategy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ category, items }: { category: StrategyCategory; items: string[] }) =>
+      call('PUT', '/portfolio/strategy', { category, items }),
+    onMutate: async ({ category, items }) => {
+      await qc.cancelQueries({ queryKey: ['strategy'] });
+      const prev = qc.getQueryData<StrategyData>(['strategy']);
+      if (prev) qc.setQueryData(['strategy'], { ...prev, [category]: items });
+      return { prev };
+    },
+    onError: (e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(['strategy'], ctx.prev);
+      toast.error(e.message);
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ['strategy'] }),
+  });
+};
+
+// ---------- stock analyses: the /stock-analysis skill's reports, read-only ----------
+export const analysesQuery = queryOptions({
+  queryKey: ['analyses'],
+  queryFn: () => call<{ analyses: AnalysisSummary[] }>('GET', '/portfolio/analyses'),
+});
+/** The latest analysis of each symbol (the watchlist links to them). Not suspending: the list works without it. */
+export const useAnalyses = () => useQuery(analysesQuery).data?.analyses ?? [];
+
+export const analysisQuery = (symbol: string, date?: string) =>
+  queryOptions({
+    queryKey: ['analysis', symbol, date ?? 'latest'],
+    queryFn: () =>
+      call<{ analysis: Analysis; dates: string[] }>(
+        'GET',
+        `/portfolio/analyses/${encodeURIComponent(symbol)}${date ? `?date=${date}` : ''}`,
+      ),
+  });
+export const useAnalysis = (symbol: string, date?: string) => useSuspenseQuery(analysisQuery(symbol, date)).data;

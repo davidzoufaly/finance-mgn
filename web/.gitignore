@@ -3,3 +3,5 @@ dist
 # real personal finance data: never commit
 data/*.db
 data/*.db-*
+# stock analyses from the /stock-analysis skill: personal, never commit
+data/analyses/

@@ -35,6 +35,8 @@ const item = (id: number, symbol: string, over: Partial<WatchItem> = {}): WatchI
   action: 'buy',
   note: '',
   active: true,
+  position: id,
+  targetPrice: null,
   addedAt: '2026-12-01',
   doneAt: null,
   donePrice: null,
@@ -42,8 +44,8 @@ const item = (id: number, symbol: string, over: Partial<WatchItem> = {}): WatchI
   ...over,
 });
 
-const pos = (symbol: string, broker: Position['broker'], quantity: number, value: number) =>
-  ({ key: `${symbol}|${broker}`, symbol, broker, quantity, value }) as Position;
+const pos = (symbol: string, broker: Position['broker'], quantity: number, value: number, avgPrice = 100) =>
+  ({ key: `${symbol}|${broker}`, symbol, broker, quantity, value, avgPrice, currency: 'USD' }) as Position;
 
 const quote = (symbol: string, price: number, previousClose: number): Quote => ({
   symbol,
@@ -63,6 +65,69 @@ describe('watchRows', () => {
     );
     expect(active[0]?.heldQty).toBe(15);
     expect(active[0]?.heldValue).toBe(1500);
+  });
+
+  it("adds up the value in the stock's own currency over both brokers", () => {
+    const { active } = watchRows(
+      [item(1, 'NVDA')],
+      [
+        { ...pos('NVDA', 'fio', 10, 22_000), valueCcy: 1000 } as Position,
+        { ...pos('NVDA', 't212', 5, 11_000), valueCcy: 500 } as Position,
+      ],
+      {},
+      {},
+    );
+    expect(active[0]?.heldValueCcy).toBe(1500);
+  });
+
+  it('averages the buy price over both brokers, weighted by shares', () => {
+    const { active } = watchRows(
+      [item(1, 'NVDA')],
+      [pos('NVDA', 'fio', 10, 1000, 100), pos('NVDA', 't212', 30, 3000, 140)],
+      {},
+      {},
+    );
+    expect(active[0]?.heldAvg).toBe(130);
+    expect(active[0]?.heldCurrency).toBe('USD');
+  });
+
+  it('adds up the gain over both brokers and lists the buys and sells, oldest first', () => {
+    const fio = {
+      ...pos('NVDA', 'fio', 10, 1500, 100),
+      cost: 1000,
+      gain: 500,
+      trades: [
+        { side: 'buy', date: '2025-08-14' },
+        { side: 'sell', date: '2025-09-01' },
+      ],
+    } as Position;
+    const t212 = {
+      ...pos('NVDA', 't212', 5, 600, 100),
+      cost: 500,
+      gain: 100,
+      trades: [{ side: 'buy', date: '2025-03-02' }],
+    } as Position;
+    const { active } = watchRows([item(1, 'NVDA')], [fio, t212], {}, {});
+    expect(active[0]?.heldGain).toBe(600);
+    expect(active[0]?.heldGainPct).toBeCloseTo(0.4);
+    expect(active[0]?.buys).toEqual(['2025-03-02', '2025-08-14']);
+    expect(active[0]?.sells).toEqual(['2025-09-01']);
+  });
+
+  it("compares today's price with the average buy price of what is held", () => {
+    const { active } = watchRows(
+      [item(1, 'NVDA'), item(2, 'ASML')],
+      [pos('NVDA', 'fio', 10, 1000, 100)],
+      { NVDA: quote('NVDA', 125, 120), ASML: quote('ASML', 700, 690) },
+      {},
+    );
+    expect(active[0]?.vsAvg).toBeCloseTo(0.25);
+    expect(active[1]?.vsAvg).toBeUndefined();
+  });
+
+  it('has no average price when nothing is held', () => {
+    const { active } = watchRows([item(1, 'ASML')], [], {}, {});
+    expect(active[0]?.heldAvg).toBeUndefined();
   });
 
   it('warns about reducing a stock that is not held', () => {
@@ -103,6 +168,16 @@ describe('watchRows', () => {
     const { active } = watchRows([item(1, 'META')], [], {}, {});
     expect(active[0]?.price).toBeUndefined();
     expect(active[0]?.dayChange).toBeUndefined();
+  });
+
+  it('orders the active list by priority, the lowest position first', () => {
+    const { active } = watchRows(
+      [item(1, 'META', { position: 3 }), item(2, 'ASML', { position: 1 }), item(3, 'NVDA', { position: 2 })],
+      [],
+      {},
+      {},
+    );
+    expect(active.map((r) => r.item.symbol)).toEqual(['ASML', 'NVDA', 'META']);
   });
 
   it('splits items into active, passive and done, newest done first', () => {

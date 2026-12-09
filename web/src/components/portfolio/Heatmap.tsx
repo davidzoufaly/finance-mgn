@@ -1,6 +1,6 @@
 import { Tooltip as TooltipPrimitive } from 'radix-ui';
 import { useMemo } from 'react';
-import { fczk, fpct, signed } from '@/lib/format';
+import { fczk, fmoney, fpct, signed } from '@/lib/format';
 import type { Position } from '@/lib/portfolio';
 import { treemap } from '@/lib/treemap';
 
@@ -51,6 +51,8 @@ export function Heatmap({ positions }: { positions: Position[] }) {
         dayPct: p.dayPct,
         title: `${p.symbol} · ${p.broker === 'fio' ? 'Fio' : 'T212'}`,
         rows: [
+          // the current price, in the stock's own currency
+          { label: 'Cena', value: p.price === undefined ? '—' : fmoney(p.price, p.currency) },
           {
             label: 'Zisk',
             value:
@@ -77,13 +79,11 @@ export function HeatTiles({ tiles, label }: { tiles: HeatTile[]; label: string }
     [tiles],
   );
   const byKey = useMemo(() => new Map(tiles.map((t) => [t.key, t])), [tiles]);
+  // each tile's share of the whole, shown next to its value (like the donut's tooltip)
+  const total = useMemo(() => tiles.reduce((a, t) => a + t.value, 0), [tiles]);
   return (
     <TooltipPrimitive.Provider delayDuration={80}>
-      <div
-        className="relative aspect-[100/56] w-full overflow-hidden rounded-[10px]"
-        role="img"
-        aria-label={label}
-      >
+      <div className="relative aspect-[100/56] w-full overflow-hidden rounded-[10px]" role="img" aria-label={label}>
         {rects.map((r) => {
           const p = byKey.get(r.key)!;
           const big = r.w > 9 && r.h > 7;
@@ -119,7 +119,7 @@ export function HeatTiles({ tiles, label }: { tiles: HeatTile[]; label: string }
                   className="z-50 min-w-44 rounded-[10px] border border-separator bg-raised px-[0.55rem] py-[0.4rem] text-[10.5px] leading-[1.4] font-medium whitespace-nowrap text-foreground shadow-[0_6px_24px_rgb(0_0_0/0.14)]"
                 >
                   <div className="mb-[0.3rem] font-[650]">{p.title ?? p.label}</div>
-                  <TipRow label="Hodnota" value={fczk(p.value)} />
+                  <TipRow label="Hodnota" value={`${fczk(p.value)} · ${fpct(total ? p.value / total : Number.NaN)}`} />
                   <TipRow
                     label="Dnes"
                     value={

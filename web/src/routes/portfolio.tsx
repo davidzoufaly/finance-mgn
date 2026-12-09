@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { type Mix, Overview, PortfolioHero, type Range } from '../components/portfolio/Overview';
+import { StrategyTab } from '../components/portfolio/StrategyTab';
 import { TradesTab } from '../components/portfolio/TradesTab';
 import { WatchlistTab } from '../components/portfolio/WatchlistTab';
 import { Empty } from '../components/widgets';
@@ -13,22 +14,31 @@ import { mortgageAsOf } from '../lib/mortgage';
 import { isoLocal } from '../lib/portfolio';
 import { useToday, useYear } from '../lib/year';
 
-const RANGE_IDS = ['1m', '3m', '6m', 'ytd', '1r', '3r', '5r', 'vse'] as const;
+const RANGE_IDS = ['1m', '3m', '6m', 'ytd', '1r', '3r', '5r', '10r', 'vse'] as const;
 
 export interface PortfolioSearch {
-  view?: 'prehled' | 'obchody' | 'watchlist';
-  range?: '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
+  view?: 'prehled' | 'obchody' | 'watchlist' | 'strategie';
+  range?: '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | '10r' | 'vse';
   /** the heatmap / donut split: by sector or region (by position when left out) */
   mix?: 'odvetvi' | 'region';
+  /** Obchody filtered to one symbol (the Watchlist links here) */
+  symbol?: string;
+  /** Přehled with this symbol's row in Pozice highlighted and scrolled to (the Watchlist links here) */
+  pozice?: string;
 }
 
 export const Route = createFileRoute('/portfolio')({
   validateSearch: (s: Record<string, unknown>): PortfolioSearch => ({
-    view: s.view === 'obchody' || s.view === 'prehled' || s.view === 'watchlist' ? s.view : undefined,
+    view:
+      s.view === 'obchody' || s.view === 'prehled' || s.view === 'watchlist' || s.view === 'strategie'
+        ? s.view
+        : undefined,
     range: RANGE_IDS.includes(s.range as (typeof RANGE_IDS)[number])
       ? (s.range as (typeof RANGE_IDS)[number])
       : undefined,
     mix: s.mix === 'odvetvi' || s.mix === 'region' ? s.mix : undefined,
+    symbol: typeof s.symbol === 'string' && s.symbol ? s.symbol : undefined,
+    pozice: typeof s.pozice === 'string' && s.pozice ? s.pozice : undefined,
   }),
   component: PortfolioPage,
 });
@@ -76,7 +86,12 @@ function PortfolioPage() {
         value={tab}
         onValueChange={(v) =>
           navigate({
-            search: (s) => ({ ...s, view: v === 'obchody' || v === 'watchlist' ? v : undefined }),
+            search: (s) => ({
+              ...s,
+              view: v === 'obchody' || v === 'watchlist' || v === 'strategie' ? v : undefined,
+              symbol: undefined,
+              pozice: undefined,
+            }),
           })
         }
       >
@@ -89,6 +104,9 @@ function PortfolioPage() {
           </TabsTrigger>
           <TabsTrigger value="watchlist" className="px-3">
             Watchlist
+          </TabsTrigger>
+          <TabsTrigger value="strategie" className="px-3">
+            Strategie
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -132,18 +150,34 @@ function PortfolioPage() {
               year={year}
               range={search.range ?? 'ytd'}
               mix={search.mix ?? 'pozice'}
+              highlight={search.pozice}
               onMix={(m: Mix) =>
                 // the switch sits mid-page: stay where you are
-                navigate({ search: (s) => ({ ...s, mix: m === 'pozice' ? undefined : m }), resetScroll: false })
+                navigate({
+                  search: (s) => ({ ...s, mix: m === 'pozice' ? undefined : m }),
+                  resetScroll: false,
+                })
               }
               onRange={(r: Range) =>
-                navigate({ search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }), resetScroll: false })
+                navigate({
+                  search: (s) => ({ ...s, range: r === 'ytd' ? undefined : r }),
+                  resetScroll: false,
+                })
               }
             />
+          ) : tab === 'strategie' ? (
+            <StrategyTab />
           ) : tab === 'watchlist' ? (
             <WatchlistTab data={data} today={today} />
           ) : (
-            <TradesTab data={data} asOf={asOf} today={today} year={year} />
+            <TradesTab
+              key={search.symbol ?? ''}
+              data={data}
+              asOf={asOf}
+              today={today}
+              year={year}
+              initialSymbol={search.symbol}
+            />
           )}
         </div>
       )}

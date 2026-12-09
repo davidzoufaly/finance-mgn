@@ -17,6 +17,7 @@ import { Route as PrijmyRouteImport } from './routes/prijmy'
 import { Route as RozpocetRouteImport } from './routes/rozpocet'
 import { Route as TransakceRouteImport } from './routes/transakce'
 import { Route as VydajeRouteImport } from './routes/vydaje'
+import { Route as AnalyzaSymbolRouteImport } from './routes/analyza.$symbol'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -58,6 +59,11 @@ const VydajeRoute = VydajeRouteImport.update({
   path: '/vydaje',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnalyzaSymbolRoute = AnalyzaSymbolRouteImport.update({
+  id: '/analyza/$symbol',
+  path: '/analyza/$symbol',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/rozpocet': typeof RozpocetRoute
   '/transakce': typeof TransakceRoute
   '/vydaje': typeof VydajeRoute
+  '/analyza/$symbol': typeof AnalyzaSymbolRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -78,6 +85,7 @@ export interface FileRoutesByTo {
   '/rozpocet': typeof RozpocetRoute
   '/transakce': typeof TransakceRoute
   '/vydaje': typeof VydajeRoute
+  '/analyza/$symbol': typeof AnalyzaSymbolRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/rozpocet': typeof RozpocetRoute
   '/transakce': typeof TransakceRoute
   '/vydaje': typeof VydajeRoute
+  '/analyza/$symbol': typeof AnalyzaSymbolRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -101,6 +110,7 @@ export interface FileRouteTypes {
     | '/rozpocet'
     | '/transakce'
     | '/vydaje'
+    | '/analyza/$symbol'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
     | '/rozpocet'
     | '/transakce'
     | '/vydaje'
+    | '/analyza/$symbol'
   id:
     | '__root__'
     | '/'
@@ -121,6 +132,7 @@ export interface FileRouteTypes {
     | '/rozpocet'
     | '/transakce'
     | '/vydaje'
+    | '/analyza/$symbol'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,6 +144,7 @@ export interface RootRouteChildren {
   RozpocetRoute: typeof RozpocetRoute
   TransakceRoute: typeof TransakceRoute
   VydajeRoute: typeof VydajeRoute
+  AnalyzaSymbolRoute: typeof AnalyzaSymbolRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,6 +205,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VydajeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/analyza/$symbol': {
+      id: '/analyza/$symbol'
+      path: '/analyza/$symbol'
+      fullPath: '/analyza/$symbol'
+      preLoaderRoute: typeof AnalyzaSymbolRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -204,6 +224,7 @@ const rootRouteChildren: RootRouteChildren = {
   RozpocetRoute: RozpocetRoute,
   TransakceRoute: TransakceRoute,
   VydajeRoute: VydajeRoute,
+  AnalyzaSymbolRoute: AnalyzaSymbolRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

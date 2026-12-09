@@ -5,10 +5,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { marketQuery } from '@/lib/api';
 import { fpct, showsZero, signed } from '@/lib/format';
 import { Hint } from '@/components/ui/hint';
-import type { MarketQuote, MarketReturns } from '@/lib/market';
+import { MARKETS, type MarketQuote, type MarketReturns } from '@/lib/market';
 
 const points = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 2 });
-/** big numbers (S&P, DAX, Bitcoin) without decimals, small ones with two */
+/** big numbers (S&P, STOXX, Bitcoin) without decimals, small ones with two */
 const fpoints = (n: number) =>
   n >= 1000 ? new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 }).format(n) : points.format(n);
 
@@ -139,6 +139,27 @@ function ItemBody({ q }: { q: MarketQuote }) {
   );
 }
 
+/** The strip while the quotes load: the same items and height, names shown, numbers as grey bars, so the page doesn't jump. */
+function StripSkeleton() {
+  const bar = 'h-[11px] animate-pulse rounded-sm bg-raised';
+  return (
+    <section aria-label="Trhy dnes" aria-busy className="overflow-x-auto rounded-xl bg-card [scrollbar-width:none]">
+      <ul className="flex min-w-max gap-px bg-separator">
+        {MARKETS.map((m) => (
+          <li key={m.symbol} className="flex flex-auto bg-card">
+            <span className={ITEM.replace('hover:bg-raised/60', '')}>
+              <span className="text-muted-foreground">{m.short ?? m.name}</span>
+              <span className={`${bar} w-9`} />
+              <span className={`${bar} w-7`} />
+              <span className={`${bar} h-[14px]! w-[28px]`} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * A narrow strip of the markets: the level (index points; Bitcoin and gold in US$), today's change in %, and
  * today's prices as a small line. Loads on its own (the page doesn't wait for it) and updates every minute.
@@ -146,8 +167,9 @@ function ItemBody({ q }: { q: MarketQuote }) {
  * a small panel with the returns and the Yahoo link.
  */
 export function MarketStrip() {
-  const { data: quotes } = useQuery(marketQuery);
+  const { data: quotes, isPending } = useQuery(marketQuery);
   const touch = useNoHover();
+  if (isPending) return <StripSkeleton />;
   if (!quotes?.length) return null;
   return (
     <section aria-label="Trhy dnes" className="overflow-x-auto rounded-xl bg-card [scrollbar-width:none]">

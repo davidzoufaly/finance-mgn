@@ -229,6 +229,10 @@ export interface WatchItem {
   action: WatchAction;
   note: string;
   active: boolean;
+  /** place in the active list: the lower, the higher the priority */
+  position: number;
+  /** the price to act at, in the stock's currency; null until set */
+  targetPrice: number | null;
   /** YYYY-MM-DD */
   addedAt: string;
   /** YYYY-MM-DD; null while open */
@@ -252,6 +256,8 @@ export interface PortfolioData {
   quotes: Record<string, Quote>;
   /** symbol → ascending [YYYY-MM-DD, close] (instrument currency, GBp already /100) */
   history: Record<string, [string, number][]>;
+  /** symbol → [YYYY-MM-DD, close] of the highest close before `history` starts (all-time high = this, `history` and today's price) */
+  earlierHigh?: Record<string, [string, number]>;
   /** some prices are older than 15 min and are being refreshed in the background */
   stale?: boolean;
   /** ISO time of the oldest price of a held position (the page says how fresh the prices are) */
@@ -265,6 +271,8 @@ export interface PortfolioData {
   profiles?: Record<string, SymbolProfile>;
   /** the watchlist, open and done items */
   watchlist?: WatchItem[];
+  /** the free ideas note on the Watchlist tab */
+  watchlistNotes?: string;
 }
 
 export interface T212Instrument {

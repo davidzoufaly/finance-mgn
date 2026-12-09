@@ -1,15 +1,21 @@
-import { ChevronRight, ExternalLink } from 'lucide-react';
-import { Fragment, type ReactNode, useState } from 'react';
-import { fczk, fdate, fmoney, fpct, showsZero, signed } from '@/lib/format';
+import { Link } from '@tanstack/react-router';
+import { ChevronRight, ExternalLink, Eye } from 'lucide-react';
+import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
+import { fczk, fdate, fmoney, fpct, fqty, showsZero, signed } from '@/lib/format';
 import {
   heldText,
   type LotMove,
+  type AllTimeHigh,
   lotChange,
+  mergeBrokers,
+  mergeIncome,
   type Position,
   type PositionIncome,
   type TradeRow,
 } from '@/lib/portfolio';
 import { Hint } from '@/components/ui/hint';
+import { athLevel } from '@/lib/ath';
+import { useAddWatch, usePortfolio } from '@/lib/api';
 import { Panel } from '../widgets';
 import { BUY, SELL } from './tradeColors';
 
@@ -24,7 +30,6 @@ const toneOf = (n: number | undefined, shown: string) =>
         : '';
 /** "1 pozice", "3 pozice", "27 pozic" */
 const pozic = (n: number) => `${n} ${n >= 1 && n <= 4 ? 'pozice' : 'pozic'}`;
-const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 
 /** A Kč amount with the instrument-currency amount small underneath (skipped for Kč instruments). */
 function Money({
@@ -80,6 +85,47 @@ function YahooLink({ symbol }: { symbol: string }) {
   );
 }
 
+/**
+ * The watchlist from a position: an eye when the stock is on it (a link to the Watchlist), otherwise a faint
+ * eye on hover that adds it there.
+ */
+function WatchEye({ symbol, watched }: { symbol: string; watched: boolean }) {
+  const add = useAddWatch();
+  const iconCls =
+    'rounded p-0.5 text-muted-foreground outline-none hover:text-blue focus-visible:ring-2 focus-visible:ring-blue';
+  if (watched)
+    return (
+      <Hint content={`${symbol} je na watchlistu`} side="top">
+        <Link
+          to="/portfolio"
+          search={(s) => ({ ...s, view: 'watchlist' as const, symbol: undefined, pozice: undefined })}
+          aria-label={`${symbol} je na watchlistu`}
+          // the row toggles its trades on a click: a click on the eye only opens the Watchlist
+          onClick={(e) => e.stopPropagation()}
+          className={iconCls}
+        >
+          <Eye className="size-3" />
+        </Link>
+      </Hint>
+    );
+  return (
+    <Hint content={`Přidat ${symbol} na watchlist`} side="top">
+      <button
+        type="button"
+        aria-label={`Přidat ${symbol} na watchlist`}
+        disabled={add.isPending}
+        onClick={(e) => {
+          e.stopPropagation();
+          add.mutate(symbol);
+        }}
+        className={`${iconCls} opacity-0 group-hover:opacity-40 hover:opacity-100! focus-visible:opacity-100 disabled:opacity-20`}
+      >
+        <Eye className="size-3" />
+      </button>
+    </Hint>
+  );
+}
+
 /** The trades of one position, under its row. */
 /** Kč, then the % and the amount in the stock's currency, on two lines like the position's own cells */
 function TwoLine({ m, currency }: { m: LotMove; currency: string }) {
@@ -101,11 +147,63 @@ function Pct({ v }: { v?: number }) {
   return <span className={toneOf(v, fpct(v))}>{signed(fpct(v), v)}</span>;
 }
 
+const ATH_LABEL = {
+  up: ['', 'Nejvýš 10 % od historického maxima', 'Nejvýš 5 % od historického maxima', 'Nejvýš 3 % od historického maxima'],
+  down: ['', '20 % a víc pod historickým maximem', '30 % a víc pod historickým maximem', '50 % a víc pod historickým maximem'],
+};
+
+/** An arrow with 1–3 heads (→, ⇢⇢, …) pointing up near the high or down deep under it, in grey. */
+function HeadsArrow({ dir, n, label }: { dir: 'up' | 'down'; n: number; label: string }) {
+  // drawn pointing up in a 10 × 14 box; the down arrow is the same, flipped
+  const heads = Array.from({ length: n }, (_, i) => 1.5 + i * 3.5);
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox="0 0 10 14"
+      className={`h-3.5 w-2.5 shrink-0 self-center text-muted-foreground ${dir === 'down' ? 'rotate-180' : ''}`}
+    >
+      <path d="M5 1.5 V12.5" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+      {heads.map((y) => (
+        <path
+          key={y}
+          d={`M1.8 ${y + 3.2} L5 ${y} L8.2 ${y + 3.2}`}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * Distance from the all-time high: 0 % at the high (no colour), below it in red. An arrow after it, grey: up near
+ * the high (10 / 5 / 3 % → 1–3 heads), down deep under it (20 / 30 / 50 % → 1–3 heads).
+ */
+function AthPct({ v }: { v: number }) {
+  const shown = fpct(v);
+  const level = athLevel(v);
+  return (
+    <span className="inline-flex items-baseline justify-end gap-2 pr-3">
+      <span className={showsZero(shown) ? '' : 'text-red'}>{showsZero(shown) ? shown : signed(shown, v)}</span>
+      {/* after the %; an empty slot of the same width keeps the % lined up in rows without an arrow */}
+      {level ? (
+        <HeadsArrow dir={level.dir} n={level.n} label={ATH_LABEL[level.dir][level.n] ?? ''} />
+      ) : (
+        <span aria-hidden className="w-2.5 shrink-0" />
+      )}
+    </span>
+  );
+}
+
 /**
  * An open position's trades as rows of the table itself, each number under its column: a purchase's price,
  * today's move, its change since it was bought, what it cost and what it is worth now; a sale's realized gain.
  */
-function LotRows({ position: p, today }: { position: Position; today: string }) {
+function LotRows({ position: p, today, brokers }: { position: Position; today: string; brokers: number }) {
   return (
     <>
       {p.trades.toReversed().map((t) => {
@@ -113,15 +211,25 @@ function LotRows({ position: p, today }: { position: Position; today: string }) 
         const cost = t.amountCzk + t.feeCzk;
         return (
           <tr key={t.id} className="border-b border-separator/30 align-top text-xs text-muted-foreground">
-            <td className="py-1 pr-3 pl-5 whitespace-nowrap tabular-nums">
-              {fdate(t.date)} {/* the chart's trade colours, like the Obchody tab */}
+            <td className="py-1 pr-3 pl-7 whitespace-nowrap tabular-nums">
+              {fdate(t.date)}
+              {/* how long ago, up to the day shown */}
+              {today && today >= t.date && <span className="ml-1">({heldText(t.date, today)})</span>}{' '}
+              {/* the chart's trade colours, like the Obchody tab */}
               <span style={{ color: t.side === 'buy' ? BUY : SELL }}>
                 {t.side === 'buy' ? 'nákup' : 'prodej'}
               </span>
+              {/* a stock held at both brokers: which one this trade was at */}
+              {brokers > 1 && (
+                <span className="ml-1.5">
+                  <BrokerBadge broker={t.broker} />
+                </span>
+              )}
             </td>
-            <td className="num py-1">{fnum.format(t.quantity)}</td>
+            <td className="num py-1">{fqty(t.quantity)}</td>
             <td className="num py-1" />
             <td className="num py-1">{fmoney(t.price, t.currency)}</td>
+            <td className="num py-1" />
             <td className="num py-1">{lot && <TwoLine m={lot.day} currency={t.currency} />}</td>
             <td className="num py-1">{lot && <Pct v={lot.day.pct} />}</td>
             <td className="num py-1">
@@ -171,7 +279,7 @@ function LotRows({ position: p, today }: { position: Position; today: string }) 
 function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
   return (
     <tr>
-      <td colSpan={cols} className="pb-2 pl-5">
+      <td colSpan={cols} className="pb-2 pl-7">
         <table className="w-full text-xs">
           <tbody>
             {trades.toReversed().map((t) => (
@@ -180,7 +288,7 @@ function TradeRows({ trades, cols }: { trades: TradeRow[]; cols: number }) {
                 <td className="py-1 pr-3" style={{ color: t.side === 'buy' ? BUY : SELL }}>
                   {t.side === 'buy' ? 'nákup' : 'prodej'}
                 </td>
-                <td className="num py-1 pr-3">{fnum.format(t.quantity)} ks</td>
+                <td className="num py-1 pr-3">{fqty(t.quantity)} ks</td>
                 <td className="num py-1 pr-3">{fmoney(t.price, t.currency)}</td>
                 <td className="num py-1 pr-3 text-foreground">{fczk(t.amountCzk)}</td>
                 <td className="num py-1 pr-3">
@@ -243,8 +351,11 @@ function SortTh<K extends string>({
   sort,
   onSort,
   align,
+  first,
 }: {
   label: string;
+  /** the table's first column, under the rows' chevrons: indented like them */
+  first?: boolean;
   sortKey?: K;
   sort: { key: K; desc: boolean };
   onSort: (key: K) => void;
@@ -254,7 +365,7 @@ function SortTh<K extends string>({
   return (
     <th
       aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}
-      className={`py-1.5 font-medium ${align === 'left' ? 'pr-3 text-left' : 'num'}`}
+      className={`py-1.5 font-medium ${align === 'left' ? `pr-3 text-left ${first ? 'pl-2' : ''}` : 'num'}`}
     >
       {sortKey ? (
         <button
@@ -319,13 +430,14 @@ const sortClosed = (rows: ClosedRow[], key: ClosedKey, desc: boolean) => {
   });
 };
 
-type SortKey = 'symbol' | 'quantity' | 'dayGain' | 'dayPct' | 'gain' | 'gainPct' | 'cost' | 'value';
+type SortKey = 'symbol' | 'quantity' | 'athPct' | 'dayGain' | 'dayPct' | 'gain' | 'gainPct' | 'cost' | 'value';
 /** the columns; prices are in each stock's own currency, so they don't sort (no `sort`) */
 const HEAD: { label: string; sort?: SortKey }[] = [
   { label: 'Symbol', sort: 'symbol' },
   { label: 'ks', sort: 'quantity' },
   { label: 'Cena' },
   { label: 'Prům. cena' },
+  { label: 'Od ATH', sort: 'athPct' },
   { label: 'Dnes', sort: 'dayGain' },
   { label: 'Dnes %', sort: 'dayPct' },
   { label: 'Zisk', sort: 'gain' },
@@ -335,7 +447,7 @@ const HEAD: { label: string; sort?: SortKey }[] = [
 ];
 
 /** Sorts positions by a column; positions without that number (no price) go last either way. */
-const sortPositions = <P extends Position>(ps: P[], key: SortKey, desc: boolean) =>
+const sortPositions = <P extends Position & { athPct?: number }>(ps: P[], key: SortKey, desc: boolean) =>
   ps.toSorted((a, b) => {
     if (key === 'symbol') return (desc ? -1 : 1) * a.symbol.localeCompare(b.symbol);
     const x = a[key];
@@ -365,8 +477,8 @@ const withIncome = (p: Position, paid: PositionIncome | undefined): WithIncome =
   };
 };
 
-/** one label · amount line of the gain hint; none for nothing */
-const gainRow = (label: string, v: number | undefined) =>
+/** one label · amount line of the gain hint; none for nothing. With `of`, the amount as a share of it (%). */
+const gainRow = (label: string, v: number | undefined, of?: number) =>
   v === undefined || !Number.isFinite(v) || v === 0
     ? null
     : [
@@ -374,7 +486,7 @@ const gainRow = (label: string, v: number | undefined) =>
           {label}
         </span>,
         <span key={`${label}-v`} className="text-right">
-          {signed(fczk(v), v)}
+          {of ? signed(fpct(v / of), v) : signed(fczk(v), v)}
         </span>,
       ];
 
@@ -384,19 +496,23 @@ function GainParts({
   fx,
   currency,
   paid,
+  of,
 }: {
   stock?: number;
   fx?: number;
   currency: string;
   paid?: PositionIncome;
+  /** show each part as a % of this (what the shares cost), for the % columns */
+  of?: number;
 }) {
+  const base = of !== undefined && Number.isFinite(of) && of > 0 ? of : undefined;
   return (
     <span className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 tabular-nums">
-      {gainRow('Akcie', stock)}
-      {currency !== 'CZK' && gainRow('Měna', fx)}
-      {gainRow('Dividendy', paid?.dividends)}
-      {gainRow('Daň z dividend', paid?.tax)}
-      {gainRow('Poplatky a jiné', paid?.other)}
+      {gainRow('Akcie', stock, base)}
+      {currency !== 'CZK' && gainRow('Měna', fx, base)}
+      {gainRow('Dividendy', paid?.dividends, base)}
+      {gainRow('Daň z dividend', paid?.tax, base)}
+      {gainRow('Poplatky a jiné', paid?.other, base)}
       {currency === 'CZK' && !paid && (
         <span className="col-span-2 mt-0.5 text-muted-foreground">Obchoduje se v Kč: kurz nehraje roli.</span>
       )}
@@ -409,16 +525,41 @@ export function Positions({
   closed: closedRaw,
   today,
   income,
+  highs,
+  highlight,
 }: {
   open: Position[];
   closed: Position[];
   today?: string;
+  /** symbol → all-time high on the day shown (stock's currency) and its day */
+  highs?: Map<string, AllTimeHigh>;
+  /** this symbol's row is highlighted and scrolled into view (a link from the Watchlist) */
+  highlight?: string;
   /** dividends, tax and fees per holding: counted in Zisk and Realizováno, itemised in their hints */
   income?: Map<string, PositionIncome>;
 }) {
-  const open = openRaw.map((p) => withIncome(p, income?.get(p.key)));
+  // one row per stock: a stock held at both brokers is added up into one
+  const open = mergeBrokers(openRaw).map((p) => {
+    const high = highs?.get(p.symbol);
+    // how far below its all-time high the price is (0 = at the high)
+    const athPct = p.price !== undefined && high !== undefined && high.price > 0 ? p.price / high.price - 1 : undefined;
+    return { ...withIncome(p, mergeIncome(income, p)), brokers: p.brokers, athPct, ath: high };
+  });
   const closed = closedRaw.map((p) => withIncome(p, income?.get(p.key)));
+  // the stocks on the watchlist now (done ones don't count): an eye in their row
+  const watchlist = usePortfolio().watchlist;
+  const watched = new Set((watchlist ?? []).filter((w) => w.doneAt === null).map((w) => w.symbol));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // the highlighted row: brought to the middle of the screen once, when it first renders
+  const scrolled = useRef<string | undefined>(undefined);
+  const scrollHere = useCallback(
+    (el: HTMLTableRowElement | null) => {
+      if (!el || scrolled.current === highlight) return;
+      scrolled.current = highlight;
+      requestAnimationFrame(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+    },
+    [highlight],
+  );
   const [showClosed, setShowClosed] = useState(false);
   // by value, biggest first, until a header is clicked; a second click flips the order
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'value', desc: true });
@@ -458,6 +599,7 @@ export function Positions({
                     sort={sort}
                     onSort={sortBy}
                     align={i === 0 ? 'left' : 'right'}
+                    first={i === 0}
                   />
                 ))}
               </tr>
@@ -468,19 +610,26 @@ export function Positions({
                 return (
                   <Fragment key={p.key}>
                     <tr
-                      className="h-12 cursor-pointer border-b border-separator/60 align-top transition-colors hover:bg-raised/40"
+                      ref={p.symbol === highlight ? scrollHere : undefined}
+                      aria-current={p.symbol === highlight ? 'true' : undefined}
+                      className={`group h-12 cursor-pointer border-b border-separator/60 align-top transition-colors hover:bg-raised/40 ${
+                        p.symbol === highlight ? 'bg-blue/10 shadow-[inset_2px_0_0_var(--color-blue)]' : ''
+                      }`}
                       onClick={() => toggle(p.key)}
                     >
-                      <td className="py-1.5 pr-3">
+                      <td className="py-1.5 pr-3 pl-2">
                         <span className="inline-flex items-center gap-1.5">
                           <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
                             <span className="font-medium">{p.symbol}</span>
                           </Toggle>
                           <YahooLink symbol={p.symbol} />
-                          <BrokerBadge broker={p.broker} />
+                          {p.brokers.map((b) => (
+                            <BrokerBadge key={b} broker={b} />
+                          ))}
+                          <WatchEye symbol={p.symbol} watched={watched.has(p.symbol)} />
                         </span>
                       </td>
-                      <td className="num py-1.5">{fnum.format(p.quantity)}</td>
+                      <td className="num py-1.5">{fqty(p.quantity)}</td>
                       <td className="num py-1.5">
                         {p.price === undefined ? (
                           <span className="text-xs text-muted-foreground">bez ceny</span>
@@ -489,6 +638,15 @@ export function Positions({
                         )}
                       </td>
                       <td className="num py-1.5">{fmoney(p.avgPrice, p.currency)}</td>
+                      <td className="num py-1.5">
+                        {p.athPct !== undefined && p.ath !== undefined && (
+                          <Hint title="Historické maximum" content={`${fmoney(p.ath.price, p.currency)} · ${fdate(p.ath.date)}`}>
+                            <span tabIndex={0} className="outline-none">
+                              <AthPct v={p.athPct} />
+                            </span>
+                          </Hint>
+                        )}
+                      </td>
                       <td className="num py-1.5">
                         {/* Kč, then the move in the stock's own currency; the % has its own column */}
                         <Money czk={p.dayGain} currency="CZK" sign tone />
@@ -531,7 +689,23 @@ export function Positions({
                         </Hint>
                       </td>
                       <td className="num py-1.5">
-                        <Pct v={p.gainPct} />
+                        {/* the same hint as the Kč next to it, as % of the cost */}
+                        <Hint
+                          title={p.paid ? 'Zisk = akcie + měna + dividendy' : 'Zisk = akcie + měna'}
+                          content={
+                            <GainParts
+                              stock={p.currency === 'CZK' ? p.tradeGain : p.stockGain}
+                              fx={p.fxGain}
+                              currency={p.currency}
+                              paid={p.paid}
+                              of={p.cost}
+                            />
+                          }
+                        >
+                          <span tabIndex={0} className="outline-none">
+                            <Pct v={p.gainPct} />
+                          </span>
+                        </Hint>
                       </td>
                       <td className="num py-1.5">
                         <Money czk={p.cost} ccy={p.costCcy} currency={p.currency} />
@@ -540,7 +714,7 @@ export function Positions({
                         <Money czk={p.value} ccy={p.valueCcy} currency={p.currency} />
                       </td>
                     </tr>
-                    {isOpen && <LotRows position={p} today={today ?? ''} />}
+                    {isOpen && <LotRows position={p} today={today ?? ''} brokers={p.brokers.length} />}
                   </Fragment>
                 );
               })}
@@ -551,6 +725,9 @@ export function Positions({
 
       {closed.length > 0 && (
         <Panel
+          // a click anywhere on the top strip opens / closes it (closed, the strip is the whole card)
+          onHeaderClick={() => setShowClosed((v) => !v)}
+          collapsed={!showClosed}
           title={
             <Toggle open={showClosed} label="Uzavřené pozice" onClick={() => setShowClosed((v) => !v)}>
               Uzavřené pozice
@@ -571,7 +748,7 @@ export function Positions({
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-muted-foreground">
-                    {CLOSED_HEAD.map((h) => (
+                    {CLOSED_HEAD.map((h, i) => (
                       <SortTh
                         key={h.label}
                         label={h.label}
@@ -579,6 +756,7 @@ export function Positions({
                         sort={closedSort}
                         onSort={sortClosedBy}
                         align={h.align}
+                        first={i === 0}
                       />
                     ))}
                   </tr>
@@ -589,16 +767,17 @@ export function Positions({
                     return (
                       <Fragment key={p.key}>
                         <tr
-                          className="cursor-pointer border-b border-separator/60 hover:bg-raised/40"
+                          className="group cursor-pointer border-b border-separator/60 hover:bg-raised/40"
                           onClick={() => toggle(p.key)}
                         >
-                          <td className="py-1.5 pr-3">
+                          <td className="py-1.5 pr-3 pl-2">
                             <span className="inline-flex items-center gap-1.5">
                               <Toggle open={isOpen} label={p.symbol} onClick={() => toggle(p.key)}>
                                 <span className="font-medium">{p.symbol}</span>
                               </Toggle>
                               <YahooLink symbol={p.symbol} />
                               <BrokerBadge broker={p.broker} />
+                              <WatchEye symbol={p.symbol} watched={watched.has(p.symbol)} />
                             </span>
                           </td>
                           <td className="py-1.5 pr-3 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -636,7 +815,27 @@ export function Positions({
                           </td>
                           {/* the gain on what the sold shares cost */}
                           <td className="num py-1.5 font-medium">
-                            <Pct v={p.realizedPct} />
+                            {/* the same hint as the Kč next to it, as % of what the sold shares cost */}
+                            <Hint
+                              title={
+                                p.paid
+                                  ? 'Realizováno = akcie + měna + dividendy'
+                                  : 'Realizováno = akcie + měna'
+                              }
+                              content={
+                                <GainParts
+                                  stock={p.tradeRealized - (p.currency === 'CZK' ? 0 : p.realizedFxCzk)}
+                                  fx={p.realizedFxCzk}
+                                  currency={p.currency}
+                                  paid={p.paid}
+                                  of={p.soldCost}
+                                />
+                              }
+                            >
+                              <span tabIndex={0} className="outline-none">
+                                <Pct v={p.realizedPct} />
+                              </span>
+                            </Hint>
                           </td>
                         </tr>
                         {isOpen && <TradeRows trades={p.trades} cols={6} />}

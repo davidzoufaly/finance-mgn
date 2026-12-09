@@ -129,6 +129,27 @@ export const WatchPatchBody = Schema.Struct({
     Schema.String.check(Schema.makeFilter((s: string) => s.length <= 2000 || 'Poznámka je moc dlouhá.')),
   ),
   active: Schema.optional(Schema.Boolean),
+  targetPrice: Schema.optional(
+    Schema.NullOr(
+      Schema.Number.check(Schema.makeFilter((n: number) => (Number.isFinite(n) && n > 0) || 'Cena musí být kladné číslo.')),
+    ),
+  ),
+});
+
+export const WatchOrderBody = Schema.Struct({ ids: Schema.Array(Schema.Int) });
+
+export const WatchNotesBody = Schema.Struct({
+  text: Schema.String.check(
+    Schema.makeFilter((s: string) => s.length <= 20_000 || 'Poznámka je moc dlouhá.'),
+  ),
+});
+
+export const StrategyBody = Schema.Struct({
+  /** investing: the skill's STRATEGY.md; general: the database */
+  category: Schema.Literals(['investing', 'general']).annotate(fail('Neplatná kategorie.')),
+  items: Schema.Array(
+    Schema.String.check(Schema.makeFilter((s: string) => s.length <= 1000 || 'Pravidlo je moc dlouhé.')),
+  ).check(Schema.makeFilter((a: readonly string[]) => a.length <= 500 || 'Pravidel je moc.')),
 });
 
 // ---------- endpoints ----------
@@ -232,6 +253,26 @@ export class PortfolioGroup extends HttpApiGroup.make('portfolio')
     HttpApiEndpoint.post('syncT212', '/t212/sync', { success: Json, error: ApiError }),
     HttpApiEndpoint.put('mapT212', '/t212/mapping', { payload: MappingBody, success: Ok, error: ApiError }),
     HttpApiEndpoint.post('refresh', '/refresh', { success: Json, error: ApiError }),
+    HttpApiEndpoint.put('saveWatchNotes', '/watchlist-notes', {
+      payload: WatchNotesBody,
+      success: Ok,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.put('reorderWatch', '/watchlist-order', {
+      payload: WatchOrderBody,
+      success: Ok,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.get('strategy', '/strategy', { success: Json, error: ApiError }),
+    // the /stock-analysis skill's reports (JSON files it writes), read-only
+    HttpApiEndpoint.get('analyses', '/analyses', { success: Json, error: ApiError }),
+    HttpApiEndpoint.get('analysis', '/analyses/:symbol', {
+      params: { symbol: Schema.String },
+      query: { date: Schema.optional(isoDate()) },
+      success: Json,
+      error: ApiError,
+    }),
+    HttpApiEndpoint.put('saveStrategy', '/strategy', { payload: StrategyBody, success: Ok, error: ApiError }),
     HttpApiEndpoint.post('addWatch', '/watchlist', { payload: WatchAddBody, success: Created, error: ApiError }),
     HttpApiEndpoint.put('updateWatch', '/watchlist/:id', {
       params: { id: Schema.Int },

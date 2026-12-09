@@ -10,8 +10,8 @@ type Row = Record<string, unknown>;
 export type Chart = NonNullable<ReturnType<typeof parseChart>>;
 export type FetchResult = 'ok' | 'unknown' | 'failed';
 
-/** "Same money, same days" benchmarks: MSCI World and S&P 500, accumulating ETFs in EUR. */
-export const BENCHMARKS = ['EUNL.DE', 'SXR8.DE'] as const;
+/** "Same money, same days" benchmarks: MSCI World, S&P 500 and STOXX Europe 600, accumulating ETFs in EUR. */
+export const BENCHMARKS = ['EUNL.DE', 'SXR8.DE', 'XSX6.DE'] as const;
 
 const toTrade = (r: Row): Trade => ({
   id: Number(r.id),
@@ -301,6 +301,13 @@ export function makePortfolioStore(db: DatabaseSync) {
       .all(from) as Row[])
       if (charted.has(String(r.symbol)))
         (history[String(r.symbol)] ??= []).push([String(r.date), Number(r.close)]);
+    // the highs from before that window, so the page can tell how far a price is from its all-time high
+    // (SQLite gives the bare `date` of the row holding the MAX)
+    const earlierHigh: Record<string, [string, number]> = {};
+    for (const r of db
+      .prepare('SELECT symbol, date, MAX(close) AS high FROM price_history WHERE date < ? GROUP BY symbol')
+      .all(from) as Row[])
+      if (charted.has(String(r.symbol))) earlierHigh[String(r.symbol)] = [String(r.date), Number(r.high)];
     const needed = neededSymbols();
     const state = fetchState();
     const now = Date.now();
@@ -316,6 +323,7 @@ export function makePortfolioStore(db: DatabaseSync) {
       ),
       quotes,
       history,
+      earlierHigh,
       // symbols in a back-off (failed / unknown) don't count, so the page stops polling for them
       stale: needed.some((s) => needsFetch(state.get(s) ?? {}, now)),
       pricesAsOf: fetched.toSorted()[0],

@@ -4,6 +4,7 @@ import { DB_PATH, makeRepo, openDatabase, type Repo } from '../db.ts';
 import { makePortfolioStore, type PortfolioStore } from '../store/portfolio.ts';
 import { makeProfilesStore, type ProfilesStore } from '../store/profiles.ts';
 import { makeT212Store, type T212Store } from '../store/t212.ts';
+import { type GeneralStrategyStore, makeGeneralStrategyStore } from '../store/strategy.ts';
 import { makeWatchlistStore, type WatchlistStore } from '../store/watchlist.ts';
 
 /** An `Error` thrown by sync store code as the user-facing ApiError (the stores throw Czech messages). */
@@ -23,6 +24,7 @@ export class Db extends Context.Service<
     readonly t212: T212Store;
     readonly profiles: ProfilesStore;
     readonly watchlist: WatchlistStore;
+    readonly strategyGeneral: GeneralStrategyStore;
     run<A>(f: () => A): Effect.Effect<A, ApiError>;
   }
 >()('warren/Db') {
@@ -41,6 +43,7 @@ export class Db extends Context.Service<
         t212: makeT212Store(db),
         profiles: makeProfilesStore(db),
         watchlist: makeWatchlistStore(db),
+        strategyGeneral: makeGeneralStrategyStore(db),
         run: (f) => Effect.try({ try: f, catch: toApiError }),
       });
     }),

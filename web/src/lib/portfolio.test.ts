@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioData, Trade } from '../../shared/types.ts';
 import {
+  allTimeHigh,
+  mergeBrokers,
+  mergeIncome,
+  type Position,
   averageHold,
   buildPositions,
   daysText,
@@ -68,6 +72,88 @@ const buys = [
   trade({ symbol: 'AAA', date: '2026-08-03', side: 'buy', quantity: 10, price: 200 }),
 ];
 const sell = trade({ symbol: 'AAA', date: '2026-09-01', side: 'sell', quantity: 5, price: 300 });
+
+describe('mergeBrokers', () => {
+  const part = (broker: 'fio' | 't212', over: Partial<Position>): Position =>
+    ({
+      key: `BRK-B|${broker}`,
+      symbol: 'BRK-B',
+      broker,
+      currency: 'USD',
+      price: 500,
+      dayPct: 0.01,
+      realizedCzk: 0,
+      soldCost: 0,
+      realizedFxCzk: 0,
+      spreadCzk: 0,
+      fees: 0,
+      trades: [],
+      ...over,
+    }) as Position;
+
+  it('adds up a stock held at two brokers into one row', () => {
+    const [m, ...rest] = mergeBrokers([
+      part('fio', { quantity: 10, cost: 80_000, costCcy: 4000, value: 110_000, valueCcy: 5000, dayGain: 1000, gainCcy: 1000 }),
+      part('t212', { quantity: 5, cost: 50_000, costCcy: 2250, value: 55_000, valueCcy: 2500, dayGain: 500, gainCcy: 250 }),
+    ]);
+    expect(rest).toEqual([]);
+    expect(m).toMatchObject({
+      key: 'BRK-B|*',
+      brokers: ['fio', 't212'],
+      quantity: 15,
+      avgPrice: 6250 / 15,
+      cost: 130_000,
+      value: 165_000,
+      gain: 35_000,
+      dayGain: 1500,
+      dayPct: 0.01,
+      gainCcy: 1250,
+    });
+    expect(m?.gainPct).toBeCloseTo(35 / 130);
+  });
+
+  it('leaves the value out when one part has no price', () => {
+    const [m] = mergeBrokers([
+      part('fio', { quantity: 1, cost: 1, costCcy: 1, value: 2 }),
+      part('t212', { quantity: 1, cost: 1, costCcy: 1, value: undefined }),
+    ]);
+    expect(m?.value).toBeUndefined();
+    expect(m?.gain).toBeUndefined();
+  });
+
+  it('keeps a stock at one broker as it is', () => {
+    const p = part('fio', { quantity: 1, cost: 1, costCcy: 1 });
+    expect(mergeBrokers([p])).toEqual([{ ...p, brokers: ['fio'] }]);
+  });
+
+  it('adds up what both parts paid out', () => {
+    const [m] = mergeBrokers([part('fio', { quantity: 1 }), part('t212', { quantity: 1 })]);
+    const income = new Map([
+      ['BRK-B|fio', { dividends: 10, tax: -1, other: 0, net: 9 }],
+      ['BRK-B|t212', { dividends: 5, tax: -1, other: -1, net: 3 }],
+    ]);
+    expect(mergeIncome(income, m!)).toEqual({ dividends: 15, tax: -2, other: -1, net: 12 });
+  });
+});
+
+describe('allTimeHigh', () => {
+  it('takes the highest close up to the day shown, not after it', () => {
+    expect(allTimeHigh(data([]), 'AAA', '2025-12-31')).toEqual({ date: '2025-12-31', price: 150 });
+    expect(allTimeHigh(data([]), 'AAA', '2026-12-08')).toEqual({ date: '2026-12-04', price: 300 });
+  });
+
+  it('counts the highs from before the history the page has, and a higher price today', () => {
+    expect(allTimeHigh(data([], { earlierHigh: { AAA: ['2021-11-05', 500] } }), 'AAA', '2026-12-08')).toEqual({
+      date: '2021-11-05',
+      price: 500,
+    });
+    expect(allTimeHigh(data([]), 'AAA', '2026-12-08', 320)).toEqual({ date: '2026-12-08', price: 320 });
+  });
+
+  it('knows nothing without a price', () => {
+    expect(allTimeHigh(data([]), 'ZZZ', '2026-12-08')).toBeUndefined();
+  });
+});
 
 describe('closeOn', () => {
   const s: [string, number][] = [
@@ -263,7 +349,7 @@ describe('xirr', () => {
   });
 });
 
-/** flat world: USD 20 Kč, EUR 25 Kč, stock 100 $, both benchmarks 10 € (Mon 2. 3. 2026 … ) */
+/** flat world: USD 20 Kč, EUR 25 Kč, stock 100 $, every benchmark 10 € (Mon 2. 3. 2026 … ) */
 const flat = (trades: Trade[], benchFrom: Record<string, [string, number][]> = {}): PortfolioData => ({
   trades,
   quotes: {},
@@ -273,6 +359,7 @@ const flat = (trades: Trade[], benchFrom: Record<string, [string, number][]> = {
     AAA: [['2026-03-02', 100]],
     'EUNL.DE': [['2026-03-02', 10]],
     'SXR8.DE': [['2026-03-02', 10]],
+    'XSX6.DE': [['2026-03-02', 10]],
     ...benchFrom,
   },
 });
@@ -297,6 +384,7 @@ describe('valueSeries', () => {
     expect(pts[0]).toMatchObject({ date: '2026-03-02', value: 20_000, invested: 20_159 });
     expect(pts[0]!.msci).toBeCloseTo(20_159, 6);
     expect(pts[0]!.sp500).toBeCloseTo(20_159, 6);
+    expect(pts[0]!.europe).toBeCloseTo(20_159, 6);
   });
 
   it('a benchmark that doubles doubles its line', () => {
@@ -634,7 +722,7 @@ describe('fioImportGuard', () => {
 });
 
 describe('periodChange', () => {
-  const pt = (date: string, value: number, invested: number) => ({ date, value, msci: value, sp500: value, invested, income: 0 });
+  const pt = (date: string, value: number, invested: number) => ({ date, value, msci: value, sp500: value, europe: value, invested, income: 0 });
   it('no money in or out: the plain change', () => {
     const r = periodChange([pt('2026-01-01', 1000, 1000), pt('2026-12-31', 1100, 1000)], [], 'value');
     expect(r.abs).toBe(100);

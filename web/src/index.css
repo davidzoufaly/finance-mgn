@@ -86,8 +86,8 @@
     color: var(--foreground);
   }
   :focus-visible {
-    outline: 1px solid var(--color-blue);
-    outline-offset: 1px;
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
   }
   input,
   select,
@@ -119,6 +119,12 @@
   --ts-chart-11: #9be15d;
   --ts-chart-12: #d08c4a;
   --ts-chart-13: #2fb7a8;
+  --ts-chart-14: #c9a0ff;
+  --ts-chart-15: #6e8b3d;
+  --ts-chart-16: #b8336a;
+  --ts-chart-17: #e8c39e;
+  --ts-chart-18: #1f6f8b;
+  --ts-chart-19: #a2845e;
   --ts-chart-tooltip-background: var(--color-raised);
   --ts-chart-tooltip-color: var(--color-foreground);
   --ts-chart-tooltip-border: 1px solid var(--color-separator);

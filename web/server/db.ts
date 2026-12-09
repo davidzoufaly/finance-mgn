@@ -258,6 +258,22 @@ export function openDatabase(path = DB_PATH): DatabaseSync {
     );
     CREATE UNIQUE INDEX IF NOT EXISTS watchlist_open ON watchlist(symbol) WHERE done_at IS NULL;
   `);
+  // the order of the active list (lower = higher priority); existing items keep the order they were added in
+  if (
+    !(db.prepare("SELECT name FROM pragma_table_info('watchlist')").all() as Row[]).some((c) => c.name === 'position')
+  ) {
+    db.exec('ALTER TABLE watchlist ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
+    db.exec('UPDATE watchlist SET position = id');
+  }
+  // the price to act at, typed in by hand (instrument currency); null until set
+  if (
+    !(db.prepare("SELECT name FROM pragma_table_info('watchlist')").all() as Row[]).some(
+      (c) => c.name === 'target_price',
+    )
+  )
+    db.exec('ALTER TABLE watchlist ADD COLUMN target_price REAL');
+  // Strategie → Obecné: general money rules, a list in order (the investing rules live in the skill's STRATEGY.md)
+  db.exec('CREATE TABLE IF NOT EXISTS strategy_general (position INTEGER PRIMARY KEY, text TEXT NOT NULL)');
   db.exec('PRAGMA foreign_keys = ON;');
   return db;
 }

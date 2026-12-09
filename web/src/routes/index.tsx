@@ -161,7 +161,7 @@ function KeyCard({ label, value, sub, badge, tone }: { label: string; value: Rea
         <span className="truncate text-xs text-muted-foreground">{label}</span>
         {badge !== undefined && <span className={cn('shrink-0 text-xs font-semibold tabular-nums', toneClass[tone])}>{badge}</span>}
       </div>
-      <div className="truncate text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums">{value}</div>
+      <div className="truncate text-[25px] leading-tight font-bold tracking-[-0.02em] tabular-nums">{value}</div>
       {sub && <div className="truncate text-xs text-muted-foreground tabular-nums">{sub}</div>}
     </div>
   );
@@ -457,7 +457,7 @@ function OverviewPage() {
               plan={g.plan}
             />
             <ChartBox title="Aktiva podle typu" legend={types.filter((t) => t.value > 0).map((t) => t.type)}>
-              <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} />
+              <Pie rows={types.map((t): Bar => ({ label: t.type, value: t.value }))} label="Aktiva podle typu" height={190} donut />
             </ChartBox>
           </ChartGrid>
           <ChartBox title="Aktiva podle typu po čtvrtletích" legend={typeNames}>

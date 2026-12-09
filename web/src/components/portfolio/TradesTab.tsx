@@ -1,8 +1,8 @@
-import { ChevronDown, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { type ComponentProps, type FormEvent, useMemo, useState } from 'react';
 import type { Broker, PortfolioData } from '../../../shared/types.ts';
 import { NativeSelect } from '@/components/ui/native-select';
-import { fczk, fdate, fmoney, signed } from '@/lib/format';
+import { fczk, fdate, fmoney, fqty, signed } from '@/lib/format';
 import { Hint } from '@/components/ui/hint';
 import { useAddCash, useDeleteCash } from '@/lib/api';
 import { buildPositions, cashInCzk } from '@/lib/portfolio';
@@ -96,7 +96,6 @@ function DeleteCash({ id, date }: { id: number; date: string }) {
 }
 
 const CASH_LABEL = { dividend: 'dividenda', tax: 'daň', fee: 'poplatek', other: 'kompenzace' } as const;
-const fnum = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 const toneOf = (n: number | undefined) =>
   n === undefined || !Number.isFinite(n) ? '' : n > 0 ? 'text-green' : n < 0 ? 'text-red' : '';
 const sum = (xs: (number | undefined)[]) =>
@@ -130,17 +129,9 @@ function sortRows<T>(rows: T[], get: (r: T) => string | number | undefined, desc
   });
 }
 
-/** A filter <select> with its own chevron, inset like the Radix select triggers on Transakce (12 px from the edge). */
+/** A compact filter <select>; NativeSelect draws the chevron, inset like the Radix select triggers on Transakce. */
 function FilterSelect(props: ComponentProps<typeof NativeSelect>) {
-  return (
-    <span className="relative inline-flex">
-      <NativeSelect {...props} className="h-7 w-auto cursor-pointer appearance-none pr-8 pl-3 text-xs" />
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 opacity-50"
-      />
-    </span>
-  );
+  return <NativeSelect {...props} className="h-7 w-auto pl-3 text-xs" />;
 }
 
 /** The Obchody tab: the year's trades, dividends, taxes and fees in one list, newest first, with filters and totals. */
@@ -149,8 +140,16 @@ export function TradesTab({
   asOf,
   today,
   year,
-}: { data: PortfolioData; asOf: string; today: string; year: number }) {
-  const [symbol, setSymbol] = useState('');
+  initialSymbol,
+}: {
+  data: PortfolioData;
+  asOf: string;
+  today: string;
+  year: number;
+  /** start filtered to this symbol (a link from the Watchlist) */
+  initialSymbol?: string;
+}) {
+  const [symbol, setSymbol] = useState(initialSymbol ?? '');
   const [broker, setBroker] = useState<'' | Broker>('');
   // row types switched off by the toggles: buy / sell, and the cash kinds
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -349,7 +348,7 @@ export function TradesTab({
                     <td className="py-1.5 pr-3" style={{ color: t.side === 'buy' ? BUY : SELL }}>
                       {t.side === 'buy' ? 'nákup' : 'prodej'}
                     </td>
-                    <td className="num py-1.5">{fnum.format(t.quantity)}</td>
+                    <td className="num py-1.5">{fqty(t.quantity)}</td>
                     <td className="num py-1.5">{fmoney(t.price, t.currency)}</td>
                     <td className="num py-1.5">{fczk(t.amountCzk)}</td>
                     <td className="num py-1.5">

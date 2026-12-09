@@ -132,7 +132,7 @@ export class Portfolio extends Context.Service<
         });
 
       return Portfolio.of({
-        data: db.run(() => ({ ...store.portfolioData(), watchlist: db.watchlist.list() })),
+        data: db.run(() => ({ ...store.portfolioData(), watchlist: db.watchlist.list(), watchlistNotes: db.watchlist.notes() })),
         refresh,
         refreshAll,
         refreshInBackground: background.kick,

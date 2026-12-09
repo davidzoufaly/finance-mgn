@@ -1,6 +1,6 @@
 import { barX, barY, defineChart, dot, group, lineY, ruleY, text } from '@tanstack/charts';
 import { crosshair } from '@tanstack/charts/crosshair';
-import { pie, polar, radialArc, radialText } from '@tanstack/charts/polar';
+import { pie, polar, radialArc, radialRule, radialText } from '@tanstack/charts/polar';
 import { Chart } from '@tanstack/charts/react';
 import { scaleBand } from '@tanstack/charts/scales/band';
 import { scaleLinear } from '@tanstack/charts/scales/linear';
@@ -20,6 +20,8 @@ export interface SeriesRow {
 export interface Bar {
   label: string;
   value: number;
+  /** what a grouped slice ("Ostatní") is made of: the pie's tooltip lists them */
+  parts?: Bar[];
 }
 
 /** Chart on a Wallet card, with an optional title and legend. */
@@ -53,7 +55,7 @@ export function ChartBox({
     // fills its grid cell; the chart sits vertically centred under the title/legend row
     <div className="chart flex h-full min-w-0 flex-col rounded-[18px] bg-card p-4">
       {(title || legend || actions || legendExtra) && (
-        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+        <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
           {title && <span className="font-medium text-muted-foreground">{title}</span>}
           {legend?.map((s, i) => {
             const color = legendCycle ? sliceColor(i, s) : `var(--ts-chart-${i + 1})`;
@@ -67,7 +69,11 @@ export function ChartBox({
               );
             const off = hidden?.includes(s) ?? false;
             return (
-              <Hint key={s} title={s} content={<span className="text-muted-foreground">Kliknutím {off ? 'zobrazíš' : 'skryješ'}</span>}>
+              <Hint
+                key={s}
+                title={s}
+                content={<span className="text-muted-foreground">Kliknutím {off ? 'zobrazíš' : 'skryješ'}</span>}
+              >
                 <button
                   type="button"
                   aria-pressed={!off}
@@ -90,8 +96,8 @@ export function ChartBox({
   );
 }
 
-/** how many distinct slice colours there are (the 6 first, then 6 more; 7 is the rest's grey) */
-export const SLICE_COLORS = 12;
+/** how many distinct slice colours there are (the 6 first, then 12 more; 7 is the rest's grey) */
+export const SLICE_COLORS = 18;
 /** a slice's colour by its place: the palette in order, never repeated; "Ostatní" grey */
 export const sliceColor = (i: number, label?: string) =>
   label === 'Ostatní' || i >= SLICE_COLORS ? 'var(--ts-chart-7)' : `var(--ts-chart-${i < 6 ? i + 1 : i + 2})`;
@@ -212,27 +218,37 @@ export function HBars({
         ...(values
           ? [
               // no label where there is no value yet (e.g. a quarter still to come)
-              text(rows.filter((r) => Number.isFinite(r.value)), {
-                x: 'value',
-                y: 'label',
-                key: (d) => `v|${d.label}`,
-                text: (d) => format(d.value),
-                fill: 'var(--ts-chart-1)',
-                fontSize: 10,
-                fontWeight: 600,
-                anchor: (d) => (d.value < 0 ? 'end' : 'start'),
-                dx: (d) => (d.value < 0 ? -6 : 6),
-              }),
+              text(
+                rows.filter((r) => Number.isFinite(r.value)),
+                {
+                  x: 'value',
+                  y: 'label',
+                  key: (d) => `v|${d.label}`,
+                  text: (d) => format(d.value),
+                  fill: 'var(--ts-chart-1)',
+                  fontSize: 10,
+                  fontWeight: 600,
+                  anchor: (d) => (d.value < 0 ? 'end' : 'start'),
+                  dx: (d) => (d.value < 0 ? -6 : 6),
+                },
+              ),
             ]
           : []),
       ],
       scales: {
         y: { scale: () => scaleBand().padding(0.25) },
         x: values
-          ? { scale: scaleLinear().domain([lo < 0 ? lo - pad : 0, hi + pad]), nice: true, grid: true, axis: { ticks: { format } } }
+          ? {
+              scale: scaleLinear().domain([lo < 0 ? lo - pad : 0, hi + pad]),
+              nice: true,
+              grid: true,
+              axis: { ticks: { format } },
+            }
           : { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
       },
       // just the bar's own name and value ("Investice Q1  23,1 tis. Kč"), no chart title
+      // no ring drawn around the hovered bar (the tooltip says which one it is)
+      focusRing: false,
       tooltip: {
         use: tooltip,
         content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
@@ -268,6 +284,8 @@ export function VBars({
         x: { scale: () => scaleBand().padding(0.3) },
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format } } },
       },
+      // no ring drawn around the hovered bar (the tooltip says which one it is)
+      focusRing: false,
       tooltip: tip(
         (d) => String(d.label),
         (d) => ({ label: label, value: tipFormat(num(d.value)) }),
@@ -358,14 +376,11 @@ export function GroupedBars({
         // stacked columns stay slim; grouped ones keep their room for side-by-side bars
         x: { scale: () => scaleBand().padding(stacked ? 0.7 : P) },
         y: { scale: scaleLinear, nice: true, grid: true, axis: { ticks: { format: (v) => fk0(v) } } },
-        ...(!stacked && values ? { xv: { channel: 'x', scale: scaleLinear().domain([0, xs.length + P]), axis: false } } : {}),
+        ...(!stacked && values
+          ? { xv: { channel: 'x', scale: scaleLinear().domain([0, xs.length + P]), axis: false } }
+          : {}),
       },
-      tooltip: tipAllSeries(
-        rows,
-        series,
-        (r) => kczk(r.value),
-        diffRows(diff, kczk),
-      ),
+      tooltip: tipAllSeries(rows, series, (r) => kczk(r.value), diffRows(diff, kczk)),
     });
   }, [rows, series, stacked, totals, values, diff]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
@@ -403,7 +418,16 @@ const columnDots = (data: readonly SeriesRow[], yScale?: string) =>
   );
 const columnBand = () => crosshair({ x: { band: { fill: '#ffffff', fillOpacity: 0.06, radius: 6 } }, y: false });
 /** small value label just above a point, in the series' colour */
-const LABEL = { x: 'x', y: 'value', z: 'series', color: 'series', dy: -9, fontSize: 10, fontWeight: 500, anchor: 'middle' } as const;
+const LABEL = {
+  x: 'x',
+  y: 'value',
+  z: 'series',
+  color: 'series',
+  dy: -9,
+  fontSize: 10,
+  fontWeight: 500,
+  anchor: 'middle',
+} as const;
 
 /**
  * Lines over ordered categories. `ratio` adds one more line on its own % axis on the right
@@ -448,7 +472,8 @@ export function Lines({
   diff?: TipDiff;
 }) {
   const definition = useMemo(() => {
-    const gaps = (rs: readonly SeriesRow[]) => rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
+    const gaps = (rs: readonly SeriesRow[]) =>
+      rs.map((r) => ({ ...r, value: Number.isFinite(r.value) ? r.value : null }));
     const opts = { x: 'x', y: 'value', z: 'series', color: 'series', points } as const;
     const ratioValues = (ratio?.rows ?? []).map((r) => r.value).filter(Number.isFinite);
     const values = rows.map((r) => r.value).filter(Number.isFinite);
@@ -467,7 +492,8 @@ export function Lines({
     }
     const xs = [...new Set(rows.map((r) => r.x))];
     const lastX = xs.findLast((x) => rows.filter((r) => r.x === x).every((r) => Number.isFinite(r.value)));
-    const labelled = (rs: readonly SeriesRow[]) => rs.filter((r) => Number.isFinite(r.value) && (labels !== 'last' || r.x === lastX));
+    const labelled = (rs: readonly SeriesRow[]) =>
+      rs.filter((r) => Number.isFinite(r.value) && (labels !== 'last' || r.x === lastX));
     return defineChart({
       marks: [
         // the main lines, then the muted ones fainter and thinner so the main one leads
@@ -481,7 +507,13 @@ export function Lines({
         ...(ratio ? [lineY(gaps(ratio.rows), { ...opts, key: (d) => `${d.x}|${d.series}`, yScale: 'ratio' })] : []),
         ...(refLines?.length
           ? [
-              ruleY(refLines, { y: 'value', stroke: GOLD, strokeOpacity: 0.45, strokeWidth: 1, strokeDasharray: '4 4' }),
+              ruleY(refLines, {
+                y: 'value',
+                stroke: GOLD,
+                strokeOpacity: 0.45,
+                strokeWidth: 1,
+                strokeDasharray: '4 4',
+              }),
               // labels on the left end, where the lines are still low and don't cover them
               text(refLines, {
                 x: () => rows[0]?.x ?? '',
@@ -499,7 +531,15 @@ export function Lines({
           : []),
         ...(markers?.length
           ? [
-              dot(markers, { x: 'x', y: 'value', key: (d) => `mk|${d.label}`, r: 5, fill: GOLD, stroke: '#1c1c1e', strokeWidth: 2 }),
+              dot(markers, {
+                x: 'x',
+                y: 'value',
+                key: (d) => `mk|${d.label}`,
+                r: 5,
+                fill: GOLD,
+                stroke: '#1c1c1e',
+                strokeWidth: 2,
+              }),
               text(markers, {
                 x: 'x',
                 y: 'value',
@@ -519,21 +559,21 @@ export function Lines({
         ...(ratio ? [columnDots(ratio.rows, 'ratio')] : []),
         ...(labels
           ? [
-              text(
-                labelled(rows),
-                {
-                  ...LABEL,
-                  key: (d) => `t|${d.x}|${d.series}`,
-                  text: (d) => format(d.value),
-                  dy: (d) => dyOf.get(`${d.x}|${d.series}`) ?? ABOVE,
-                },
-              ),
+              text(labelled(rows), {
+                ...LABEL,
+                key: (d) => `t|${d.x}|${d.series}`,
+                text: (d) => format(d.value),
+                dy: (d) => dyOf.get(`${d.x}|${d.series}`) ?? ABOVE,
+              }),
               ...(ratio
                 ? [
-                    text(
-                      labelled(ratio.rows),
-                      { ...LABEL, key: (d) => `t|${d.x}|${d.series}`, text: (d) => pctTick(d.value), yScale: 'ratio', dy: BELOW },
-                    ),
+                    text(labelled(ratio.rows), {
+                      ...LABEL,
+                      key: (d) => `t|${d.x}|${d.series}`,
+                      text: (d) => pctTick(d.value),
+                      yScale: 'ratio',
+                      dy: BELOW,
+                    }),
                   ]
                 : []),
             ]
@@ -598,12 +638,15 @@ export function DateLines({
   muted = [],
   format = fk0,
   tipFormat = kczk,
+  tipNote,
 }: {
   rows: readonly SeriesRow[];
   series: string[];
   label: string;
   height?: number;
   events?: readonly DateEvent[];
+  /** more text after a series' value in the tooltip (e.g. its change since the period's start) */
+  tipNote?: (r: SeriesRow) => string | undefined;
   format?: Fmt;
   tipFormat?: Fmt;
   /** series drawn fainter and thinner (e.g. benchmarks next to the portfolio) */
@@ -667,16 +710,24 @@ export function DateLines({
       tooltip: tipAllSeries(
         rows,
         series,
-        (r) => tipFormat(r.value),
+        (r) => {
+          const note = tipNote?.(r);
+          return note ? `${tipFormat(r.value)} · ${note}` : tipFormat(r.value);
+        },
         // the events' own rows (they may start with heading rows: no colour, no value, drawn as a section)
         (here) => (here[0] ? (evAt.get(here[0].x) ?? []).flatMap((e) => e.rows) : []),
         (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x) ? fdate(x) : x),
       ),
     });
-  }, [rows, series, events, format, tipFormat, muted]);
+  }, [rows, series, events, format, tipFormat, muted, tipNote]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }
 
+/** where a small slice's outside label sits (ring = 1): just outside, or further out next to a close neighbour */
+const NEAR = 1.2;
+const FAR = 1.45;
+/** how many of a grouped slice's parts its tooltip lists by name */
+const TIP_PARTS = 15;
 /** Pie of positive parts (sheet: asset types). */
 export function Pie({
   rows,
@@ -685,6 +736,7 @@ export function Pie({
   donut = false,
   labelsOutside = false,
   minLabel = 0.05,
+  smallOutside = false,
   tipFormat = kczk,
 }: {
   rows: Bar[];
@@ -694,21 +746,31 @@ export function Pie({
   donut?: boolean;
   /** write each slice's % just outside it (small charts, e.g. in a card) instead of on the slice */
   labelsOutside?: boolean;
-  /** slices below this share get no % label */
+  /** slices below this share get no % label (or one outside the ring, with `smallOutside`) */
   minLabel?: number;
+  /** big slices keep their % on the slice, the small ones get it just outside the ring */
+  smallOutside?: boolean;
   /** the hover tooltip's value format (default: tis. Kč) */
   tipFormat?: Fmt;
 }) {
   const definition = useMemo(() => {
     const data = rows.filter((r) => r.value > 0);
     const slices = pie(data, { value: 'value' });
+    const small = smallOutside && !labelsOutside ? slices.filter((d) => d.fraction < minLabel) : [];
+    // a small slice's label sits just outside the ring, or further out when the one before is close and near
+    const far = new Set<string>();
+    small.forEach((d, i) => {
+      const prev = small[i - 1];
+      if (prev && !far.has(prev.label) && Math.abs(num(d.angle) - num(prev.angle)) < 0.3) far.add(d.label);
+    });
     // the palette, in order; a rest slice ("Ostatní") is always grey (matches ChartBox's legend dots)
     const colors = data.map((r, i) => sliceColor(i, r.label));
     return defineChart({
       marks: [
         polar({
           // outside labels need room around the ring
-          inset: labelsOutside ? 24 : 4,
+          // room for the outside labels inside the chart (the focus outline goes round it, not through a label)
+          inset: labelsOutside ? 24 : smallOutside && small.length ? 46 : 4,
           radiusRatio: 0.9,
           marks: [
             radialArc(slices, { innerRadius: (l) => (donut ? l.radius * 0.55 : 0), color: 'label', key: 'label' }),
@@ -727,6 +789,28 @@ export function Pie({
                 baseline: 'middle',
               },
             ),
+            // a thin line from the ring to each outside label
+            radialRule(small, {
+              angle: 'angle',
+              radius1: 1.03,
+              radius2: (d) => (far.has(d.label) ? FAR : NEAR) - 0.08,
+              key: (d) => `line|${d.label}`,
+              stroke: 'var(--color-muted-foreground)',
+              strokeOpacity: 0.6,
+              strokeWidth: 1,
+            }),
+            // the small slices' % outside the ring; close neighbours alternate near and far so they do not overlap
+            radialText(small, {
+              angle: 'angle',
+              radius: (d) => (far.has(d.label) ? FAR : NEAR),
+              text: (d) => `${Math.round(d.fraction * 100)} %`,
+              key: (d) => `out|${d.label}`,
+              fill: 'var(--color-muted-foreground)',
+              fontSize: 10,
+              fontWeight: 600,
+              anchor: 'middle',
+              baseline: 'middle',
+            }),
           ],
           // pie slices carry their angles in radians; labels sit at 62 % of the radius
           scales: {
@@ -739,20 +823,40 @@ export function Pie({
       // no ring drawn around the hovered slice (the tooltip says which one it is)
       focusRing: false,
       color: { domain: data.map((r) => r.label), range: colors },
-      tooltip: tip(
-        (d) => String(d.label),
-        (d) => {
+      tooltip: {
+        use: tooltip,
+        content: (points: readonly TipPoint[], ctx: { primaryPoint?: unknown }) => {
+          const first = (ctx.primaryPoint ?? points[0]) as TipPoint | undefined;
+          const d = (first?.datum ?? {}) as Record<string, unknown>;
           const total = data.reduce((a, r) => a + r.value, 0);
+          const share = (v: number) => fpct(total ? v / total : Number.NaN);
           // the slice's colour (the hovered point may be its % label, drawn in the text colour)
           const i = data.findIndex((r) => r.label === d.label);
-          return {
+          const row = {
             label: 'hodnota',
-            value: `${tipFormat(num(d.value))} · ${fpct(total ? num(d.value) / total : Number.NaN)}`,
-            color: i < 0 ? undefined : colors[i],
+            value: `${tipFormat(num(d.value))} · ${share(num(d.value))}`,
+            color: i < 0 ? first?.color : colors[i],
+          };
+          // a grouped slice lists what is in it, biggest first; a long list ends with how many more
+          const parts = (i < 0 ? undefined : data[i]!.parts) ?? [];
+          const shown = parts.slice(0, TIP_PARTS);
+          const more = parts.slice(TIP_PARTS);
+          const moreValue = more.reduce((a, r) => a + r.value, 0);
+          return {
+            title: first ? String(d.label) : '',
+            rows: [
+              row,
+              // a heading row (no colour, no value) draws a line between the whole slice and its parts
+              ...(parts.length ? [{ label: 'Z toho', value: '' }] : []),
+              ...shown.map((r) => ({ label: r.label, value: `${tipFormat(r.value)} · ${share(r.value)}` })),
+              ...(more.length
+                ? [{ label: `+${more.length} dalších`, value: `${tipFormat(moreValue)} · ${share(moreValue)}` }]
+                : []),
+            ],
           };
         },
-      ),
+      },
     });
-  }, [rows, donut, labelsOutside, minLabel, tipFormat]);
+  }, [rows, donut, labelsOutside, minLabel, smallOutside, tipFormat]);
   return <Chart definition={definition} height={height} ariaLabel={label} />;
 }

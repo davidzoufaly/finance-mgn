@@ -25,17 +25,35 @@ export function Panel({
   title,
   aside,
   className,
+  onHeaderClick,
+  collapsed = false,
+  heading: H = 'h2',
   children,
 }: {
   title: ReactNode;
+  /** the title's heading level: h3 for a panel inside a page section */
+  heading?: 'h2' | 'h3';
   aside?: ReactNode;
   className?: string;
+  /** a click anywhere on the header (its whole top strip) does this, e.g. opens a collapsed panel; keep a
+   *  button in the title for the keyboard */
+  onHeaderClick?: () => void;
+  /** only the header shows (a closed panel): as much room under the title as above it */
+  collapsed?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className={cn('min-w-0 rounded-[18px] bg-card px-4 pt-3.5 pb-2', className)}>
-      <div className="mb-1 flex items-baseline justify-between gap-4">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
+    <section className={cn('min-w-0 rounded-[18px] bg-card px-4 pt-3.5 pb-2', collapsed && 'pb-0', className)}>
+      <div
+        onClick={onHeaderClick}
+        className={cn(
+          'mb-1 flex items-baseline justify-between gap-4',
+          // clickable: the header takes the panel's top padding too, so the whole top strip is the target
+          onHeaderClick && '-mx-4 -mt-3.5 mb-0 cursor-pointer rounded-t-[18px] px-4 pt-3.5 pb-2',
+          collapsed && 'mb-0 rounded-b-[18px] pb-3.5',
+        )}
+      >
+        <H className="text-[15px] font-semibold">{title}</H>
         {aside && <div className="text-xs text-muted-foreground">{aside}</div>}
       </div>
       {children}
@@ -84,7 +102,7 @@ function KpiTile({ c }: { c: Kpi }) {
       </div>
       <div className="min-w-0">
         <div
-          className={`truncate text-[17px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+          className={`truncate text-[19px] leading-snug font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
         >
           {c.value}
         </div>
@@ -165,7 +183,7 @@ export function SmallKpis({ cells }: { cells: (Kpi | null)[] }) {
             <span className="block truncate text-[11px] text-muted-foreground tabular-nums">{c.sub}</span>
           </span>
           <span
-            className={`shrink-0 text-[15px] font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
+            className={`shrink-0 text-[16px] font-semibold tabular-nums ${toneText[c.tone ?? 'neutral']}`}
           >
             {c.value}
           </span>
@@ -212,7 +230,7 @@ export function Tile({
       <div className="truncate text-xs text-muted-foreground">{label}</div>
       <div
         className={cn(
-          'text-[22px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
+          'text-[25px] leading-tight font-bold tracking-[-0.02em] tabular-nums',
           clip && 'truncate',
           fill === 'value' && 'flex flex-1 flex-col justify-center',
           toneText[tone],
@@ -250,7 +268,7 @@ export function Stat({
   return (
     <div className="min-w-0">
       <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className={`${big ? 'text-xl' : 'text-[17px]'} font-semibold tabular-nums ${toneText[tone]}`}>
+      <div className={`${big ? 'text-[22px]' : 'text-[19px]'} font-semibold tabular-nums ${toneText[tone]}`}>
         {value}
       </div>
       {sub && <div className="text-[11px] text-muted-foreground tabular-nums">{sub}</div>}

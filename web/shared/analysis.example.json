@@ -1,0 +1,367 @@
+{
+  "version": 1,
+  "symbol": "EXMPL",
+  "company": "Příklad Corp.",
+  "date": "2026-12-09",
+  "currency": "USD",
+  "verdict": "Kandidát na nákup",
+  "summary": "Kvalitní firma se silnou cenovou sílou, ale dnešní cena už většinu růstu započítává. Kupoval bych po třetinách pod $95.",
+  "price": 104.2,
+  "buyPrice": 92,
+  "entryCeiling": 95,
+  "intrinsic": {
+    "low": 88,
+    "base": 101,
+    "high": 118
+  },
+  "score": 6.8,
+  "expires": "2027-02-04",
+  "sections": [
+    {
+      "id": "uvod",
+      "title": "Přehled",
+      "blocks": [
+        {
+          "type": "text",
+          "text": "Ukázková data, ne skutečná firma. **Rozhoduje jediná otázka:** udrží si firma marže, až zpomalí růst?"
+        },
+        {
+          "type": "tiles",
+          "items": [
+            {
+              "label": "Cena akcie (8. 12.)",
+              "value": "$104,20"
+            },
+            {
+              "label": "Tržní kapitalizace",
+              "value": "$42,1 mld."
+            },
+            {
+              "label": "P/E (vykázané, TTM)",
+              "value": "24,8×",
+              "sub": "10letý medián 22×"
+            }
+          ],
+          "source": "Zdroj: [Yahoo Finance](https://finance.yahoo.com), 8. 12. 2026"
+        },
+        {
+          "type": "table",
+          "title": "Vstupní filtr: moje pravidla",
+          "columns": [
+            "Pravidlo",
+            "Výsledek",
+            "Důkaz"
+          ],
+          "rows": [
+            [
+              "Aspoň 6 měsíců od IPO",
+              "✅",
+              "IPO 2004"
+            ],
+            [
+              "Zisková firma",
+              "✅",
+              "Čistý zisk TTM $1,7 mld."
+            ],
+            [
+              "Roste rychleji než trh",
+              "⚠️",
+              "Tržby 5 let +9 % ročně vs. S&P 500 +7 %"
+            ]
+          ]
+        },
+        {
+          "type": "callout",
+          "tone": "good",
+          "text": "**Prošla** — žádné vyřazovací pravidlo neselhalo."
+        }
+      ]
+    },
+    {
+      "id": "fundamenty",
+      "title": "1. Fundamenty",
+      "blocks": [
+        {
+          "type": "bars",
+          "title": "Tržby po kvartálech",
+          "unit": "mld. $",
+          "points": [
+            {
+              "label": "Q3 25",
+              "value": 2.41
+            },
+            {
+              "label": "Q4 25",
+              "value": 2.55
+            },
+            {
+              "label": "Q1 26",
+              "value": 2.6
+            },
+            {
+              "label": "Q2 26",
+              "value": 2.71
+            },
+            {
+              "label": "Q3 26",
+              "value": 2.78
+            },
+            {
+              "label": "Q4 26*",
+              "value": 2.9,
+              "forecast": true
+            }
+          ],
+          "source": "Zdroj: 10-Q Q3 2026; * guidance"
+        },
+        {
+          "type": "line",
+          "title": "Meziroční růst tržeb",
+          "unit": "%",
+          "points": [
+            {
+              "label": "Q3 25",
+              "value": 14.2
+            },
+            {
+              "label": "Q4 25",
+              "value": 12.8
+            },
+            {
+              "label": "Q1 26",
+              "value": 11.1
+            },
+            {
+              "label": "Q2 26",
+              "value": 10.4
+            },
+            {
+              "label": "Q3 26",
+              "value": 9.6
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "moat",
+      "title": "5. Konkurenční výhody a rizika",
+      "blocks": [
+        {
+          "type": "cards",
+          "items": [
+            {
+              "title": "Cenová síla",
+              "text": "Zdražuje nad inflaci bez odlivu zákazníků.",
+              "tone": "good"
+            },
+            {
+              "title": "Zpomalení růstu",
+              "text": "Růst tržeb klesá pět kvartálů po sobě.",
+              "tone": "bad"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "valuace",
+      "title": "6. Valuace",
+      "blocks": [
+        {
+          "type": "calculator",
+          "price": 104.2,
+          "eps": 4.2,
+          "years": 4,
+          "divYield": 1.1,
+          "initial": "Základní",
+          "presets": [
+            {
+              "name": "Pesimistický",
+              "growth": 6,
+              "pe": 17,
+              "story": "Růst se zastaví na úrovni inflace a trh přestane platit prémii."
+            },
+            {
+              "name": "Základní",
+              "growth": 10,
+              "pe": 22,
+              "story": "Růst pokračuje tempem posledních let, násobek na mediánu."
+            },
+            {
+              "name": "Optimistický",
+              "growth": 14,
+              "pe": 25,
+              "story": "Nový segment se chytí a marže dál rostou."
+            }
+          ],
+          "source": "Můj orientační výpočet (valuation.py scenarios)."
+        }
+      ]
+    },
+    {
+      "id": "nakup",
+      "title": "8. Za kolik bych kupoval?",
+      "blocks": [
+        {
+          "type": "zones",
+          "price": 104.2,
+          "ceiling": 95,
+          "zones": [
+            {
+              "name": "Velmi atraktivní",
+              "from": null,
+              "to": 70.7,
+              "text": "30 %+ pod hodnotou."
+            },
+            {
+              "name": "Atraktivní",
+              "from": 70.7,
+              "to": 80.8,
+              "text": "20–30 % pod hodnotou."
+            },
+            {
+              "name": "Spíš levná",
+              "from": 80.8,
+              "to": 90.9,
+              "text": "10–20 % pod hodnotou.",
+              "support": "Podpora $84–87"
+            },
+            {
+              "name": "Férová cena",
+              "from": 90.9,
+              "to": 111.1,
+              "text": "±10 % kolem hodnoty. Strop vstupu $95.",
+              "support": "Podpora $92–94"
+            },
+            {
+              "name": "Drahá",
+              "from": 111.1,
+              "to": null,
+              "text": "Víc než 10 % nad hodnotou."
+            }
+          ],
+          "source": "valuation.py value (zóny 0,7 / 0,8 / 0,9 / 1,1 × základ $101). Zóny jsou valuační, ne technické úrovně."
+        },
+        {
+          "type": "callout",
+          "tone": "warn",
+          "title": "🟡 Korekce / strach",
+          "text": "S&P 500 je pod 200denním průměrem. Kupuju pomaleji, ne vůbec."
+        },
+        {
+          "type": "price",
+          "title": "Cena za 2 roky s podporami a odpory",
+          "points": [
+            {
+              "date": "2025-01-03",
+              "close": 88
+            },
+            {
+              "date": "2025-04-04",
+              "close": 84.5
+            },
+            {
+              "date": "2025-07-03",
+              "close": 96
+            },
+            {
+              "date": "2025-10-03",
+              "close": 93
+            },
+            {
+              "date": "2026-01-02",
+              "close": 101
+            },
+            {
+              "date": "2026-04-03",
+              "close": 92.5
+            },
+            {
+              "date": "2026-07-02",
+              "close": 108
+            },
+            {
+              "date": "2026-10-02",
+              "close": 112
+            },
+            {
+              "date": "2026-12-08",
+              "close": 104.2
+            }
+          ],
+          "bands": [
+            {
+              "kind": "support",
+              "from": 92,
+              "to": 94,
+              "label": "$92–94"
+            },
+            {
+              "kind": "support",
+              "from": 84,
+              "to": 87,
+              "label": "$84–87"
+            },
+            {
+              "kind": "resistance",
+              "from": 111,
+              "to": 113,
+              "label": "$111–113"
+            }
+          ],
+          "ma200": 100.4
+        }
+      ]
+    },
+    {
+      "id": "hodnoceni",
+      "title": "9. Celkové hodnocení",
+      "blocks": [
+        {
+          "type": "scores",
+          "items": [
+            {
+              "label": "Kvalita byznysu",
+              "value": 8
+            },
+            {
+              "label": "Finanční zdraví",
+              "value": 8
+            },
+            {
+              "label": "Růstový potenciál",
+              "value": 6
+            },
+            {
+              "label": "Současná valuace",
+              "value": 5
+            },
+            {
+              "label": "Konkurenční výhoda",
+              "value": 8
+            },
+            {
+              "label": "Riziko investice",
+              "value": 4,
+              "inverted": true
+            }
+          ],
+          "total": 6.8,
+          "source": "Celkové skóre = průměr šesti hodnot, riziko jako 10 − riziko."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "label": "10-Q Q3 2026",
+      "url": "https://www.sec.gov"
+    }
+  ],
+  "plan": {
+    "now": "Nekupovat, čekat.",
+    "when": "Po odrazu od podpory $92–94 (týdenní close zpět nad $94).",
+    "size": "Tier L, po třetinách."
+  }
+}

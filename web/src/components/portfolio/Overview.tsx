@@ -1,5 +1,5 @@
 import { Info } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useState } from 'react';
 import type { PortfolioData } from '../../../shared/types.ts';
 import {
   type Bar,
@@ -9,10 +9,11 @@ import {
   Pie,
   type SeriesRow,
   SLICE_COLORS,
+  kczk,
 } from '@/components/charts';
 import { Hint } from '@/components/ui/hint';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { fczk, fmoney, fpct, signed } from '@/lib/format';
+import { fczk, fmoney, fpct, fqty, signed } from '@/lib/format';
 import {
   averageHold,
   incomeByPosition,
@@ -22,6 +23,8 @@ import {
   cashFlows,
   daysText,
   fxOn,
+  allTimeHigh,
+  type AllTimeHigh,
   cashInCzk,
   periodChange,
   seriesStart,
@@ -32,6 +35,7 @@ import {
   returns,
   tradeMarks,
   type TradeRow,
+  type ValuePoint,
   valueSeries,
 } from '@/lib/portfolio';
 import { exposure } from '@/lib/profiles';
@@ -43,7 +47,7 @@ import { type HeatTile, Heatmap, HeatTiles } from './Heatmap';
 import { Positions } from './Positions';
 import { BUY, MIXED, ring, SELL } from './tradeColors';
 
-export type Range = '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | 'vse';
+export type Range = '1m' | '3m' | '6m' | 'ytd' | '1r' | '3r' | '5r' | '10r' | 'vse';
 /** chart periods, as months back from the day shown; YTD from 1. 1., Vše from the first trade (months 0) */
 const RANGES: { id: Range; label: string; months: number }[] = [
   { id: '1m', label: '1M', months: 1 },
@@ -53,14 +57,24 @@ const RANGES: { id: Range; label: string; months: number }[] = [
   { id: '1r', label: '1R', months: 12 },
   { id: '3r', label: '3R', months: 36 },
   { id: '5r', label: '5R', months: 60 },
+  { id: '10r', label: '10R', months: 120 },
   { id: 'vse', label: 'Vše', months: 0 },
 ];
 /** the benchmarks follow the same money in and out (dividends taken out included), so the line is just the value */
 const PORTFOLIO = 'Portfolio';
-const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500'];
+const SERIES = [PORTFOLIO, 'MSCI World', 'S&P 500', 'STOXX 600'];
 /** the benchmark lines can be switched off in the legend; the choice is remembered in this browser */
-const INDEXES = ['MSCI World', 'S&P 500'];
+const INDEXES = ['MSCI World', 'S&P 500', 'STOXX 600'];
 const HIDDEN_KEY = 'portfolio.hiddenIndexes';
+/** the main chart in % (change since the period's start) instead of tis. Kč; remembered like the hidden lines */
+// v2: the default flipped to % (relative); a fresh key so an old saved "Kč" doesn't override it
+const RELATIVE_KEY = 'portfolio.chartRelative.v2';
+const pp1 = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+/** 16.5 → "16,5 %" (a value already in %) */
+const pctPoints = (n: number) => `${pp1.format(n)} %`;
+const pp1Fixed = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** 16.5 → "+16,5 %", 18 → "+18,0 %" (the tooltip: one decimal always, like the legend) */
+const pctPointsSigned = (n: number) => signed(`${pp1Fixed.format(n)} %`, n);
 const TRADES_KEY = 'portfolio.hideTrades';
 
 const when = new Intl.DateTimeFormat('cs-CZ', {
@@ -72,8 +86,7 @@ const when = new Intl.DateTimeFormat('cs-CZ', {
 const toneText = (n: number) => (n > 0 ? 'text-green' : n < 0 ? 'text-red' : '');
 const pct = (n: number) => (Number.isFinite(n) ? signed(fpct(n), n) : '—');
 /** a difference of two percentages, in percentage points */
-const pp = (n: number) =>
-  Number.isFinite(n) ? signed(fpct(n).replace(/\s*%$/, '\u00a0p.\u00a0b.'), n) : '—';
+const pp = (n: number) => (Number.isFinite(n) ? signed(fpct(n).replace(/\s*%$/, '\u00a0p.\u00a0b.'), n) : '—');
 /** `iso` n months earlier, the day clamped to the month's end (31. 3. − 1 month → 28. 2.) */
 const monthsBefore = (iso: string, n: number) => {
   const idx = Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1 - n;
@@ -85,16 +98,14 @@ const monthsBefore = (iso: string, n: number) => {
 
 /** "3. 11. 2026 · nákup GOOG 7 ks · 293,68 US$" */
 /**
- * Trade marks: colours none of the lines use (blue portfolio, orange MSCI, green S&P) — white buys,
- * purple sells, yellow for a point with both.
+ * Trade marks: colours none of the lines use (blue portfolio, orange MSCI, green S&P,
+ * purple STOXX) — copper buys, brown sells, yellow for a point with both.
  */
 /** shares: Czech decimal comma, at most 4 decimals (T212 buys fractions) */
-const qtyFmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 4 });
 /** "nákup GOOG 7 ks · 293,68 US$" (the day is the heading above it) */
 const tradeLabel = (t: TradeRow) =>
-  `${t.side === 'buy' ? 'nákup' : 'prodej'} ${t.symbol} ${qtyFmt.format(t.quantity)} ks · ${fmoney(t.price, t.currency)}`;
-const dayLabel = (iso: string) =>
-  `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}`;
+  `${t.side === 'buy' ? 'nákup' : 'prodej'} ${t.symbol} ${fqty(t.quantity)} ks · ${fmoney(t.price, t.currency)}`;
+const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}`;
 
 /**
  * Tooltip rows of one chart point's trades, grouped by day: a heading per day ("Obchody 12. 11. 2026 (2)",
@@ -174,14 +185,15 @@ const PALETTE = [
 const chartColor = (i: number) => PALETTE[i % PALETTE.length]!;
 
 /**
- * The donut's slices (biggest first): each of at least 2 % on its own, at most as many as there are colours
- * (no colour twice), the rest together as "Ostatní".
+ * The donut's slices (biggest first): each of more than 1 % on its own, at most as many as there are colours
+ * (no colour twice), the rest together as "Ostatní" (with its parts, for the tooltip).
  */
 const withRest = (vals: Bar[]): Bar[] => {
   const total = vals.reduce((a, v) => a + v.value, 0);
-  const own = vals.filter((v) => v.value >= total * 0.02).slice(0, SLICE_COLORS);
+  const own = vals.filter((v) => v.value > total * 0.01).slice(0, SLICE_COLORS);
   const rest = total - own.reduce((a, v) => a + v.value, 0);
-  return rest > 0 ? [...own, { label: 'Ostatní', value: rest }] : own;
+  const parts = vals.filter((v) => !own.includes(v)).toSorted((a, b) => b.value - a.value);
+  return rest > 0 ? [...own, { label: 'Ostatní', value: rest, parts }] : own;
 };
 
 /** what the heatmap and the donut split the portfolio by */
@@ -204,7 +216,7 @@ function Movers({ best, worst }: { best: Position[]; worst: Position[] }) {
         <span className="block">—</span>
       ) : (
         ps.map((x, i) => (
-          <span key={x.key} className="grid grid-cols-[1fr_auto] gap-x-2 py-0.5 text-[13px]">
+          <span key={x.key} className="grid grid-cols-[1fr_auto] gap-x-2 py-0.5 text-[11.5px]">
             <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
               {/* the colour of its segment in the bar above */}
               {dots && <span className="size-2 shrink-0 rounded-full" style={{ background: chartColor(i) }} />}
@@ -212,7 +224,7 @@ function Movers({ best, worst }: { best: Position[]; worst: Position[] }) {
             </span>
             <span className={`text-right ${toneText(x.gain!)}`}>{signed(fczk(x.gain!), x.gain!)}</span>
             {/* under it: % of what it cost, and the gain in the stock's own currency */}
-            <span className="col-span-2 text-right text-[11px] text-muted-foreground">
+            <span className="col-span-2 text-right text-[10px] text-muted-foreground">
               {pct(x.gainPct ?? Number.NaN)}
               {x.currency !== 'CZK' && x.gainCcy !== undefined && Number.isFinite(x.gainCcy)
                 ? ` · ${signed(fmoney(x.gainCcy, x.currency), x.gainCcy)}`
@@ -238,6 +250,108 @@ function Movers({ best, worst }: { best: Position[]; worst: Position[] }) {
  * The whole gain as one bar, like Výdaje's category bar: a segment for each of the biggest gainers by its
  * part of the gain, the rest (all other positions, their losses taken off) in grey. Only with a gain.
  */
+/** 20 000 → "20×", 2.5 → "2,5×" */
+const timesFmt = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 1 });
+/** what 1 Kč put in is worth now: "0,95", "1,93" */
+const perKc = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const times = (n: number) => `${timesFmt.format(n >= 10 ? Math.round(n) : n)}×`;
+
+/**
+ * Under the chart: how the portfolio got from the period's start to now, split into own money put in
+ * (net of sales and dividends taken out) and what the market made. start + vklady + zisk = now.
+ */
+function PeriodGrowth({ points, label, ret }: { points: ValuePoint[]; label: string; ret: number }) {
+  const a = points[0];
+  const b = points.at(-1);
+  if (!a || !b || a.date === b.date) return null;
+  const start = a.value;
+  const end = b.value;
+  const deposits = b.invested - a.invested;
+  const gain = end - start - deposits;
+  const put = start + deposits;
+  const parts = [
+    { key: 'start', name: 'Na začátku', amount: start, color: 'var(--color-muted-foreground)' },
+    { key: 'in', name: deposits < 0 ? 'Výběry' : 'Vklady', amount: deposits, color: 'var(--ts-chart-1)' },
+    {
+      key: 'gain',
+      name: gain < 0 ? 'Ztráta' : 'Zisk',
+      amount: gain,
+      color: gain < 0 ? 'var(--color-red)' : 'var(--color-green)',
+    },
+  ];
+  // each part is its own piece, as wide as its amount; a withdrawal or a loss is striped
+  const whole = parts.reduce((t, x) => t + Math.max(0, x.amount), 0);
+  const shown = parts.filter((x) => x.amount !== 0 && !(x.key === 'start' && !(start > 0)));
+  const span = shown.reduce((t, x) => t + Math.abs(x.amount), 0);
+  // the gain shows its return (like the chart's legend: Modified Dietz), the other pieces their share of the bar
+  const share = (n: number) => (whole > 0 ? fpct(Math.abs(n) / whole) : '');
+  const pctOf = (x: (typeof parts)[number]) => (x.key === 'gain' ? pct(ret) : share(x.amount));
+  const amountText = (x: (typeof parts)[number]) =>
+    x.key === 'start' ? fczk(x.amount) : signed(fczk(x.amount), x.amount);
+  // what fits in a piece of this width (share of the bar): all, name and %, just the %, nothing
+  const fit = (w: number) => (w >= 0.3 ? 3 : w >= 0.16 ? 2 : w >= 0.06 ? 1 : 0);
+  return (
+    <div className="mt-2 border-t border-separator pt-2.5 text-[11px] tabular-nums">
+      <p className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-muted-foreground">{label}</span>
+        <span>
+          {start > 0 ? fczk(start) : 'nic'} → <span className="font-medium">{fczk(end)}</span>
+        </span>
+        {start > 0 && end / start >= 2 && <span className="text-muted-foreground">({times(end / start)})</span>}
+        {/* what each Kč of own money (the start value counts as money put in) is worth now */}
+        {put > 0 && end > 0 && (
+          <span className="text-muted-foreground">
+            · 1 Kč vložená → <span className="text-foreground">{perKc.format(end / put)} Kč</span>
+          </span>
+        )}
+      </p>
+      {span > 0 && (
+        <TooltipProvider delayDuration={100}>
+          <span
+            className="mt-2 flex h-5 gap-0.5 overflow-hidden rounded-full bg-raised"
+            role="img"
+            aria-label={shown.map((x) => `${x.name} ${amountText(x)}`).join(', ')}
+          >
+            {shown.map((x) => {
+              const level = fit(Math.abs(x.amount) / span);
+              const cut = x.amount < 0;
+              return (
+                <Tooltip key={x.key}>
+                  <TooltipTrigger asChild>
+                    <span
+                      className={`flex h-full min-w-1 items-center justify-center overflow-hidden px-2 text-[10.5px] font-semibold whitespace-nowrap hover:brightness-125 ${cut ? 'text-white' : 'text-black/75'}`}
+                      style={{
+                        flexGrow: Math.abs(x.amount),
+                        flexBasis: 0,
+                        background: cut
+                          ? `repeating-linear-gradient(-45deg, ${x.color} 0 4px, color-mix(in oklab, ${x.color} 45%, transparent) 4px 8px)`
+                          : x.color,
+                      }}
+                    >
+                      <span className="truncate">
+                        {level === 3
+                          ? `${x.name} ${amountText(x)} · ${pctOf(x)}`
+                          : level === 2
+                            ? `${x.name} ${pctOf(x)}`
+                            : level === 1
+                              ? pctOf(x)
+                              : ''}
+                      </span>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent sideOffset={6} className="tabular-nums">
+                    <span className="font-medium">{x.name}</span> · {amountText(x)} · {pctOf(x)}
+                  </TooltipContent>
+                </Tooltip>
+              );
+            })}
+          </span>
+        </TooltipProvider>
+      )}
+    </div>
+  );
+}
+
 function GainShareBar({ best, total }: { best: Position[]; total: number }) {
   if (!(total > 0) || best.length === 0) return null;
   const top = best.map((x, i) => ({ key: x.key, name: x.symbol, amount: x.gain!, color: chartColor(i) }));
@@ -247,7 +361,10 @@ function GainShareBar({ best, total }: { best: Position[]; total: number }) {
     ...(rest > 0 ? [{ key: 'rest', name: 'Ostatní', amount: rest, color: 'var(--color-muted-foreground)' }] : []),
   ];
   // the top ones may add up to more than the whole gain (the others lost): then they share the bar
-  const whole = Math.max(total, top.reduce((a, x) => a + x.amount, 0));
+  const whole = Math.max(
+    total,
+    top.reduce((a, x) => a + x.amount, 0),
+  );
   return (
     <span className="my-auto block py-3">
       <TooltipProvider delayDuration={100}>
@@ -300,6 +417,23 @@ function SideBy({ main, side }: { main: string; side: string[] }) {
 }
 
 /** The page headline, on both tabs: the portfolio's value, today's change and the value in dollars. */
+
+/** A label with a small info icon; hovering or focusing it opens a hint (how the number is made). */
+function LabelHint({ label, title, content }: { label: string; title: string; content: ReactNode }) {
+  return (
+    <Hint side="right" title={title} content={content}>
+      <span
+        tabIndex={0}
+        aria-label={`${label}: jak se počítá`}
+        className="inline-flex w-fit cursor-help items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-blue"
+      >
+        {label}
+        <Info aria-hidden className="size-3 opacity-60" />
+      </span>
+    </Hint>
+  );
+}
+
 export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf: string; today: string }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
   const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
@@ -325,9 +459,7 @@ export function PortfolioHero({ data, asOf, today }: { data: PortfolioData; asOf
         {pct(day === 0 ? 0 : t.dayPct)}
       </p>
       {Number.isFinite(usdRate) && (
-        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-          {fmoney(t.value / usdRate, 'USD', 0)}
-        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{fmoney(t.value / usdRate, 'USD', 0)}</p>
       )}
     </Hero>
   );
@@ -343,6 +475,7 @@ export function Overview({
   onRange,
   mix = 'pozice',
   onMix,
+  highlight,
 }: {
   data: PortfolioData;
   /** the day shown (today, or 31. 12. of a past year) */
@@ -354,6 +487,8 @@ export function Overview({
   /** what the heatmap and the donut split the portfolio by */
   mix?: Mix;
   onMix?: (m: Mix) => void;
+  /** a symbol whose Pozice row is highlighted and scrolled to */
+  highlight?: string;
 }) {
   const pos = useMemo(() => buildPositions(data, asOf, today), [data, asOf, today]);
   const incomeTotal = useMemo(() => cashInCzk(data, asOf).reduce((a, c) => a + c.amountCzk, 0), [data, asOf]);
@@ -369,6 +504,15 @@ export function Overview({
   const hold = useMemo(() => averageHold(pos, asOf), [pos, asOf]);
   // dividends, tax and fees per holding, for the positions' Zisk and Realizováno
   const incomeByPos = useMemo(() => incomeByPosition(data, asOf), [data, asOf]);
+  // each held symbol's all-time high on the day shown, for the positions' Od ATH
+  const highs = useMemo(() => {
+    const m = new Map<string, AllTimeHigh>();
+    for (const p of pos.open) {
+      const high = allTimeHigh(data, p.symbol, asOf, p.price);
+      if (high !== undefined) m.set(p.symbol, high);
+    }
+    return m;
+  }, [pos, data, asOf]);
   const realized = useMemo(() => realizedInYear(pos, year), [pos, year]);
   // Trading 212: tickers without a Yahoo symbol, and quantities that don't match T212's own
   const warnings = useMemo(() => {
@@ -416,19 +560,13 @@ export function Overview({
     const bySymbol = new Map<string, number>();
     for (const p of pos.open)
       if ((p.value ?? 0) > 0) bySymbol.set(p.symbol, (bySymbol.get(p.symbol) ?? 0) + (p.value ?? 0) / 1000);
-    const vals = [...bySymbol]
-      .map(([label, value]) => ({ label, value }))
-      .toSorted((a, b) => b.value - a.value);
+    const vals = [...bySymbol].map(([label, value]) => ({ label, value })).toSorted((a, b) => b.value - a.value);
     return withRest(vals);
   }, [pos.open]);
-  const firstTrade = useMemo(
-    () => data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf),
-    [data.trades, asOf],
-  );
+  const firstTrade = useMemo(() => data.trades.reduce((m, x) => (x.date < m ? x.date : m), asOf), [data.trades, asOf]);
 
   const r = RANGES.find((x) => x.id === range)!;
-  const start =
-    range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
+  const start = range === 'ytd' ? `${asOf.slice(0, 4)}-01-01` : r.months ? monthsBefore(asOf, r.months) : firstTrade;
   const from = seriesStart(start, firstTrade);
   // daily points up to 3 years, weekly beyond
   const daily = range === 'ytd' || (r.months > 0 && r.months <= 36);
@@ -449,6 +587,7 @@ export function Overview({
           [PORTFOLIO, 'value'],
           ['MSCI World', 'msci'],
           ['S&P 500', 'sp500'],
+          ['STOXX 600', 'europe'],
         ] as const
       ).map(([name, key]) => ({ name, key, ...periodChange(points, flows, key) })),
     [points, flows],
@@ -460,16 +599,75 @@ export function Overview({
       value: periodChange(pts, flows, 'value'),
       msci: periodChange(pts, flows, 'msci'),
       sp500: periodChange(pts, flows, 'sp500'),
+      europe: periodChange(pts, flows, 'europe'),
     };
   }, [data, asOf, firstTrade, flows]);
-  const rows = useMemo<SeriesRow[]>(
+  // each line's change from the period's start to every day, without the money put in or taken out
+  // meanwhile (like the legend's numbers), for the tooltip
+  const changeAt = useMemo(() => {
+    const m = new Map<string, number>();
+    const keys = [
+      [PORTFOLIO, 'value'],
+      ['MSCI World', 'msci'],
+      ['S&P 500', 'sp500'],
+      ['STOXX 600', 'europe'],
+    ] as const;
+    points.forEach((pt, i) => {
+      if (i === 0) return;
+      const upTo = points.slice(0, i + 1);
+      for (const [series, key] of keys) m.set(`${pt.date}|${series}`, periodChange(upTo, flows, key).pct);
+    });
+    return m;
+  }, [points, flows]);
+  const changeNote = useCallback(
+    (r: SeriesRow) => {
+      const v = changeAt.get(`${r.x}|${r.series}`);
+      return v === undefined || !Number.isFinite(v) ? undefined : signed(fpct(v), v);
+    },
+    [changeAt],
+  );
+  const [relative, setRelative] = useState(() => {
+    try {
+      return localStorage.getItem(RELATIVE_KEY) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const setRelativeSaved = (on: boolean) => {
+    setRelative(on);
+    try {
+      localStorage.setItem(RELATIVE_KEY, on ? '1' : '0');
+    } catch {
+      // private mode: just not remembered
+    }
+  };
+  // the chart's lines: tis. Kč, or (relative) the change since the period's start in %, starting at 0
+  const absRows = useMemo<SeriesRow[]>(
     () =>
       points.flatMap((p) => [
         { x: p.date, series: PORTFOLIO, value: p.value / 1000 },
         { x: p.date, series: 'MSCI World', value: p.msci / 1000 },
         { x: p.date, series: 'S&P 500', value: p.sp500 / 1000 },
+        { x: p.date, series: 'STOXX 600', value: p.europe / 1000 },
       ]),
     [points],
+  );
+  const pctOf = useCallback(
+    (x: string, series: string) => (x === points[0]?.date ? 0 : (changeAt.get(`${x}|${series}`) ?? Number.NaN) * 100),
+    [changeAt, points],
+  );
+  const rows = useMemo<SeriesRow[]>(
+    () => (relative ? absRows.map((r) => ({ ...r, value: pctOf(r.x, r.series) })) : absRows),
+    [relative, absRows, pctOf],
+  );
+  // the tooltip shows the other unit next to the one drawn
+  const absAt = useMemo(() => new Map(absRows.map((r) => [`${r.x}|${r.series}`, r.value])), [absRows]);
+  const absNote = useCallback(
+    (r: SeriesRow) => {
+      const v = absAt.get(`${r.x}|${r.series}`);
+      return v === undefined || !Number.isFinite(v) ? undefined : kczk(v);
+    },
+    [absAt],
   );
   const [hidden, setHidden] = useState<string[]>(() => {
     try {
@@ -488,14 +686,20 @@ export function Overview({
   // buy / sell marks on the chart, switchable like the index lines
   const [showTrades, setShowTrades] = useState(() => localStorage.getItem(TRADES_KEY) !== '1');
   // the split tile: by currency or by broker
-  const [split, setSplit] = useState<'currency' | 'broker'>('currency');
+  const [split, setSplit] = useState<'currency' | 'broker'>('broker');
   // currency: each in its own money; broker: in Kč (a broker holds several currencies)
   const splitRows =
     split === 'currency'
-      ? t.byCurrency.map((c) => ({ label: c.currency, czk: c.czk, text: fmoney(c.value, c.currency, 0) }))
+      ? t.byCurrency.map((c) => ({
+          label: c.currency,
+          name: undefined as string | undefined,
+          czk: c.czk,
+          text: fmoney(c.value, c.currency, 0),
+        }))
       : t.byBroker.map((b) => {
           const label = b.broker === 'fio' ? 'Fio' : 'T212';
-          return { label, czk: b.czk, text: `${label} ${fczk(b.czk)}` };
+          // the broker's name apart from the amount, so the two read as label and value
+          return { label, name: label as string | undefined, czk: b.czk, text: fczk(b.czk) };
         });
   const toggleTrades = () =>
     setShowTrades((v) => {
@@ -511,19 +715,17 @@ export function Overview({
       const sells = m.trades.some((x) => x.side === 'sell');
       return {
         x: m.x,
-        value: m.value,
+        // on the portfolio's line, in the unit drawn
+        value: relative ? pctOf(m.x, PORTFOLIO) : m.value,
         color: buys && sells ? MIXED : sells ? SELL : BUY,
         rows: tradeRows(m.trades),
       };
     });
-  }, [pos, points]);
+  }, [pos, points, relative, pctOf]);
 
   // by sector / region: a fund counts in each sector by its weights (Yahoo's profiles)
   const buckets = useMemo(
-    () =>
-      mix === 'pozice'
-        ? []
-        : exposure(pos.open, data.profiles ?? {}, mix === 'odvetvi' ? 'sector' : 'region'),
+    () => (mix === 'pozice' ? [] : exposure(pos.open, data.profiles ?? {}, mix === 'odvetvi' ? 'sector' : 'region')),
     [mix, pos.open, data.profiles],
   );
   const mixTotal = buckets.reduce((a, b) => a + b.value, 0);
@@ -563,24 +765,9 @@ export function Overview({
       <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         <Tile
           label={`${ytd.value.abs < 0 ? 'Nerealizovaná ztráta' : 'Nerealizovaný zisk'} YTD`}
-          // the % right behind the amount, smaller, like Rozpočet's "Ušetřím / měsíc"
-          value={
-            <>
-              {signed(fczk(ytd.value.abs), ytd.value.abs)}{' '}
-              <span className="text-sm font-medium">{pct(ytd.value.pct)}</span>
-            </>
-          }
-          sub={
-            <>
-              {/* each index's own % this year; in brackets the index against the portfolio (− = the index did worse) */}
-              <span className="block truncate">
-                MSCI World {pct(ytd.msci.pct)} ({pp(ytd.msci.pct - ytd.value.pct)})
-              </span>
-              <span className="block truncate">
-                S&P 500 {pct(ytd.sp500.pct)} ({pp(ytd.sp500.pct - ytd.value.pct)})
-              </span>
-            </>
-          }
+          value={signed(fczk(ytd.value.abs), ytd.value.abs)}
+          // the % under the amount; the indexes against it are in the chart
+          sub={pct(ytd.value.pct)}
         />
         <Tile
           label="Dividendy YTD"
@@ -589,9 +776,7 @@ export function Overview({
             <>
               {/* a year still running: what came plus what last year's payments say is still to come */}
               {!closed && (
-                <span className="block truncate">
-                  odhad za rok {signed(fczk(incomeExpected), incomeExpected)}
-                </span>
+                <span className="block truncate">odhad za rok {signed(fczk(incomeExpected), incomeExpected)}</span>
               )}
               <span className="block truncate">celkem {signed(fczk(incomeTotal), incomeTotal)}</span>
             </>
@@ -612,9 +797,7 @@ export function Overview({
               <span className="block truncate">celkem {signed(fczk(t.fxEffect), t.fxEffect)}</span>
               {/* how much of this year's performance (Výkonnost YTD) the exchange rates made, up or down */}
               {ytd.value.abs > 0 && (
-                <span className="block truncate">
-                  {signed(fpct(fxYtd / ytd.value.abs), fxYtd)} výkonnosti YTD
-                </span>
+                <span className="block truncate">{signed(fpct(fxYtd / ytd.value.abs), fxYtd)} výkonnosti YTD</span>
               )}
             </>
           }
@@ -633,28 +816,38 @@ export function Overview({
       )}
 
       <ChartBox
-        title="Hodnota · tis. Kč"
+        title={relative ? 'Změna za období · %' : 'Hodnota · tis. Kč'}
         legend={SERIES}
         toggleable={INDEXES}
         hidden={hidden}
         onToggle={toggle}
         legendExtra={<TradesSwitch on={showTrades} onToggle={toggleTrades} />}
         actions={
-          <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
-            <TabsList aria-label="Období grafu">
-              {RANGES.map((x) => (
-                <TabsTrigger key={x.id} value={x.id} className="px-2.5">
-                  {x.label}
+          <span className="flex flex-wrap items-center gap-2">
+            {/* the whole chart in tis. Kč, or in % since the period's start */}
+            <Tabs value={relative ? 'pct' : 'czk'} onValueChange={(v) => setRelativeSaved(v === 'pct')}>
+              <TabsList aria-label="Jednotka grafu">
+                <TabsTrigger value="czk" className="px-2.5">
+                  Kč
                 </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+                <TabsTrigger value="pct" className="px-2.5">
+                  %
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Tabs value={range} onValueChange={(v) => onRange(v as Range)}>
+              <TabsList aria-label="Období grafu">
+                {RANGES.map((x) => (
+                  <TabsTrigger key={x.id} value={x.id} className="px-2.5">
+                    {x.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </span>
         }
       >
-        <div
-          className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums"
-          aria-label="Změna za období"
-        >
+        <div className="mb-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] tabular-nums" aria-label="Změna za období">
           {changes
             .filter((c) => !hidden.includes(c.name))
             .map((c) => (
@@ -675,15 +868,33 @@ export function Overview({
           series={SERIES}
           muted={INDEXES}
           events={showTrades ? events : []}
-          label="Hodnota portfolia proti trhu"
+          label={relative ? 'Změna portfolia proti trhu v %' : 'Hodnota portfolia proti trhu'}
           height={320}
+          format={relative ? pctPoints : undefined}
+          tipFormat={relative ? pctPointsSigned : undefined}
+          tipNote={relative ? absNote : changeNote}
+        />
+        <PeriodGrowth
+          points={points}
+          ret={changes[0]?.pct ?? Number.NaN}
+          label={range === 'vse' ? 'Od prvního nákupu' : `Od ${dayLabel(points[0]?.date ?? asOf)}`}
         />
       </ChartBox>
 
       {/* the lower tiles in one row: gain, the split, then return and cash stacked */}
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         <Tile
-          label="Výkonnost"
+          label={
+            <LabelHint
+              label="Výkonnost"
+              title="Výkonnost = zisk z pozic, které držíš"
+              content={
+                <span className="block max-w-64 whitespace-normal text-muted-foreground">
+                  Dnešní hodnota otevřených pozic minus to, co stály.
+                </span>
+              }
+            />
+          }
           fill="sub"
           value={signed(fczk(t.unrealized), t.unrealized)}
           sub={
@@ -696,10 +907,25 @@ export function Overview({
               <Movers {...movers(pos.open)} />
               <span className="mb-2.5 block" />
               {/* the totals side by side, label over value (on a phone: label · value rows); how "Vloženo" adds up sits in its hint */}
-              <span className="@container block border-t border-separator pt-2.5 text-[13px]">
+              <span className="@container block border-t border-separator pt-2.5 text-[11.5px]">
                 <span className="grid gap-x-5 gap-y-1 @[26rem]:grid-cols-3">
                   <span className="flex justify-between gap-2 @[26rem]:flex-col @[26rem]:gap-0">
-                    <span>Zisk celkem</span>
+                    <LabelHint
+                      label="Zisk celkem"
+                      title="Zisk celkem = vše, co portfolio vydělalo"
+                      content={
+                        <span className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 tabular-nums">
+                          <span className="text-muted-foreground">Výkonnost (držené pozice)</span>
+                          <span className="text-right">{signed(fczk(t.unrealized), t.unrealized)}</span>
+                          <span className="text-muted-foreground">Realizováno (prodeje)</span>
+                          <span className="text-right">{signed(fczk(t.realized), t.realized)}</span>
+                          <span className="text-muted-foreground">Dividendy po dani</span>
+                          <span className="text-right">{signed(fczk(t.income), t.income)}</span>
+                          <span className="text-muted-foreground">Poplatky</span>
+                          <span className="text-right">{signed(fczk(-t.fees), -t.fees)}</span>
+                        </span>
+                      }
+                    />
                     <span className="text-foreground">{signed(fczk(t.gain), t.gain)}</span>
                   </span>
                   {/* how much of the whole gain the exchange rates made, up or down */}
@@ -708,7 +934,7 @@ export function Overview({
                     <span className="text-foreground">
                       {signed(fczk(t.fxEffect), t.fxEffect)}
                       {t.gain > 0 && (
-                        <span className="ml-1 text-[11px] text-muted-foreground">
+                        <span className="ml-1 text-[10px] text-muted-foreground">
                           {signed(fpct(t.fxEffect / t.gain), t.fxEffect)}
                         </span>
                       )}
@@ -748,16 +974,21 @@ export function Overview({
         />
         <Tile
           label={
-            <Tabs value={split} onValueChange={(v) => setSplit(v as 'currency' | 'broker')}>
-              <TabsList aria-label="Rozdělit podle" className="h-7! p-0.5">
-                <TabsTrigger value="currency" className="px-2 text-xs">
-                  Podle měny
-                </TabsTrigger>
-                <TabsTrigger value="broker" className="px-2 text-xs">
-                  Podle brokera
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            // a title like the other tiles', the switch on the right
+            <span className="flex items-center justify-between gap-2">
+              <span>Diverzifikace</span>
+              <Tabs value={split} onValueChange={(v) => setSplit(v as 'currency' | 'broker')}>
+                <TabsList aria-label="Rozdělit podle" className="h-7! p-0.5">
+                  {/* the default (broker) first */}
+                  <TabsTrigger value="broker" className="px-2 text-xs">
+                    Podle brokera
+                  </TabsTrigger>
+                  <TabsTrigger value="currency" className="px-2 text-xs">
+                    Podle měny
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </span>
           }
           clip={false}
           fill="value"
@@ -768,6 +999,7 @@ export function Overview({
                   {splitRows.map((r, i) => (
                     <span key={r.label} className="flex items-center gap-1.5 truncate">
                       <span className="size-2 shrink-0 rounded-full" style={{ background: chartColor(i) }} />
+                      {r.name && <span className="w-10 shrink-0 text-[13px] text-muted-foreground">{r.name}</span>}
                       {r.text}
                     </span>
                   ))}
@@ -805,6 +1037,7 @@ export function Overview({
                 side={[
                   `MSCI World ${pct(ret.msciPa)} (${pp(ret.msciPa - ret.pa)})`,
                   `S&P 500 ${pct(ret.sp500Pa)} (${pp(ret.sp500Pa - ret.pa)})`,
+                  `STOXX 600 ${pct(ret.europePa)} (${pp(ret.europePa - ret.pa)})`,
                 ]}
               />
             }
@@ -848,26 +1081,28 @@ export function Overview({
           </Tabs>
         </div>
         <div className="grid gap-2.5 lg:grid-cols-[2fr_auto_1fr]">
-          <ChartBox
-            title={`Velikost podle hodnoty, barva podle ${closed ? 'změny 31. 12.' : 'dnešní změny'}`}
-          >
+          <ChartBox title={`Velikost podle hodnoty, barva podle ${closed ? 'změny 31. 12.' : 'dnešní změny'}`}>
             {mix === 'pozice' ? (
               <Heatmap positions={pos.open} />
             ) : (
-              <HeatTiles
-                tiles={mixTiles}
-                label={`Portfolio podle ${mix === 'odvetvi' ? 'odvětví' : 'regionu'}`}
-              />
+              <HeatTiles tiles={mixTiles} label={`Portfolio podle ${mix === 'odvetvi' ? 'odvětví' : 'regionu'}`} />
             )}
           </ChartBox>
           {/* a thin line between the two charts, side by side only */}
           <div aria-hidden className="my-4 hidden w-px bg-separator lg:block" />
           <ChartBox title="Podíl · tis. Kč" legend={pieRows.map((d) => d.label)} legendCycle>
-            <Pie rows={pieRows} label="Rozložení portfolia" height={260} donut />
+            <Pie rows={pieRows} label="Rozložení portfolia" height={340} donut smallOutside />
           </ChartBox>
         </div>
       </section>
-      <Positions open={pos.open} closed={pos.closed} today={asOf} income={incomeByPos} />
+      <Positions
+        open={pos.open}
+        closed={pos.closed}
+        today={asOf}
+        income={incomeByPos}
+        highs={highs}
+        highlight={highlight}
+      />
       {warnings.length > 0 && <p className="px-1 text-[11px] text-orange">{warnings.join(' · ')}</p>}
     </div>
   );

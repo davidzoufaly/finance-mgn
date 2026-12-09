@@ -24,7 +24,8 @@ export const MARKETS: readonly {
     short: 'NDX',
     future: { symbol: 'NQ=F', name: 'Nasdaq 100 futures (E-mini)' },
   },
-  { symbol: '^GDAXI', name: 'DAX', short: 'DAX' },
+  // the broad European market (600 firms, 17 countries), not one country's index
+  { symbol: '^STOXX', name: 'STOXX Europe 600', short: 'STOXX' },
   { symbol: 'FPXAA.PR', name: 'PX', short: 'PX', pse: 'PX' },
   { symbol: '^990100-USD-STRD', name: 'MSCI World', short: 'MSCI' },
   { symbol: 'BTC-USD', name: 'Bitcoin', short: 'BTC' },

@@ -10,6 +10,11 @@ import { Market } from './services/Market.ts';
 import { Portfolio } from './services/Portfolio.ts';
 import { Profiles } from './services/Profiles.ts';
 import { T212 } from './services/T212.ts';
+import { makeAnalysesStore } from './store/analyses.ts';
+import { makeStrategyStore } from './store/strategy.ts';
+
+const strategy = makeStrategyStore();
+const analyses = makeAnalysesStore();
 
 const ok = { ok: true } as const;
 /** A read model as plain JSON, as JSON.stringify writes it (undefined fields left out, NaN as null). */
@@ -96,7 +101,26 @@ const PortfolioHandlers = HttpApiBuilder.group(
       updateWatch: ({ params, payload }) => Effect.as(db.run(() => db.watchlist.update(params.id, payload)), ok),
       watchDone: ({ params }) => Effect.as(portfolio.markWatchDone(params.id), ok),
       watchReopen: ({ params }) => Effect.as(db.run(() => db.watchlist.reopen(params.id)), ok),
+      reorderWatch: ({ payload }) => Effect.as(db.run(() => db.watchlist.reorder([...payload.ids])), ok),
+      saveWatchNotes: ({ payload }) => Effect.as(db.run(() => db.watchlist.saveNotes(payload.text)), ok),
       deleteWatch: ({ params }) => Effect.as(db.run(() => db.watchlist.remove(params.id)), ok),
+      // the investing rules are a markdown file in the /stock-analysis skill; the general ones a table
+      strategy: () =>
+        Effect.map(
+          db.run(() => ({ investing: strategy.list(), general: db.strategyGeneral.list(), path: strategy.path })),
+          json,
+        ),
+      analyses: () => Effect.map(db.run(() => ({ analyses: analyses.list() })), json),
+      analysis: ({ params, query }) => Effect.map(db.run(() => analyses.get(params.symbol, query.date)), json),
+      saveStrategy: ({ payload }) =>
+        Effect.as(
+          db.run(() =>
+            payload.category === 'investing'
+              ? strategy.save([...payload.items])
+              : db.strategyGeneral.save([...payload.items]),
+          ),
+          ok,
+        ),
     });
   }),
 );
