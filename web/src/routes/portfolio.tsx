@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { RefreshCw, Upload } from 'lucide-react';
-import { useRef } from 'react';
+import { Suspense, useRef } from 'react';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -9,7 +9,7 @@ import { StrategyTab } from '../components/portfolio/StrategyTab';
 import { TradesTab } from '../components/portfolio/TradesTab';
 import { WatchlistTab } from '../components/portfolio/WatchlistTab';
 import { Empty } from '../components/widgets';
-import { useImportPortfolio, usePortfolio, useRefreshPrices, useSyncT212 } from '../lib/api';
+import { strategyQuery, useImportPortfolio, usePortfolio, useRefreshPrices, useSyncT212 } from '../lib/api';
 import { mortgageAsOf } from '../lib/mortgage';
 import { isoLocal } from '../lib/portfolio';
 import { useToday, useYear } from '../lib/year';
@@ -40,6 +40,10 @@ export const Route = createFileRoute('/portfolio')({
     symbol: typeof s.symbol === 'string' && s.symbol ? s.symbol : undefined,
     pozice: typeof s.pozice === 'string' && s.pozice ? s.pozice : undefined,
   }),
+  // fetch the strategy (a file on disk) in the background as the page opens, so its tab is ready before it is clicked
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(strategyQuery);
+  },
   component: PortfolioPage,
 });
 
@@ -166,7 +170,10 @@ function PortfolioPage() {
               }
             />
           ) : tab === 'strategie' ? (
-            <StrategyTab />
+            // still loading: only the tab's area waits, the page around it stays (no flash of the whole app)
+            <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
+              <StrategyTab />
+            </Suspense>
           ) : tab === 'watchlist' ? (
             <WatchlistTab data={data} today={today} />
           ) : (
