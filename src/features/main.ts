@@ -11,6 +11,7 @@ import {
   dataFederation,
   fetchEmailAttachment,
   fetchFioTransactions,
+  fetchUnicreditTransactions,
   getExistingDataFromSheet,
   labelTransactionsWithRetry,
   parseAirTransactions,
@@ -62,6 +63,7 @@ export const mainFlow = async ({
     try {
       let airTransactions: TransactionObject[] | undefined;
       let fioTransactions: TransactionObject[] | undefined;
+      let unicreditTransactions: TransactionObject[] | undefined;
 
       if (actions !== 'fio') {
         // Fetch AIR transactions PDF from email
@@ -70,6 +72,9 @@ export const mainFlow = async ({
 
         // Parse AIR transactions from PDF
         airTransactions = await parseAirTransactions();
+
+        // Parse UniCredit transactions from alert emails
+        unicreditTransactions = await fetchUnicreditTransactions(targetMonth);
       }
 
       if (actions !== 'mail') {
@@ -86,6 +91,7 @@ export const mainFlow = async ({
         },
         fioTransactions,
         airTransactions,
+        unicreditTransactions,
       );
 
       // Fetch existing transactions from Google Sheets

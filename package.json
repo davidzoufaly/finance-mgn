@@ -44,6 +44,7 @@
     "@commitlint/cli": "^19.8.0",
     "@commitlint/config-conventional": "^19.8.0",
     "@types/imap-simple": "^4.2.9",
+    "@types/mailparser": "3.4.6",
     "@types/yargs": "^17.0.33",
     "@types/yargs-unparser": "^2.0.3",
     "http-server": "^14.1.1",

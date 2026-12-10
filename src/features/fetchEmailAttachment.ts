@@ -68,14 +68,15 @@ export const openInbox = async (connection: ImapSimple) => {
  *
  * @param connection - The IMAP connection object.
  * @param searchCriteria - The search criteria for fetching emails.
+ * @param fetchOptions - What to fetch for each email. Defaults to the structure only (no bodies).
  * @returns A promise that resolves to an array of fetched emails.
  * @throws An error if fetching emails fails.
  */
 export const fetchEmails = async (
   connection: ImapSimple,
   searchCriteria: (string | (string | undefined)[])[],
+  fetchOptions: { bodies: string[]; struct?: boolean; markSeen?: boolean } = { bodies: [], struct: true },
 ) => {
-  const fetchOptions = { bodies: [], struct: true };
   console.log('🔍  Fetching emails...');
   return await connection.search(searchCriteria, fetchOptions);
 };

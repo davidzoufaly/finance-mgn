@@ -101,6 +101,13 @@ Note: Steps 4 and 5 are optional, but at least one must be configured — the ap
 
    Note: Gmail can be used with an [app password](https://support.google.com/mail/answer/185833?hl=en), which replaces basic authentication, as Google does not support it. For basic authentication, use email providers such as Seznam.cz.
 
+   **UniCredit Bank (Optional, same mailbox)**
+   - In Online Banking go to Settings (gear icon) -> Notifikace -> Vytvořit notifikace -> "Transakce".
+   - Pick the account, "Všechny transakce", `>= 0`, and set the email to the same mailbox as Air Bank.
+   - Add a "Karetní transakce" notification the same way. Card alerts have no shop name, so card payments come in labeled `Platba kartou <card>` and need a manual category.
+   - Each transaction then sends an alert email; the ETL reads the alerts of the target month on every `mail` run.
+   - The sender defaults to `unicreditbank@unicreditgroup.cz`, override it with `UNICREDIT_EMAIL_SENDER` in [./.env](.env) if needed.
+
 6. **OpenAI Integration (Optional)**
    - To enable transaction categorization, follow these steps:
    1. Rename the following files and fill in your category identifiers and descriptions:

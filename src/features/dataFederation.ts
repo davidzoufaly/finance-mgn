@@ -67,6 +67,7 @@ export const normalizeDates = (data: TransactionObject[]) =>
  * @param config - Configuration object for data federation.
  * @param fioData - Array of transactions from the first data source.
  * @param airData - Array of transactions from the second data source.
+ * @param unicreditData - Array of transactions from UniCredit alert emails (optional, may be empty).
  * @returns Federated data categorized into expenses, incomes, and investments.
  * @throws An error if required data is missing or invalid.
  */
@@ -74,6 +75,7 @@ export const dataFederation = (
   config: Config,
   fioData: TransactionObject[] = [],
   airData: TransactionObject[] = [],
+  unicreditData: TransactionObject[] = [],
 ): DataFederation => {
   const { actions, whitelistedAccounts, whitelistedInvestmentKeywords } = config;
 
@@ -87,7 +89,8 @@ export const dataFederation = (
 
   console.log('🧹  Federating, sorting and cleaning the data...');
 
-  const data = [...fioData, ...airData]
+  const allData = [...fioData, ...airData, ...unicreditData];
+  const data = allData
     // Remove transfers between whitelisted accounts
     .filter(({ bankAccount, label }) => {
       const isBankAccountSame = whitelistedAccounts.includes(bankAccount);
@@ -99,7 +102,7 @@ export const dataFederation = (
 
   console.log(
     `😑  ${
-      airData.length + fioData.length - data.length
+      allData.length - data.length
     } transactions filtered out. Total number of transactions after filtering is ${data.length}`,
   );
 

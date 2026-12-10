@@ -1,6 +1,7 @@
 export * from './dataFederation';
 export * from './fetchEmailAttachment';
 export * from './fetchFioTransactions';
+export * from './fetchUnicreditTransactions';
 export * from './labelTransactions';
 export * from './parseAirTransactions';
 export * from './googleSheetService';

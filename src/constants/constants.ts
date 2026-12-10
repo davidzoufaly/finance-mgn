@@ -36,6 +36,12 @@ export const emailImapPort = process.env.EMAIL_IMAP_PORT;
 export const emailTransactionsTarget = process.env.EMAIL_TRANSACTIONS_TARGET;
 
 /**
+ * Sender of the UniCredit transaction alert emails.
+ * @default process.env.UNICREDIT_EMAIL_SENDER or 'unicreditbank@unicreditgroup.cz'
+ */
+export const unicreditEmailSender = process.env.UNICREDIT_EMAIL_SENDER ?? 'unicreditbank@unicreditgroup.cz';
+
+/**
  * Password for decrypting AIR bank PDF attachments.
  * @default process.env.AIR_ATTACHMENT_PASSWORD
  */
